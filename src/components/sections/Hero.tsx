@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { heroImages, planningTypes } from '../../data/content'
+import { saveHeroIntake } from '../../lib/heroIntake'
 import { scrollToSection } from '../../hooks/useScrollTo'
 import type { PlanningType } from '../../types'
 import { FadeIn } from '../ui/FadeIn'
@@ -124,7 +125,10 @@ export function Hero() {
               {/* CTA button — brand navy on light bg */}
               <button
                 type="button"
-                onClick={() => scrollToSection('#intake')}
+                onClick={() => {
+                  saveHeroIntake(planningType, guestCount)
+                  scrollToSection('#intake')
+                }}
                 className="group flex items-center justify-center gap-2.5
                            bg-navy px-6 py-4
                            font-mono text-[11px] uppercase tracking-[0.15em] text-white

@@ -75,11 +75,14 @@ export interface IntakeFormData {
   travelPartySize: string
   accommodationTier: string
   luxuryRequirements: string
-  name: string
+  firstName: string
+  lastName: string
   company: string
   designation: string
   email: string
   phone: string
+  message: string
+  whatsappSame: boolean
 }
 
 export interface HeroIntakeData {

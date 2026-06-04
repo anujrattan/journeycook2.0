@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Clock, ShieldCheck, Users } from 'lucide-react'
 import { useState } from 'react'
 import { architectureTypes, budgetRanges } from '../../data/content'
+import { submitLead } from '../../lib/submitLead'
 import type { ArchitectureType, IntakeFormData } from '../../types'
 import { FadeIn } from '../ui/FadeIn'
 
@@ -16,11 +17,14 @@ const initialFormData: IntakeFormData = {
   travelPartySize: '',
   accommodationTier: '',
   luxuryRequirements: '',
-  name: '',
+  firstName: '',
+  lastName: '',
   company: '',
   designation: '',
   email: '',
   phone: '',
+  message: '',
+  whatsappSame: false,
 }
 
 const inputCls =
@@ -37,6 +41,8 @@ const trustPoints = [
 export function SmartIntakePortal() {
   const [step, setStep] = useState(1)
   const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [formData, setFormData] = useState<IntakeFormData>(initialFormData)
 
   const update = <K extends keyof IntakeFormData>(k: K, v: IntakeFormData[K]) =>
@@ -60,11 +66,29 @@ export function SmartIntakePortal() {
       ? !!(formData.destinationPreference && formData.travelPartySize && formData.budget)
       : false
 
-  const canSubmit = !!(formData.name && formData.company && formData.email && formData.phone)
+  const canSubmit = !!(
+    formData.firstName.trim() &&
+    formData.lastName.trim() &&
+    formData.company.trim() &&
+    formData.email.trim() &&
+    formData.phone.trim()
+  )
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (canSubmit) setSubmitted(true)
+    if (!canSubmit || submitting) return
+
+    setSubmitting(true)
+    setSubmitError(null)
+
+    const result = await submitLead(formData)
+
+    setSubmitting(false)
+    if (result.ok) {
+      setSubmitted(true)
+    } else {
+      setSubmitError(result.error)
+    }
   }
 
   const steps = ['Program Type', 'Travel Details', 'Contact']
@@ -405,13 +429,26 @@ export function SmartIntakePortal() {
 
                         <div className="grid gap-6 sm:grid-cols-2">
                           <div>
-                            <label htmlFor="name" className={labelCls}>Name</label>
+                            <label htmlFor="first-name" className={labelCls}>First Name</label>
                             <input
-                              id="name"
+                              id="first-name"
                               type="text"
                               required
-                              value={formData.name}
-                              onChange={(e) => update('name', e.target.value)}
+                              autoComplete="given-name"
+                              value={formData.firstName}
+                              onChange={(e) => update('firstName', e.target.value)}
+                              className={inputCls}
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="last-name" className={labelCls}>Last Name</label>
+                            <input
+                              id="last-name"
+                              type="text"
+                              required
+                              autoComplete="family-name"
+                              value={formData.lastName}
+                              onChange={(e) => update('lastName', e.target.value)}
                               className={inputCls}
                             />
                           </div>
@@ -453,12 +490,45 @@ export function SmartIntakePortal() {
                               id="phone"
                               type="tel"
                               required
+                              autoComplete="tel"
                               value={formData.phone}
                               onChange={(e) => update('phone', e.target.value)}
                               className={inputCls}
                             />
                           </div>
+                          <div className="sm:col-span-2">
+                            <label className="flex cursor-pointer items-start gap-3 pt-1">
+                              <input
+                                type="checkbox"
+                                checked={formData.whatsappSame}
+                                onChange={(e) => update('whatsappSame', e.target.checked)}
+                                className="mt-0.5 h-4 w-4 shrink-0 rounded border-black/20 text-navy focus:ring-navy/30"
+                              />
+                              <span className="text-[13px] leading-relaxed text-secondary">
+                                My WhatsApp number is the same as my phone number
+                              </span>
+                            </label>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label htmlFor="message" className={labelCls}>
+                              Comments <span className="text-secondary/50">(optional)</span>
+                            </label>
+                            <textarea
+                              id="message"
+                              rows={4}
+                              value={formData.message}
+                              onChange={(e) => update('message', e.target.value)}
+                              placeholder="Anything else we should know about your trip or requirements"
+                              className={`${inputCls} resize-y min-h-[5rem] border-b`}
+                            />
+                          </div>
                         </div>
+
+                        {submitError && (
+                          <p className="text-[13px] text-rose-700" role="alert">
+                            {submitError}
+                          </p>
+                        )}
 
                         <div className="flex gap-3 pt-3">
                           <button
@@ -470,10 +540,10 @@ export function SmartIntakePortal() {
                           </button>
                           <button
                             type="submit"
-                            disabled={!canSubmit}
+                            disabled={!canSubmit || submitting}
                             className="bg-navy px-7 py-3 font-mono text-[11px] uppercase tracking-[0.15em] text-white transition-colors hover:bg-navy-light disabled:opacity-40 disabled:cursor-not-allowed"
                           >
-                            Request Travel Quote →
+                            {submitting ? 'Submitting…' : 'Request Travel Quote →'}
                           </button>
                         </div>
 
