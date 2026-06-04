@@ -5,14 +5,18 @@
  * Cloudflare dashboard → Workers & Pages → your project →
  * Settings → Variables and Secrets → Production (and Preview):
  *
- *   supabase_url                  https://<project-ref>.supabase.co
- *   supabase_anon_key             (Secret) your anon key
- *   supabase_edge_function_name   your-function-slug
+ *   SUPABASE_URL
+ *   SUPABASE_ANON_KEY            (Secret recommended)
+ *   SUPABASE_EDGE_FUNCTION_NAME
  *
  * Redeploy after adding or changing variables.
  */
 
-type EnvBindings = Record<string, string | undefined>
+interface Env {
+  SUPABASE_URL: string
+  SUPABASE_ANON_KEY: string
+  SUPABASE_EDGE_FUNCTION_NAME: string
+}
 
 type SupabaseConfig = {
   url: string
@@ -26,27 +30,15 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type',
 }
 
-function pick(env: EnvBindings, ...keys: string[]): string | undefined {
-  for (const key of keys) {
-    const value = env[key]?.trim()
-    if (value) return value
-  }
-  return undefined
-}
-
-function resolveSupabaseConfig(env: EnvBindings): SupabaseConfig | { missing: string[] } {
-  const url = pick(env, 'supabase_url', 'SUPABASE_URL')
-  const anonKey = pick(env, 'supabase_anon_key', 'SUPABASE_ANON_KEY')
-  const functionName = pick(
-    env,
-    'supabase_edge_function_name',
-    'SUPABASE_EDGE_FUNCTION_NAME',
-  )
+function resolveSupabaseConfig(env: Env): SupabaseConfig | { missing: string[] } {
+  const url = env.SUPABASE_URL?.trim()
+  const anonKey = env.SUPABASE_ANON_KEY?.trim()
+  const functionName = env.SUPABASE_EDGE_FUNCTION_NAME?.trim()
 
   const missing: string[] = []
-  if (!url) missing.push('supabase_url')
-  if (!anonKey) missing.push('supabase_anon_key')
-  if (!functionName) missing.push('supabase_edge_function_name')
+  if (!url) missing.push('SUPABASE_URL')
+  if (!anonKey) missing.push('SUPABASE_ANON_KEY')
+  if (!functionName) missing.push('SUPABASE_EDGE_FUNCTION_NAME')
 
   if (missing.length > 0) return { missing }
 
@@ -59,13 +51,12 @@ function edgeFunctionUrl(config: SupabaseConfig): string {
   return `${base}/functions/v1/${name}`
 }
 
-export const onRequestOptions: PagesFunction = async () => {
+export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { status: 204, headers: corsHeaders })
 }
 
-export const onRequestPost: PagesFunction = async (context) => {
-  const env = context.env as EnvBindings
-  const resolved = resolveSupabaseConfig(env)
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  const resolved = resolveSupabaseConfig(context.env)
 
   if ('missing' in resolved) {
     return Response.json(
