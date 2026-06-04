@@ -2,16 +2,22 @@
  * Cloudflare Pages Function — POST /api/leads
  * Middleware: browser → this function → Supabase edge function.
  *
- * Configure in Cloudflare Pages → Settings → Environment variables:
- *   supabase_url                  — e.g. https://<project-ref>.supabase.co
- *   supabase_anon_key             — project anon key (never exposed to the browser)
- *   supabase_edge_function_name   — edge function slug, e.g. capture-lead
+ * Cloudflare dashboard → Workers & Pages → your project →
+ * Settings → Variables and Secrets → Production (and Preview):
+ *
+ *   supabase_url                  https://<project-ref>.supabase.co
+ *   supabase_anon_key             (Secret) your anon key
+ *   supabase_edge_function_name   your-function-slug
+ *
+ * Redeploy after adding or changing variables.
  */
 
-interface Env {
-  supabase_url: string
-  supabase_anon_key: string
-  supabase_edge_function_name: string
+type EnvBindings = Record<string, string | undefined>
+
+type SupabaseConfig = {
+  url: string
+  anonKey: string
+  functionName: string
 }
 
 const corsHeaders = {
@@ -20,22 +26,54 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type',
 }
 
-function edgeFunctionUrl(env: Env): string {
-  const base = env.supabase_url.replace(/\/$/, '')
-  const name = env.supabase_edge_function_name.replace(/^\//, '')
+function pick(env: EnvBindings, ...keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = env[key]?.trim()
+    if (value) return value
+  }
+  return undefined
+}
+
+function resolveSupabaseConfig(env: EnvBindings): SupabaseConfig | { missing: string[] } {
+  const url = pick(env, 'supabase_url', 'SUPABASE_URL')
+  const anonKey = pick(env, 'supabase_anon_key', 'SUPABASE_ANON_KEY')
+  const functionName = pick(
+    env,
+    'supabase_edge_function_name',
+    'SUPABASE_EDGE_FUNCTION_NAME',
+  )
+
+  const missing: string[] = []
+  if (!url) missing.push('supabase_url')
+  if (!anonKey) missing.push('supabase_anon_key')
+  if (!functionName) missing.push('supabase_edge_function_name')
+
+  if (missing.length > 0) return { missing }
+
+  return { url, anonKey, functionName }
+}
+
+function edgeFunctionUrl(config: SupabaseConfig): string {
+  const base = config.url.replace(/\/$/, '')
+  const name = config.functionName.replace(/^\//, '')
   return `${base}/functions/v1/${name}`
 }
 
-export const onRequestOptions: PagesFunction<Env> = async () => {
+export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, { status: 204, headers: corsHeaders })
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const { supabase_url, supabase_anon_key, supabase_edge_function_name } = context.env
+export const onRequestPost: PagesFunction = async (context) => {
+  const env = context.env as EnvBindings
+  const resolved = resolveSupabaseConfig(env)
 
-  if (!supabase_url || !supabase_anon_key || !supabase_edge_function_name) {
+  if ('missing' in resolved) {
     return Response.json(
-      { error: 'Lead submission is not configured on the server.' },
+      {
+        error: 'Lead submission is not configured on the server.',
+        hint: 'Add Variables and Secrets in Cloudflare Pages (Production), then redeploy.',
+        missing: resolved.missing,
+      },
       { status: 503, headers: corsHeaders },
     )
   }
@@ -60,12 +98,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const upstream = await fetch(edgeFunctionUrl(context.env), {
+    const upstream = await fetch(edgeFunctionUrl(resolved), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${supabase_anon_key}`,
-        apikey: supabase_anon_key,
+        Authorization: `Bearer ${resolved.anonKey}`,
+        apikey: resolved.anonKey,
       },
       body: JSON.stringify(payload),
     })

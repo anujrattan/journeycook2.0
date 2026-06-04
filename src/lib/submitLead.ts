@@ -15,13 +15,20 @@ export async function submitLead(formData: IntakeFormData): Promise<LeadSubmitRe
       body: JSON.stringify(payload),
     })
 
-    const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string
+      message?: string
+      hint?: string
+      missing?: string[]
+    }
 
     if (!res.ok) {
-      return {
-        ok: false,
-        error: body.error ?? body.message ?? `Submission failed (${res.status})`,
+      let error = body.error ?? body.message ?? `Submission failed (${res.status})`
+      if (body.hint) error = `${error} ${body.hint}`
+      if (body.missing?.length) {
+        error = `${error} (missing: ${body.missing.join(', ')})`
       }
+      return { ok: false, error }
     }
 
     clearHeroIntake()
