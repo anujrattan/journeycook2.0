@@ -1,0 +1,151 @@
+@import 'tailwindcss';
+
+/*
+  JourneyCook Brand Colors — Light Theme
+  ──────────────────────────────────────
+  Navy  #2B3990  — logo, structure, CTAs
+  Cyan  #29ABE2  — logo highlight, cool accent
+  Copper #B86B3F — warm contrast accent (editorial, eyebrows, highlights)
+*/
+
+@theme {
+  /* ── Light backgrounds (warm-neutral base) ─────────────────── */
+  --color-background: #F5F3EF;   /* soft warm gray page bg        */
+  --color-surface:    #FFFFFF;   /* pure white section bg         */
+  --color-card:       #FFFFFF;   /* card bg                       */
+  --color-card-hover: #F5EDE6;   /* warm card hover               */
+
+  /* ── Text — dark navy tones ─────────────────────────────────── */
+  --color-primary:   #0B1426;    /* near-black navy — headlines   */
+  --color-secondary: #4B6280;    /* mid blue-gray — body text     */
+  --color-muted:     #8FA3BA;    /* light muted                   */
+
+  /* ── Cool brand (logo) ─────────────────────────────────────── */
+  --color-brand:       #29ABE2;  /* JourneyCook cyan              */
+  --color-brand-light: #52C7F5;
+  --color-navy:        #2B3990;  /* JourneyCook dark navy         */
+  --color-navy-light:  #3D50B8;
+
+  /* ── Warm contrast accent ───────────────────────────────────── */
+  --color-accent:       #B86B3F;  /* copper — contrasts cool blues */
+  --color-accent-light: #D48B62;
+  --color-accent-dark:  #8F5230;
+
+  /* Aliases: bronze = warm accent, emerald = cyan */
+  --color-bronze:       #B86B3F;
+  --color-bronze-light: #D48B62;
+  --color-emerald:      #29ABE2;
+
+  /* ── Fonts (unchanged) ──────────────────────────────────────── */
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-body:    'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono:    'IBM Plex Mono', 'Courier New', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    /* Fixed nav height — hero and scroll offsets reference this */
+    --nav-height: 4.75rem;
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  @media (min-width: 640px) {
+    html {
+      --nav-height: 5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      --nav-height: 5.25rem;
+    }
+  }
+
+  body {
+    @apply bg-background text-primary font-body;
+    font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+  }
+
+  ::selection {
+    background-color: rgba(184, 107, 63, 0.22);
+    color: #0B1426;
+  }
+
+  /* Scrollbar — light theme */
+  ::-webkit-scrollbar       { width: 5px; }
+  ::-webkit-scrollbar-track { background: #F5F3EF; }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(43, 57, 144, 0.22);
+    border-radius: 99px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(43, 57, 144, 0.45);
+  }
+
+  h1, h2, h3, h4 { text-rendering: optimizeLegibility; }
+}
+
+@layer utilities {
+  .text-balance { text-wrap: balance; }
+
+  /* Dark-tinted borders for light backgrounds */
+  .border-subtle {
+    border-color: rgba(0, 0, 0, 0.08);
+  }
+
+  /* Glass nav — light/frosted */
+  .glass-nav {
+    background: rgba(245, 243, 239, 0.94);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  /* Section divider — warm center fade */
+  .section-divider {
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      rgba(184, 107, 63, 0.22) 35%,
+      rgba(43, 57, 144, 0.12) 65%,
+      transparent
+    );
+  }
+
+  /* Vertical hero accent — copper */
+  .brand-line,
+  .bronze-line {
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      rgba(184, 107, 63, 0.45) 25%,
+      rgba(184, 107, 63, 0.55) 75%,
+      transparent
+    );
+  }
+
+  /* Accent top rule for cards / sections */
+  .accent-rule {
+    height: 3px;
+    background: linear-gradient(
+      to right,
+      var(--color-accent),
+      var(--color-brand) 55%,
+      transparent
+    );
+  }
+
+  /* Subtle card lift — navy + warm tint */
+  .card-shadow {
+    box-shadow:
+      0 1px 3px rgba(43, 57, 144, 0.05),
+      0 4px 16px rgba(184, 107, 63, 0.04);
+  }
+  .card-shadow-hover:hover {
+    box-shadow:
+      0 4px 12px rgba(43, 57, 144, 0.08),
+      0 12px 32px rgba(184, 107, 63, 0.08);
+  }
+}
