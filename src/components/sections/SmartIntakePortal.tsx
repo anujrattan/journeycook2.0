@@ -1,10 +1,28 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Clock, ShieldCheck, Users } from 'lucide-react'
 import { useState } from 'react'
-import { architectureTypes, budgetRanges } from '../../data/content'
+import { architectureTypes } from '../../data/content'
+import {
+  architectureHints,
+  getBudgetRanges,
+  getTravelProfile,
+  showsCorporateContact,
+} from '../../data/intakeFormConfig'
 import { submitLead } from '../../lib/submitLead'
 import type { ArchitectureType, IntakeFormData } from '../../types'
 import { FadeIn } from '../ui/FadeIn'
+
+const emptyTripFields = {
+  destination: '',
+  peopleCount: '',
+  primaryObjective: '',
+  complianceRequirements: '',
+  budget: '',
+  destinationPreference: '',
+  travelPartySize: '',
+  accommodationTier: '',
+  luxuryRequirements: '',
+}
 
 const initialFormData: IntakeFormData = {
   architecture: null,
@@ -48,31 +66,37 @@ export function SmartIntakePortal() {
   const update = <K extends keyof IntakeFormData>(k: K, v: IntakeFormData[K]) =>
     setFormData((p) => ({ ...p, [k]: v }))
 
+  const profile = getTravelProfile(formData.architecture)
+  const budgetRanges = getBudgetRanges(profile)
+  const isPersonal = profile === 'personal'
+  const needsCorporateContact = showsCorporateContact(profile)
+
   const selectArch = (type: ArchitectureType) => {
-    update('architecture', type)
+    setFormData((p) => ({
+      ...p,
+      ...emptyTripFields,
+      architecture: type,
+    }))
     setStep(2)
   }
 
-  const isEnterprise =
-    formData.architecture === 'Corporate Events & Conferences' ||
-    formData.architecture === 'Company Offsite' ||
-    formData.architecture === 'Small Group Trips'
-
-  const isLuxury = formData.architecture === 'Private Luxury Travel'
-
-  const canStep2 = isEnterprise
-    ? !!(formData.destination && formData.peopleCount && formData.budget)
-    : isLuxury
-      ? !!(formData.destinationPreference && formData.travelPartySize && formData.budget)
+  const canStep2 = isPersonal
+    ? !!(
+        formData.destinationPreference.trim() &&
+        formData.travelPartySize.trim() &&
+        formData.budget
+      )
+    : profile
+      ? !!(formData.destination.trim() && formData.peopleCount.trim() && formData.budget)
       : false
 
-  const canSubmit = !!(
-    formData.firstName.trim() &&
-    formData.lastName.trim() &&
-    formData.company.trim() &&
-    formData.email.trim() &&
-    formData.phone.trim()
-  )
+  const canSubmit =
+    !!(
+      formData.firstName.trim() &&
+      formData.lastName.trim() &&
+      formData.email.trim() &&
+      formData.phone.trim()
+    ) && (needsCorporateContact ? !!formData.company.trim() : true)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -215,8 +239,11 @@ export function SmartIntakePortal() {
                         exit={{ opacity: 0, x: -16 }}
                         transition={{ duration: 0.28 }}
                       >
-                        <p className="mb-6 font-mono text-[12px] font-medium uppercase tracking-[0.15em] text-bronze">
-                          Select Program Type
+                        <p className="mb-2 font-mono text-[12px] font-medium uppercase tracking-[0.15em] text-bronze">
+                          What are you planning?
+                        </p>
+                        <p className="mb-6 text-[13px] text-secondary/80">
+                          Pick one — we’ll only ask questions that apply to your trip.
                         </p>
                         <div className="grid gap-2.5 sm:grid-cols-2">
                           {architectureTypes.map((type) => (
@@ -224,13 +251,16 @@ export function SmartIntakePortal() {
                               key={type}
                               type="button"
                               onClick={() => selectArch(type)}
-                              className={`group flex flex-col gap-1 border px-5 py-4 text-left transition-all duration-250 ${
+                              className={`group flex flex-col gap-1.5 border px-5 py-4 text-left transition-all duration-250 ${
                                 formData.architecture === type
                                   ? 'border-bronze/60 bg-bronze/[0.08] text-primary'
                                   : 'border-brand/[0.10] text-secondary hover:border-brand/25 hover:text-primary'
                               }`}
                             >
                               <span className="text-sm font-medium">{type}</span>
+                              <span className="text-[12px] leading-snug text-secondary/70 group-hover:text-secondary">
+                                {architectureHints[type]}
+                              </span>
                             </button>
                           ))}
                         </div>
@@ -251,7 +281,70 @@ export function SmartIntakePortal() {
                           {formData.architecture} — Details
                         </p>
 
-                        {isEnterprise && (
+                        {isPersonal && (
+                          <>
+                            <div>
+                              <label htmlFor="dest-pref" className={labelCls}>
+                                Where would you like to go?
+                              </label>
+                              <input
+                                id="dest-pref"
+                                type="text"
+                                value={formData.destinationPreference}
+                                onChange={(e) =>
+                                  update('destinationPreference', e.target.value)
+                                }
+                                className={inputCls}
+                                placeholder="e.g. Maldives, Europe, or open to ideas"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="party-size" className={labelCls}>
+                                How many travelers?
+                              </label>
+                              <input
+                                id="party-size"
+                                type="text"
+                                value={formData.travelPartySize}
+                                onChange={(e) => update('travelPartySize', e.target.value)}
+                                className={inputCls}
+                                placeholder="e.g. 2 adults, family of 4"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="purpose-personal" className={labelCls}>
+                                Purpose of travel{' '}
+                                <span className="text-secondary/50">(optional)</span>
+                              </label>
+                              <input
+                                id="purpose-personal"
+                                type="text"
+                                value={formData.primaryObjective}
+                                onChange={(e) => update('primaryObjective', e.target.value)}
+                                className={inputCls}
+                                placeholder="Honeymoon, anniversary, family holiday"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="accommodation" className={labelCls}>
+                                Preferred stay style{' '}
+                                <span className="text-secondary/50">(optional)</span>
+                              </label>
+                              <input
+                                id="accommodation"
+                                type="text"
+                                value={formData.accommodationTier}
+                                onChange={(e) =>
+                                  update('accommodationTier', e.target.value)
+                                }
+                                className={inputCls}
+                                placeholder="Boutique hotel, resort, private villa"
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        {profile === 'corporate_mice' && (
                           <>
                             <div>
                               <label htmlFor="destination" className={labelCls}>
@@ -263,12 +356,12 @@ export function SmartIntakePortal() {
                                 value={formData.destination}
                                 onChange={(e) => update('destination', e.target.value)}
                                 className={inputCls}
-                                placeholder="Preferred destination or region"
+                                placeholder="e.g. Goa, Dubai, or open to suggestions"
                               />
                             </div>
                             <div>
                               <label htmlFor="people-count" className={labelCls}>
-                                People Count
+                                Expected attendees
                               </label>
                               <input
                                 id="people-count"
@@ -276,25 +369,27 @@ export function SmartIntakePortal() {
                                 value={formData.peopleCount}
                                 onChange={(e) => update('peopleCount', e.target.value)}
                                 className={inputCls}
-                                placeholder="e.g. 250 People"
+                                placeholder="e.g. 200–500 people"
                               />
                             </div>
                             <div>
-                              <label htmlFor="objective" className={labelCls}>
-                                Primary Objective
+                              <label htmlFor="purpose-mice" className={labelCls}>
+                                Purpose of travel{' '}
+                                <span className="text-secondary/50">(optional)</span>
                               </label>
                               <input
-                                id="objective"
+                                id="purpose-mice"
                                 type="text"
                                 value={formData.primaryObjective}
                                 onChange={(e) => update('primaryObjective', e.target.value)}
                                 className={inputCls}
-                                placeholder="Dealer incentive, leadership retreat, etc."
+                                placeholder="Dealer meet, annual conference, awards event"
                               />
                             </div>
                             <div>
                               <label htmlFor="compliance" className={labelCls}>
-                                Compliance Requirements
+                                Compliance or approvals{' '}
+                                <span className="text-secondary/50">(optional)</span>
                               </label>
                               <input
                                 id="compliance"
@@ -304,78 +399,118 @@ export function SmartIntakePortal() {
                                   update('complianceRequirements', e.target.value)
                                 }
                                 className={inputCls}
-                                placeholder="Documentation, approvals, etc."
+                                placeholder="Only if your organisation needs formal sign-offs"
                               />
                             </div>
                           </>
                         )}
 
-                        {isLuxury && (
+                        {profile === 'corporate' && (
                           <>
                             <div>
-                              <label htmlFor="dest-pref" className={labelCls}>
-                                Destination Preference
+                              <label htmlFor="destination" className={labelCls}>
+                                Destination
                               </label>
                               <input
-                                id="dest-pref"
+                                id="destination"
                                 type="text"
-                                value={formData.destinationPreference}
-                                onChange={(e) =>
-                                  update('destinationPreference', e.target.value)
-                                }
+                                value={formData.destination}
+                                onChange={(e) => update('destination', e.target.value)}
                                 className={inputCls}
-                                placeholder="Regions, resorts, or experiences"
+                                placeholder="e.g. Lonavala, Singapore, or flexible"
                               />
                             </div>
                             <div>
-                              <label htmlFor="party-size" className={labelCls}>
-                                Travel Party Size
+                              <label htmlFor="people-count" className={labelCls}>
+                                Team size
                               </label>
                               <input
-                                id="party-size"
+                                id="people-count"
                                 type="text"
-                                value={formData.travelPartySize}
-                                onChange={(e) => update('travelPartySize', e.target.value)}
+                                value={formData.peopleCount}
+                                onChange={(e) => update('peopleCount', e.target.value)}
                                 className={inputCls}
-                                placeholder="e.g. 4 Travelers"
+                                placeholder="e.g. 35 executives"
                               />
                             </div>
                             <div>
-                              <label htmlFor="accommodation" className={labelCls}>
-                                Accommodation Tier
+                              <label htmlFor="purpose-offsite" className={labelCls}>
+                                Purpose of travel{' '}
+                                <span className="text-secondary/50">(optional)</span>
                               </label>
                               <input
-                                id="accommodation"
+                                id="purpose-offsite"
                                 type="text"
-                                value={formData.accommodationTier}
-                                onChange={(e) =>
-                                  update('accommodationTier', e.target.value)
-                                }
+                                value={formData.primaryObjective}
+                                onChange={(e) => update('primaryObjective', e.target.value)}
                                 className={inputCls}
-                                placeholder="Ultra-luxury, private villa, etc."
+                                placeholder="Leadership offsite, strategy planning, team bonding"
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        {profile === 'group' && (
+                          <>
+                            <div>
+                              <label htmlFor="destination" className={labelCls}>
+                                Destination
+                              </label>
+                              <input
+                                id="destination"
+                                type="text"
+                                value={formData.destination}
+                                onChange={(e) => update('destination', e.target.value)}
+                                className={inputCls}
+                                placeholder="e.g. Rajasthan, Thailand, or suggest for us"
                               />
                             </div>
                             <div>
-                              <label htmlFor="luxury-req" className={labelCls}>
-                                Luxury Requirements
+                              <label htmlFor="people-count" className={labelCls}>
+                                Group size
                               </label>
                               <input
-                                id="luxury-req"
+                                id="people-count"
                                 type="text"
-                                value={formData.luxuryRequirements}
-                                onChange={(e) =>
-                                  update('luxuryRequirements', e.target.value)
-                                }
+                                value={formData.peopleCount}
+                                onChange={(e) => update('peopleCount', e.target.value)}
                                 className={inputCls}
-                                placeholder="Private aviation, concierge, etc."
+                                placeholder="e.g. 10–20 friends or family"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="purpose-group" className={labelCls}>
+                                Purpose of travel{' '}
+                                <span className="text-secondary/50">(optional)</span>
+                              </label>
+                              <input
+                                id="purpose-group"
+                                type="text"
+                                value={formData.primaryObjective}
+                                onChange={(e) => update('primaryObjective', e.target.value)}
+                                className={inputCls}
+                                placeholder="Reunion, milestone trip, friends getaway"
                               />
                             </div>
                           </>
                         )}
 
                         <div>
-                          <label className={labelCls}>Estimated Budget</label>
-                          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <label className={labelCls}>
+                            Estimated budget
+                            {!needsCorporateContact && (
+                              <span className="ml-1 font-normal normal-case text-secondary/50">
+                                (per trip)
+                              </span>
+                            )}
+                          </label>
+                          <div
+                            className={`mt-2 grid gap-2 ${
+                              budgetRanges.length === 5
+                                ? 'grid-cols-2 sm:grid-cols-3'
+                                : 'grid-cols-2 sm:grid-cols-4'
+                            }`}
+                          >
                             {budgetRanges.map((range) => (
                               <button
                                 key={range}
@@ -424,12 +559,17 @@ export function SmartIntakePortal() {
                         className="space-y-6"
                       >
                         <p className="font-mono text-[12px] font-medium uppercase tracking-[0.15em] text-bronze">
-                          Contact Details
+                          Your contact details
+                        </p>
+                        <p className="mb-2 text-[13px] text-secondary/80">
+                          {needsCorporateContact
+                            ? 'We’ll reach you at work to share your quote.'
+                            : 'We’ll call or email you with your personalised quote.'}
                         </p>
 
                         <div className="grid gap-6 sm:grid-cols-2">
                           <div>
-                            <label htmlFor="first-name" className={labelCls}>First Name</label>
+                            <label htmlFor="first-name" className={labelCls}>First name</label>
                             <input
                               id="first-name"
                               type="text"
@@ -441,7 +581,7 @@ export function SmartIntakePortal() {
                             />
                           </div>
                           <div>
-                            <label htmlFor="last-name" className={labelCls}>Last Name</label>
+                            <label htmlFor="last-name" className={labelCls}>Last name</label>
                             <input
                               id="last-name"
                               type="text"
@@ -452,36 +592,55 @@ export function SmartIntakePortal() {
                               className={inputCls}
                             />
                           </div>
-                          <div>
-                            <label htmlFor="company" className={labelCls}>Company</label>
-                            <input
-                              id="company"
-                              type="text"
-                              required
-                              value={formData.company}
-                              onChange={(e) => update('company', e.target.value)}
-                              className={inputCls}
-                            />
-                          </div>
-                          <div>
-                            <label htmlFor="designation" className={labelCls}>Designation</label>
-                            <input
-                              id="designation"
-                              type="text"
-                              value={formData.designation}
-                              onChange={(e) => update('designation', e.target.value)}
-                              className={inputCls}
-                            />
-                          </div>
-                          <div>
-                            <label htmlFor="email" className={labelCls}>Corporate Email</label>
+                          {needsCorporateContact && (
+                            <>
+                              <div>
+                                <label htmlFor="company" className={labelCls}>
+                                  Organisation / company
+                                </label>
+                                <input
+                                  id="company"
+                                  type="text"
+                                  required
+                                  value={formData.company}
+                                  onChange={(e) => update('company', e.target.value)}
+                                  className={inputCls}
+                                  placeholder="Your employer or organising company"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="designation" className={labelCls}>
+                                  Your role{' '}
+                                  <span className="text-secondary/50">(optional)</span>
+                                </label>
+                                <input
+                                  id="designation"
+                                  type="text"
+                                  value={formData.designation}
+                                  onChange={(e) => update('designation', e.target.value)}
+                                  className={inputCls}
+                                  placeholder="e.g. HR Head, Events Manager"
+                                />
+                              </div>
+                            </>
+                          )}
+                          <div className={needsCorporateContact ? '' : 'sm:col-span-2'}>
+                            <label htmlFor="email" className={labelCls}>
+                              {needsCorporateContact ? 'Work email' : 'Email'}
+                            </label>
                             <input
                               id="email"
                               type="email"
                               required
+                              autoComplete="email"
                               value={formData.email}
                               onChange={(e) => update('email', e.target.value)}
                               className={inputCls}
+                              placeholder={
+                                needsCorporateContact
+                                  ? 'you@company.com'
+                                  : 'your@email.com'
+                              }
                             />
                           </div>
                           <div className="sm:col-span-2">
@@ -518,7 +677,7 @@ export function SmartIntakePortal() {
                               rows={4}
                               value={formData.message}
                               onChange={(e) => update('message', e.target.value)}
-                              placeholder="Anything else we should know about your trip or requirements"
+                              placeholder="Dates, preferences, special requests — anything that helps"
                               className={`${inputCls} resize-y min-h-[5rem] border-b`}
                             />
                           </div>

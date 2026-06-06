@@ -23,8 +23,6 @@ export const architectureTypes: ArchitectureType[] = [
   'Small Group Trips',
 ]
 
-export const budgetRanges = ['₹10L–25L', '₹25L–50L', '₹50L–1Cr', '₹1Cr+']
-
 export const kpis: KPIData[] = [
   { value: '14.2%', label: 'Average Cost Optimization', accent: 'emerald' },
   { value: '6 Hours', label: 'Quote Delivery', accent: 'bronze' },
