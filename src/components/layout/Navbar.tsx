@@ -5,6 +5,7 @@ import { Link } from '../portal/Link'
 
 const links = [
   { label: 'Trips', href: '/packages' },
+  { label: 'Groups & B2B', href: '/groups' },
   { label: 'Offers', href: '/offers' },
 ]
 

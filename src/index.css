@@ -57,6 +57,29 @@
     from { transform: scaleX(0); }
     to   { transform: scaleX(1); }
   }
+
+  /* Reviews: bubbles bob, the logo sends out a ring when new comments arrive */
+  --animate-bob: bob 7s ease-in-out infinite;
+  --animate-beacon: beacon 2.4s ease-out both;
+  --animate-float3d: float3d 9s ease-in-out infinite;
+  --animate-float-shadow: float-shadow 9s ease-in-out infinite;
+
+  @keyframes bob {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50%      { transform: translate3d(0, -12px, 0); }
+  }
+  @keyframes float3d {
+    0%, 100% { transform: translateY(0) rotateX(10deg) rotateY(-16deg); }
+    50%      { transform: translateY(-14px) rotateX(3deg) rotateY(16deg); }
+  }
+  @keyframes float-shadow {
+    0%, 100% { transform: scaleX(1); opacity: 0.55; }
+    50%      { transform: scaleX(0.8); opacity: 0.3; }
+  }
+  @keyframes beacon {
+    from { transform: scale(1); opacity: 0.55; }
+    to   { transform: scale(2.6); opacity: 0; }
+  }
 }
 
 @layer base {
@@ -154,7 +177,11 @@
 
   @media (prefers-reduced-motion: reduce) {
     .animate-kenburns,
-    .animate-progress {
+    .animate-progress,
+    .animate-bob,
+    .animate-float3d,
+    .animate-float-shadow,
+    .animate-beacon {
       animation: none;
     }
   }

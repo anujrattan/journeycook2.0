@@ -43,3 +43,45 @@ export function submitEnquiry(input: PortalEnquiry): Promise<LeadSubmitResult> {
 
   return postLead(payload)
 }
+
+export type GroupEnquiry = {
+  kind: string
+  organisation: string
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  destination: string
+  month: string
+  size: string
+  budget: string
+  note: string
+}
+
+export function submitGroupEnquiry(input: GroupEnquiry): Promise<LeadSubmitResult> {
+  const organisation = input.organisation.trim() || null
+  const payload: LeadPayload = {
+    firstName: input.firstName.trim(),
+    lastName: input.lastName.trim(),
+    email: input.email.trim() || null,
+    phone: input.phone.trim() || null,
+    message: input.note.trim() || null,
+    service_need: 'Group travel enquiry',
+    whatsapp_same: true,
+    source: 'journeycook_travel_portal',
+    client_id: 'journeycook',
+    company: organisation,
+    company_name: organisation,
+    notes: null,
+    additional_data: {
+      form_version: 'groups_v1',
+      group_type: input.kind,
+      destination: input.destination.trim() || null,
+      preferred_month: input.month || null,
+      group_size: input.size || null,
+      budget_per_head: input.budget || null,
+    },
+  }
+
+  return postLead(payload)
+}

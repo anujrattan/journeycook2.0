@@ -3,6 +3,7 @@ export type PortalView =
   | { page: 'packages'; q: string; region: string }
   | { page: 'package'; slug: string }
   | { page: 'offers' }
+  | { page: 'groups' }
   | { page: 'destinations'; entry: string }
   | { page: 'destination'; slug: string }
   | {
@@ -34,6 +35,8 @@ export function parseLocation(pathname: string, search: string): PortalView {
   }
 
   if (parts[0] === 'offers' && parts.length === 1) return { page: 'offers' }
+
+  if (['groups', 'corporate', 'b2b'].includes(parts[0]) && parts.length === 1) return { page: 'groups' }
 
   if (parts[0] === 'destinations' && parts[1]) {
     return { page: 'destination', slug: decodeURIComponent(parts[1]) }

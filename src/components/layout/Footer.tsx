@@ -51,6 +51,7 @@ export function Footer() {
             <FooterLink href="/destinations">All destinations</FooterLink>
             <FooterLink href="/destinations?entry=easy">Visa-free for Indians</FooterLink>
             <FooterLink href="/offers">Offers</FooterLink>
+            <FooterLink href="/groups">Groups and corporate</FooterLink>
             <FooterLink href="/enquire">Ask the desk</FooterLink>
           </FooterColumn>
         </div>

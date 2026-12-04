@@ -4,6 +4,7 @@ import { Navbar } from './components/layout/Navbar'
 import { DestinationPage } from './components/portal/DestinationPage'
 import { DestinationsPage } from './components/portal/DestinationsPage'
 import { EnquirePage } from './components/portal/EnquirePage'
+import { GroupsPage } from './components/portal/GroupsPage'
 import { HomePage } from './components/portal/HomePage'
 import { Link, wrap } from './components/portal/Link'
 import { OffersPage } from './components/portal/OffersPage'
@@ -21,6 +22,7 @@ function App() {
   // Pages that open on a full-bleed photo, with the nav floating over it
   const immersive =
     view.page === 'home' ||
+    view.page === 'groups' ||
     (view.page === 'destination' && Boolean(findDestination(view.slug))) ||
     (view.page === 'package' && Boolean(findPackage(view.slug)))
 
@@ -40,6 +42,7 @@ function App() {
       home: 'JourneyCook',
       packages: 'Packages — JourneyCook',
       offers: 'Offers — JourneyCook',
+      groups: 'Group, incentive and corporate travel — JourneyCook',
       destinations: 'Destinations — JourneyCook',
       enquire: 'Ask the desk — JourneyCook',
       'not-found': 'Not found — JourneyCook',
@@ -64,6 +67,7 @@ function App() {
           )}
           {view.page === 'package' && <PackagePage slug={view.slug} />}
           {view.page === 'offers' && <OffersPage />}
+          {view.page === 'groups' && <GroupsPage />}
           {view.page === 'destinations' && <DestinationsPage key={view.entry} entry={view.entry} />}
           {view.page === 'destination' && <DestinationPage key={view.slug} slug={view.slug} />}
           {view.page === 'enquire' && (

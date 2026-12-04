@@ -6,6 +6,8 @@ import { FadeIn } from '../ui/FadeIn'
 import { Carousel, shelfItem, shelfItemWide } from './Carousel'
 import { DestinationCard } from './DestinationCard'
 import { Faq } from './Faq'
+import { GoogleReviews } from './GoogleReviews'
+import { GroupsBand } from './GroupsBand'
 import { HeroSearch } from './HeroSearch'
 import { HowItWorks } from './HowItWorks'
 import { Link, wrap } from './Link'
@@ -125,10 +127,6 @@ export function HomePage() {
         </FadeIn>
       </section>
 
-      <div className="mt-12 lg:mt-16">
-        <WhyUs />
-      </div>
-
       <SeasonFinder />
 
       <section className={`${wrap} py-12 lg:py-16`}>
@@ -188,6 +186,14 @@ export function HomePage() {
           </Carousel>
         </FadeIn>
       </section>
+
+      <div className="mt-12 lg:mt-16">
+        <WhyUs />
+      </div>
+
+      <GroupsBand />
+
+      <GoogleReviews />
 
       <HowItWorks />
 

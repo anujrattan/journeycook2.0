@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 /**
  * Horizontal shelf with scroll-snap and previous/next buttons.
@@ -64,7 +64,8 @@ export function Carousel({
         role="region"
         aria-label={label}
         tabIndex={0}
-        className="no-scrollbar mt-6 -ml-6 mr-[calc(50%-50vw)] flex snap-x snap-mandatory scroll-pl-6 gap-4 overflow-x-auto pt-1 pr-6 pb-6 pl-6 lg:-ml-8 lg:scroll-pl-8 lg:pl-8 xl:pr-[max(2rem,calc(50vw-40rem+2rem))]"
+        style={edgeFade(canPrev, canNext)}
+        className="no-scrollbar mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pt-1 pb-6"
       >
         {children}
       </div>
@@ -96,5 +97,15 @@ function ShelfButton({
   )
 }
 
-export const shelfItem = 'w-[78%] shrink-0 snap-start sm:w-[calc((100%-1rem)/2.2)] lg:w-[calc((100%-3rem)/4.2)]'
-export const shelfItemWide = 'w-[86%] shrink-0 snap-start sm:w-[calc((100%-1rem)/1.6)] lg:w-[calc((100%-2rem)/3.1)]'
+/**
+ * The shelf stays inside the content width. Where more cards wait off to one side, that edge
+ * fades out instead of cutting a card in half.
+ */
+function edgeFade(fadeStart: boolean, fadeEnd: boolean): CSSProperties | undefined {
+  if (!fadeStart && !fadeEnd) return undefined
+  const mask = `linear-gradient(to right, ${fadeStart ? 'transparent 0, #000 4rem' : '#000 0'}, ${fadeEnd ? '#000 calc(100% - 6rem), transparent 100%' : '#000 100%'})`
+  return { maskImage: mask, WebkitMaskImage: mask }
+}
+
+export const shelfItem = 'w-[80%] shrink-0 snap-start sm:w-[calc((100%-2rem)/2.35)] lg:w-[calc((100%-4rem)/4.35)]'
+export const shelfItemWide = 'w-[86%] shrink-0 snap-start sm:w-[calc((100%-1rem)/1.6)] lg:w-[calc((100%-3rem)/3.3)]'
