@@ -17,7 +17,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-medium transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy/50 disabled:opacity-40 disabled:cursor-not-allowed'
+    'inline-flex cursor-pointer items-center justify-center gap-2 px-6 py-3.5 text-sm font-medium transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40'
 
   const variants = {
     // Navy CTA — brand navy bg with white text, clear contrast on light bg

@@ -1,0 +1,58 @@
+export type PortalView =
+  | { page: 'home' }
+  | { page: 'packages'; q: string; region: string }
+  | { page: 'package'; slug: string }
+  | { page: 'offers' }
+  | { page: 'destinations'; entry: string }
+  | { page: 'destination'; slug: string }
+  | {
+      page: 'enquire'
+      slug: string | null
+      offer: string | null
+      month: string | null
+      travelers: string | null
+      where: string | null
+    }
+  | { page: 'not-found' }
+
+export function parseLocation(pathname: string, search: string): PortalView {
+  const params = new URLSearchParams(search)
+  const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean)
+
+  if (parts.length === 0) return { page: 'home' }
+
+  if (parts[0] === 'packages' && parts[1]) {
+    return { page: 'package', slug: decodeURIComponent(parts[1]) }
+  }
+
+  if (parts[0] === 'packages' && parts.length === 1) {
+    return {
+      page: 'packages',
+      q: params.get('q') ?? '',
+      region: params.get('region') ?? '',
+    }
+  }
+
+  if (parts[0] === 'offers' && parts.length === 1) return { page: 'offers' }
+
+  if (parts[0] === 'destinations' && parts[1]) {
+    return { page: 'destination', slug: decodeURIComponent(parts[1]) }
+  }
+
+  if (parts[0] === 'destinations' && parts.length === 1) {
+    return { page: 'destinations', entry: params.get('entry') ?? '' }
+  }
+
+  if (parts[0] === 'enquire' && parts.length === 1) {
+    return {
+      page: 'enquire',
+      slug: params.get('journey'),
+      offer: params.get('offer'),
+      month: params.get('month'),
+      travelers: params.get('travelers'),
+      where: params.get('where'),
+    }
+  }
+
+  return { page: 'not-found' }
+}

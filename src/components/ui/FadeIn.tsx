@@ -1,4 +1,4 @@
-import { motion, type HTMLMotionProps } from 'framer-motion'
+import { motion, useReducedMotion, type HTMLMotionProps } from 'framer-motion'
 import { type ReactNode } from 'react'
 
 interface FadeInProps extends HTMLMotionProps<'div'> {
@@ -14,7 +14,12 @@ export function FadeIn({
   className = '',
   ...props
 }: FadeInProps) {
+  const reduce = useReducedMotion()
   const offset = direction === 'up' ? 24 : direction === 'down' ? -24 : 0
+
+  if (reduce) {
+    return <div className={typeof className === 'string' ? className : undefined}>{children}</div>
+  }
 
   return (
     <motion.div

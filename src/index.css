@@ -36,36 +36,88 @@
   --color-bronze-light: #D48B62;
   --color-emerald:      #29ABE2;
 
-  /* ── Fonts (unchanged) ──────────────────────────────────────── */
-  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
-  --font-body:    'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono:    'IBM Plex Mono', 'Courier New', ui-monospace, monospace;
+  /* ── Ink: deep navy-black for premium dark sections ────────── */
+  --color-ink:       #0E1726;
+  --color-ink-soft:  #17233A;
+  --color-sand:      #EDE7DE;
+
+  /* ── Fonts: Instrument Serif for display, Manrope for reading ─ */
+  --font-display: 'Instrument Serif', 'Times New Roman', serif;
+  --font-body:    'Manrope', system-ui, sans-serif;
+  --font-mono:    'Manrope', system-ui, sans-serif;
+
+  --animate-kenburns: kenburns 14s ease-out both;
+  --animate-progress: progress 6s linear both;
+
+  @keyframes kenburns {
+    from { transform: scale(1.12); }
+    to   { transform: scale(1); }
+  }
+  @keyframes progress {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+  }
 }
 
 @layer base {
   html {
     /* Fixed nav height — hero and scroll offsets reference this */
-    --nav-height: 4.75rem;
+    --nav-height: 5.5rem;
     scroll-behavior: smooth;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   @media (min-width: 640px) {
     html {
-      --nav-height: 5rem;
+      --nav-height: 5.75rem;
     }
   }
 
   @media (min-width: 1024px) {
     html {
-      --nav-height: 5.25rem;
+      --nav-height: 6rem;
     }
   }
 
   body {
     @apply bg-background text-primary font-body;
     font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4 {
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+
+  a, button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 3px;
+  }
+
+  .photo-zoom {
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .group:hover .photo-zoom {
+    transform: scale(1.04);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    .photo-zoom,
+    .group:hover .photo-zoom,
+    .bubble-hover {
+      transition: none;
+      transform: none;
+    }
   }
 
   ::selection {
@@ -85,10 +137,34 @@
   }
 
   h1, h2, h3, h4 { text-rendering: optimizeLegibility; }
+
+  /* Display serif: no faux bold, slightly open tracking */
+  .font-display {
+    font-weight: 400;
+    letter-spacing: -0.012em;
+  }
+
+  /* Highlighted words in headings read as an italic serif accent */
+  h1 .text-accent-dark,
+  h2 .text-accent-dark,
+  h1 .accent,
+  h2 .accent {
+    font-style: italic;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-kenburns,
+    .animate-progress {
+      animation: none;
+    }
+  }
 }
 
 @layer utilities {
   .text-balance { text-wrap: balance; }
+
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
 
   /* Dark-tinted borders for light backgrounds */
   .border-subtle {
@@ -147,5 +223,25 @@
     box-shadow:
       0 4px 12px rgba(43, 57, 144, 0.08),
       0 12px 32px rgba(184, 107, 63, 0.08);
+  }
+
+  /* Soft bubble sitting above the page */
+  .bubble {
+    border-radius: 1.75rem;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 2px 6px rgba(11, 20, 38, 0.04),
+      0 16px 40px rgba(11, 20, 38, 0.07);
+  }
+  .bubble-hover {
+    transition: box-shadow 220ms ease;
+  }
+  .bubble-hover:hover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 4px 10px rgba(11, 20, 38, 0.05),
+      0 24px 56px rgba(11, 20, 38, 0.1);
   }
 }

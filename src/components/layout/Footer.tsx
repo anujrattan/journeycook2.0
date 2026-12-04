@@ -1,74 +1,87 @@
-import { footerColumns } from '../../data/content'
-import { FadeIn } from '../ui/FadeIn'
+import { ArrowRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { packages } from '../../data/catalog'
+import { destinationGroups, destinations } from '../../data/destinations'
+import { Link, wrap } from '../portal/Link'
 
 export function Footer() {
+  const listed = packages.filter((item) => item.featured).slice(0, 5)
+
   return (
-    <footer className="border-t border-subtle bg-card">
-      <div className="mx-auto max-w-7xl px-6 pt-16 pb-10 lg:px-8 lg:pt-20">
-
-        {/* Top row */}
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
-
-          {/* Brand column */}
-          <FadeIn>
-            <div>
-              {/* Logo */}
-              <img
-                src="/assets/logos/JC - No bg.png"
-                alt="JourneyCook"
-                className="h-[calc(var(--nav-height)-0.875rem)] w-auto max-h-[4.25rem] object-contain"
-              />
-
-              <p className="mt-5 max-w-xs text-[13px] leading-relaxed text-secondary/60">
-                The operating system for enterprise mobility, corporate travel and
-                bespoke luxury experiences.
-              </p>
-
-              {/* 6-hour badge */}
-              <div className="mt-7 flex w-fit items-center gap-2.5 border border-accent/25 bg-accent/[0.06] px-3.5 py-2.5">
-                <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-accent-dark">
-                  6-Hour Quote Delivery
-                </span>
-              </div>
-            </div>
-          </FadeIn>
-
-          {/* Link columns */}
-          {footerColumns.map((col, i) => (
-            <FadeIn key={col.title} delay={(i + 1) * 0.08}>
-              <div>
-                <h3 className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-accent-dark">
-                  {col.title}
-                </h3>
-                <ul className="mt-5 space-y-3">
-                  {col.links.map((link) => (
-                    <li key={link}>
-                      <button
-                        type="button"
-                        className="text-[13px] text-secondary/55 transition-colors hover:text-primary"
-                      >
-                        {link}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </FadeIn>
-          ))}
+    <footer className="bg-ink text-white">
+      <div className={`${wrap} pt-20 pb-10 lg:pt-24`}>
+        <div className="flex flex-col gap-8 border-b border-white/10 pb-14 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-xl">
+            <span className="inline-flex rounded-2xl bg-white px-5 py-3">
+              <img src="/assets/logos/JC - No bg.png" alt="JourneyCook" width={801} height={311} className="h-14 w-auto object-contain" />
+            </span>
+            <p className="mt-6 font-display text-4xl leading-tight lg:text-5xl">
+              Holidays planned by people, <span className="italic text-[#F3D3B8]">priced in the open.</span>
+            </p>
+          </div>
+          <Link
+            href="/enquire"
+            className="inline-flex min-h-14 items-center gap-2 self-start rounded-full bg-white px-7 text-sm font-semibold text-ink transition-colors hover:bg-sand lg:self-auto"
+          >
+            Plan my trip <ArrowRight className="size-4" aria-hidden />
+          </Link>
         </div>
 
-        {/* Bottom strip */}
-        <div className="section-divider mt-14" />
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[11px] text-secondary/35">
-            © 2026 JourneyCook Technologies. All rights reserved.
+        <div className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-5">
+          {destinationGroups.map((group) => (
+            <FooterColumn key={group.id} title={group.title}>
+              {destinations
+                .filter((place) => place.group === group.id)
+                .map((place) => (
+                  <FooterLink key={place.slug} href={`/destinations/${place.slug}`}>
+                    {place.name}
+                  </FooterLink>
+                ))}
+            </FooterColumn>
+          ))}
+          <FooterColumn title="Popular trips">
+            {listed.map((item) => (
+              <FooterLink key={item.slug} href={`/packages/${item.slug}`}>
+                {item.title}
+              </FooterLink>
+            ))}
+          </FooterColumn>
+          <FooterColumn title="The desk">
+            <FooterLink href="/packages">All trips</FooterLink>
+            <FooterLink href="/destinations">All destinations</FooterLink>
+            <FooterLink href="/destinations?entry=easy">Visa-free for Indians</FooterLink>
+            <FooterLink href="/offers">Offers</FooterLink>
+            <FooterLink href="/enquire">Ask the desk</FooterLink>
+          </FooterColumn>
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-3">
+            <img src="/assets/logos/journeycook-mark-256.jpg" alt="" width={28} height={28} className="size-7 rounded-full" />
+            © {new Date().getFullYear()} JourneyCook. Prices are per person, land only, on a twin share.
           </p>
-          <p className="text-[11px] text-secondary/25">
-            Precision-engineered for enterprise mobility and luxury travel execution.
-          </p>
+          <p>Photographs from Unsplash</p>
         </div>
       </div>
     </footer>
+  )
+}
+
+function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <h2 className="text-xs font-semibold tracking-[0.16em] text-white/45 uppercase">{title}</h2>
+      <ul className="mt-5 grid gap-2.5">{children}</ul>
+    </div>
+  )
+}
+
+function FooterLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <li>
+      <Link href={href} className="text-sm text-white/80 transition-colors hover:text-white">
+        {children}
+      </Link>
+    </li>
   )
 }

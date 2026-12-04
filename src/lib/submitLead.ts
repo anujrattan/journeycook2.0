@@ -1,13 +1,11 @@
 import { buildLeadPayload } from './buildLeadPayload'
 import { clearHeroIntake } from './heroIntake'
 import type { IntakeFormData } from '../types'
-import type { LeadSubmitResult } from '../types/lead'
+import type { LeadPayload, LeadSubmitResult } from '../types/lead'
 
 const SUBMIT_PATH = '/api/leads'
 
-export async function submitLead(formData: IntakeFormData): Promise<LeadSubmitResult> {
-  const payload = buildLeadPayload(formData)
-
+export async function postLead(payload: LeadPayload): Promise<LeadSubmitResult> {
   try {
     const res = await fetch(SUBMIT_PATH, {
       method: 'POST',
@@ -31,9 +29,14 @@ export async function submitLead(formData: IntakeFormData): Promise<LeadSubmitRe
       return { ok: false, error }
     }
 
-    clearHeroIntake()
     return { ok: true }
   } catch {
     return { ok: false, error: 'Network error. Please check your connection and try again.' }
   }
+}
+
+export async function submitLead(formData: IntakeFormData): Promise<LeadSubmitResult> {
+  const result = await postLead(buildLeadPayload(formData))
+  if (result.ok) clearHeroIntake()
+  return result
 }
