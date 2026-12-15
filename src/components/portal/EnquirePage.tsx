@@ -66,7 +66,11 @@ export function EnquirePage({
       next.contact = 'Add an email or a phone number so the desk can reply'
     }
     setErrors(next)
-    if (Object.keys(next).length > 0) return
+    if (Object.keys(next).length > 0) {
+      const firstInvalid = next.firstName ? 'first-name' : next.lastName ? 'last-name' : next.email ? 'email' : 'phone'
+      document.getElementById(firstInvalid)?.focus()
+      return
+    }
 
     setSubmitting(true)
     setSubmitError(null)
@@ -95,7 +99,7 @@ export function EnquirePage({
   return (
     <div className={`${wrap} py-12 lg:py-16`}>
       <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div className="order-2 min-w-0 lg:order-1">
+        <div className={`${chosen || destination ? 'order-2' : 'order-1'} min-w-0 lg:order-1`}>
           <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Plan my trip</p>
           <h1 className="mt-4 font-display text-5xl leading-[1.02] text-primary lg:text-6xl">
             {chosen ? (
@@ -261,7 +265,7 @@ export function EnquirePage({
           )}
         </div>
 
-        <aside className="order-1 grid h-fit gap-5 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)] lg:order-2">
+        <aside className={`${chosen || destination ? 'order-1' : 'order-2'} grid h-fit gap-5 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)] lg:order-2`}>
           <div className="rounded-[1.75rem] bg-white p-6 shadow-[0_16px_40px_rgba(11,20,38,0.07)]">
           {chosen ? (
             <>

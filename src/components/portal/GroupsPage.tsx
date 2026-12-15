@@ -281,7 +281,7 @@ function GroupsHero() {
   )
 }
 
-type Errors = Partial<Record<'firstName' | 'lastName' | 'contact', string>>
+type Errors = Partial<Record<'firstName' | 'lastName' | 'email' | 'phone' | 'contact', string>>
 
 function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: string) => void }) {
   const months = upcomingMonths()
@@ -305,9 +305,15 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
     const next: Errors = {}
     if (!firstName.trim()) next.firstName = 'Add a first name'
     if (!lastName.trim()) next.lastName = 'Add a last name'
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = 'That email does not look complete'
+    if (phone.trim() && phone.replace(/\D/g, '').length < 8) next.phone = 'Add a fuller phone number'
     if (!email.trim() && !phone.trim()) next.contact = 'Add an email or a phone number so the desk can reply'
     setErrors(next)
-    if (Object.keys(next).length > 0) return
+    if (Object.keys(next).length > 0) {
+      const firstInvalid = next.firstName ? 'g-first' : next.lastName ? 'g-last' : next.email ? 'g-email' : 'g-phone'
+      document.getElementById(firstInvalid)?.focus()
+      return
+    }
 
     setSubmitting(true)
     setSubmitError('')
@@ -413,16 +419,50 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
               </select>
             </Field>
             <Field label="First name" htmlFor="g-first" error={errors.firstName}>
-              <input id="g-first" value={firstName} onChange={(event) => setFirstName(event.target.value)} className={fieldClass} autoComplete="given-name" />
+              <input
+                id="g-first"
+                value={firstName}
+                onChange={(event) => setFirstName(event.target.value)}
+                className={fieldClass}
+                autoComplete="given-name"
+                aria-invalid={Boolean(errors.firstName)}
+                aria-describedby={errors.firstName ? 'g-first-error' : undefined}
+              />
             </Field>
             <Field label="Last name" htmlFor="g-last" error={errors.lastName}>
-              <input id="g-last" value={lastName} onChange={(event) => setLastName(event.target.value)} className={fieldClass} autoComplete="family-name" />
+              <input
+                id="g-last"
+                value={lastName}
+                onChange={(event) => setLastName(event.target.value)}
+                className={fieldClass}
+                autoComplete="family-name"
+                aria-invalid={Boolean(errors.lastName)}
+                aria-describedby={errors.lastName ? 'g-last-error' : undefined}
+              />
             </Field>
-            <Field label="Email" htmlFor="g-email">
-              <input id="g-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} className={fieldClass} autoComplete="email" />
+            <Field label="Email" htmlFor="g-email" error={errors.email}>
+              <input
+                id="g-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className={fieldClass}
+                autoComplete="email"
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'g-email-error' : undefined}
+              />
             </Field>
-            <Field label="Phone or WhatsApp" htmlFor="g-phone" error={errors.contact}>
-              <input id="g-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className={fieldClass} autoComplete="tel" />
+            <Field label="Phone or WhatsApp" htmlFor="g-phone" error={errors.phone ?? errors.contact}>
+              <input
+                id="g-phone"
+                type="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                className={fieldClass}
+                autoComplete="tel"
+                aria-invalid={Boolean(errors.phone || errors.contact)}
+                aria-describedby={errors.phone || errors.contact ? 'g-phone-error' : undefined}
+              />
             </Field>
             <Field label="Anything else? (optional)" htmlFor="g-note" wide>
               <textarea
@@ -476,7 +516,7 @@ function Field({
       </label>
       {children}
       {error && (
-        <p className="mt-2 text-sm text-accent-dark" role="alert">
+        <p id={`${htmlFor}-error`} className="mt-2 text-sm text-accent-dark" role="alert">
           {error}
         </p>
       )}

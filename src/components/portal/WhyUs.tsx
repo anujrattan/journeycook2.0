@@ -61,8 +61,32 @@ export function WhyUs() {
         </div>
 
         <FadeIn>
-          <div className="mt-14 overflow-x-auto rounded-[1.75rem] ring-1 ring-white/10">
-            <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
+          <ul className="mt-12 grid gap-3 lg:hidden">
+            {rows.map((row) => (
+              <li key={row.topic} className="rounded-[1.5rem] bg-white/[0.05] p-5 ring-1 ring-white/10">
+                <p className="text-xs font-semibold tracking-[0.14em] text-white/50 uppercase">{row.topic}</p>
+                <p className="mt-3 flex items-start gap-2 text-[15px] font-medium text-white">
+                  <Check className="mt-0.5 size-4 shrink-0 text-[#F3D3B8]" aria-hidden />
+                  <span>
+                    <span className="sr-only">JourneyCook: </span>
+                    {row.us}
+                  </span>
+                </p>
+                <dl className="mt-4 grid gap-2 border-t border-white/10 pt-4 text-[13px] text-white/55">
+                  <div className="flex gap-2">
+                    <dt className="w-28 shrink-0 text-white/40">On your own</dt>
+                    <dd>{row.diy}</dd>
+                  </div>
+                  <div className="flex gap-2">
+                    <dt className="w-28 shrink-0 text-white/40">Package agent</dt>
+                    <dd>{row.agent}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-14 hidden overflow-hidden rounded-[1.75rem] ring-1 ring-white/10 lg:block">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="bg-white/[0.04]">
                   <th scope="col" className="w-[16%] px-6 py-5 text-xs font-semibold tracking-[0.14em] text-white/50 uppercase">

@@ -18,6 +18,16 @@ export function Navbar({ immersive = false }: { immersive?: boolean }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const closeTimer = useRef<number | undefined>(undefined)
+  const hoverOpenedAt = useRef(0)
+
+  useEffect(() => {
+    const onRoute = () => {
+      setMobileOpen(false)
+      setMenuOpen(false)
+    }
+    window.addEventListener('popstate', onRoute)
+    return () => window.removeEventListener('popstate', onRoute)
+  }, [])
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -51,6 +61,7 @@ export function Navbar({ immersive = false }: { immersive?: boolean }) {
   }
   const openMenu = () => {
     window.clearTimeout(closeTimer.current)
+    if (!menuOpen) hoverOpenedAt.current = Date.now()
     setMenuOpen(true)
   }
   const scheduleClose = () => {
@@ -86,7 +97,11 @@ export function Navbar({ immersive = false }: { immersive?: boolean }) {
               type="button"
               aria-expanded={menuOpen}
               aria-controls="destinations-menu"
-              onClick={() => setMenuOpen((open) => !open)}
+              onClick={() => {
+                // A mouse click lands right after hover has opened the menu; keep it open.
+                if (Date.now() - hoverOpenedAt.current < 600) return
+                setMenuOpen((open) => !open)
+              }}
               className="inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-sm font-medium text-primary/80 transition-colors duration-200 hover:text-primary"
             >
               Destinations

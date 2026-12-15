@@ -29,19 +29,27 @@ function App() {
 
   useEffect(() => {
     const current = parseLocation(url.pathname, url.search)
+    const description = document.querySelector<HTMLMetaElement>('meta[name="description"]')
+    if (description && !description.dataset.site) description.dataset.site = description.content
+    const describe = (text?: string) => {
+      if (description) description.content = text ?? description.dataset.site ?? ''
+    }
     if (current.page === 'package') {
       const item = findPackage(current.slug)
-      document.title = item ? `${item.title} — JourneyCook` : 'Package — JourneyCook'
+      document.title = item ? `${item.title} — JourneyCook` : 'Trip not listed — JourneyCook'
+      describe(item?.summary)
       return
     }
     if (current.page === 'destination') {
       const place = findDestination(current.slug)
-      document.title = place ? `${place.name} trips, best time and visa — JourneyCook` : 'Destination — JourneyCook'
+      document.title = place ? `${place.name} trips, best time and visa — JourneyCook` : 'Destination not listed — JourneyCook'
+      describe(place ? `${place.tagline} Best months, where to land, the visa for an Indian passport, and trips to start from.` : undefined)
       return
     }
+    describe()
     const titles = {
-      home: 'JourneyCook',
-      packages: 'Packages — JourneyCook',
+      home: 'JourneyCook — Holidays planned by people, priced in the open',
+      packages: 'Trips — JourneyCook',
       offers: 'Offers — JourneyCook',
       groups: 'Group, incentive and corporate travel — JourneyCook',
       destinations: 'Destinations — JourneyCook',
@@ -52,7 +60,19 @@ function App() {
     document.title = titles[current.page]
   }, [loc, url.pathname, url.search])
 
-  if (view.page === 'crm') return <CrmDesk />
+  if (view.page === 'crm') {
+    return (
+      <div className="min-h-screen bg-background">
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-card focus:px-4 focus:py-3"
+        >
+          Skip to content
+        </a>
+        <CrmDesk />
+      </div>
+    )
+  }
 
   return (
     <div className="relative min-h-screen bg-background">

@@ -30,19 +30,21 @@ export function DestinationCard({
       />
       <div className="absolute inset-0 bg-gradient-to-t from-ink/90 via-ink/20 to-transparent" aria-hidden />
       {from !== null && (
-        <span className="absolute top-4 left-4 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-ink backdrop-blur">
-          Starts from {formatInr(from)}
+        <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-ink backdrop-blur sm:top-4 sm:left-4 sm:px-3 sm:text-xs">
+          <span className="hidden sm:inline">Starts from </span>
+          <span className="sm:hidden">From </span>
+          {formatInr(from)}
         </span>
       )}
-      <div className="absolute inset-x-0 bottom-0 p-5">
-        <h3 className="font-display text-[2rem] leading-none text-white">{place.name}</h3>
+      <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+        <h3 className="font-display text-[1.6rem] leading-none text-white sm:text-[2rem]">{place.name}</h3>
         <p className="mt-2 line-clamp-2 text-[13px] leading-snug text-white/75">{place.tagline}</p>
-        <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/20 pt-3 text-[13px] text-white/85">
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarDays className="size-3.5" aria-hidden />
-            {note ?? `${place.idealNights} (ideal)`}
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/20 pt-3 text-[12px] text-white/85 sm:gap-3 sm:text-[13px]">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{note ?? `${place.idealNights} (ideal)`}</span>
           </span>
-          <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+          <ChevronRight className="size-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
         </div>
       </div>
     </Link>

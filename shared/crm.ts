@@ -1,5 +1,7 @@
 /** Travel-desk stages and the shape of a JourneyCook lead. Shared by the Pages function and the desk. */
 
+import { readJourney } from './journey'
+
 export const STAGES = [
   { id: 'New', hint: 'Just arrived. Nobody has written back yet.' },
   { id: 'Contacted', hint: 'The desk has reached them.' },
@@ -40,6 +42,8 @@ export type DeskState = {
   followUpOn: string | null
   priority: PriorityId
   owner: string | null
+  /** Set the first time someone opens the enquiry. Until then the queue shows New. */
+  openedAt: string | null
   touches: Touch[]
 }
 
@@ -52,6 +56,15 @@ export type TripBrief = {
   offer: string | null
   groupType: string | null
   ask: string | null
+}
+
+export type LeadBooking = {
+  contactEmail: string
+  title: string
+  status: string
+  destination: string | null
+  start: string | null
+  end: string | null
 }
 
 export type CrmLead = {
@@ -69,6 +82,8 @@ export type CrmLead = {
   updatedAt: string
   trip: TripBrief
   desk: DeskState
+  /** Set once a trip has been opened and assigned to a contact. */
+  booking: LeadBooking | null
 }
 
 export type LeadRow = {
@@ -112,7 +127,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 export function emptyDesk(): DeskState {
-  return { followUpOn: null, priority: 'routine', owner: null, touches: [] }
+  return { followUpOn: null, priority: 'routine', owner: null, openedAt: null, touches: [] }
 }
 
 export function readDesk(additional: unknown): DeskState {
@@ -126,6 +141,7 @@ export function readDesk(additional: unknown): DeskState {
     followUpOn: dateOrNull(text(desk.followUpOn)),
     priority: priority && isPriority(priority) ? priority : 'routine',
     owner: text(desk.owner),
+    openedAt: instantOrNull(text(desk.openedAt)),
     touches,
   }
 }
@@ -154,12 +170,18 @@ export function dateOrNull(value: string | null): string | null {
   return value
 }
 
+function instantOrNull(value: string | null): string | null {
+  if (!value || Number.isNaN(Date.parse(value))) return null
+  return value
+}
+
 export function withDesk(additional: unknown, desk: DeskState): Record<string, unknown> {
   const base = record(additional) ? { ...record(additional)! } : {}
   base.desk = {
     followUpOn: desk.followUpOn,
     priority: desk.priority,
     owner: desk.owner,
+    openedAt: desk.openedAt,
     touches: desk.touches.slice(-30),
   }
   return base
@@ -194,6 +216,20 @@ export function shapeLead(row: LeadRow): CrmLead {
       ask: text(row.service_need),
     },
     desk: readDesk(row.additional_data),
+    booking: readBooking(row.additional_data),
+  }
+}
+
+function readBooking(additional: unknown): LeadBooking | null {
+  const trip = readJourney(additional).trip
+  if (!trip) return null
+  return {
+    contactEmail: trip.contactEmail,
+    title: trip.title,
+    status: trip.status,
+    destination: trip.destination,
+    start: trip.start,
+    end: trip.end,
   }
 }
 

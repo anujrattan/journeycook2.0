@@ -8,6 +8,7 @@ export function PackageCard({
   className = '',
   badge,
   title,
+  note,
 }: {
   item: TravelPackage
   className?: string
@@ -15,6 +16,8 @@ export function PackageCard({
   badge?: string
   /** Overrides the card title, e.g. an offer's headline */
   title?: string
+  /** A line under the title, e.g. what an offer is timed for */
+  note?: string
 }) {
   const offer = offers.find((entry) => entry.packageSlug === item.slug)
   const badgeText = badge ?? (offer ? `${offer.season} offer` : undefined)
@@ -51,6 +54,7 @@ export function PackageCard({
             {title ?? item.title}
           </h3>
           <p className="mt-1 text-[13px] text-secondary">{item.stayLevel}</p>
+          {note ? <p className="mt-3 text-[13px] leading-relaxed text-primary/75">{note}</p> : null}
           <ul className="mt-4 grid gap-1.5 border-t border-subtle pt-4">
             {item.route.map((stop) => (
               <li key={stop.title} className="flex items-baseline justify-between gap-3 text-sm">
@@ -61,13 +65,13 @@ export function PackageCard({
           </ul>
           <div className="mt-auto flex items-end justify-between gap-4 pt-5">
             {item.groupDeparture ? (
-              <p>
+              <p className="min-w-0">
                 <span className="block text-xs text-secondary">Group itinerary</span>
-                <span className="font-display text-[1.35rem] leading-tight text-primary">{item.groupDeparture}</span>
+                <span className="mt-0.5 block text-[15px] leading-snug font-semibold text-primary">{item.groupDeparture}</span>
               </p>
             ) : (
-              <p>
-                <span className="block text-xs text-secondary">Starts from, per person</span>
+              <p className="min-w-0">
+                <span className="block text-xs whitespace-nowrap text-secondary">Per person, from</span>
                 <span className="font-display text-[1.75rem] leading-none tabular-nums text-primary">{formatInr(item.fromPrice)}</span>
               </p>
             )}

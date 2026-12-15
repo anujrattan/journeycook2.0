@@ -31,7 +31,11 @@ const notIncluded = [
 export function PackagePage({ slug }: { slug: string }) {
   const item = findPackage(slug)
   const months = upcomingMonths()
-  const [month, setMonth] = useState(months[1] ?? months[0] ?? '')
+  const [month, setMonth] = useState(() => {
+    const season = offers.find((entry) => entry.packageSlug === slug)?.season.toLowerCase()
+    const offerMonth = season ? months.find((name) => season.includes(name.split(' ')[0].toLowerCase())) : undefined
+    return offerMonth ?? months[1] ?? months[0] ?? ''
+  })
   const [party, setParty] = useState('2')
 
   if (!item) {

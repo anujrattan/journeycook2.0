@@ -23,17 +23,12 @@ import {
   shapeLead,
   withDesk,
 } from '../../shared/crm'
+import { hasDeskSession, readEnv } from '../../shared/deskGate'
 
 type Env = Record<string, string | undefined>
 
 const SELECT =
   'id,first_name,last_name,email,phone,message,service_need,whatsapp_same,company,company_name,notes,status,additional_data,created_at,updated_at'
-
-function readEnv(env: Env, name: string): string | undefined {
-  const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === name)
-  const value = key ? env[key] : undefined
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, {
@@ -70,7 +65,16 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
+async function signedIn(context: { request: Request; env: Env }): Promise<Response | null> {
+  const ok = await hasDeskSession(context.request, readEnv(context.env, 'CRM_SESSION_SECRET'))
+  if (ok) return null
+  return json({ error: 'Sign in to open the desk.' }, 401)
+}
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const denied = await signedIn(context)
+  if (denied) return denied
+
   const resolved = config(context.env)
   if ('missing' in resolved) {
     return json(
@@ -110,6 +114,9 @@ type PatchBody = {
 }
 
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
+  const denied = await signedIn(context)
+  if (denied) return denied
+
   const resolved = config(context.env)
   if ('missing' in resolved) {
     return json(
@@ -188,6 +195,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       followUpOn,
       priority,
       owner,
+      openedAt: previous.openedAt,
       touches: previous.touches.slice(-29),
     }
 

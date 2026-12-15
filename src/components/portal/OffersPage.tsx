@@ -29,8 +29,7 @@ export function OffersPage() {
           if (!item) return null
           return (
             <div key={offer.id} id={offer.id} className="scroll-mt-[calc(var(--nav-height)+1rem)]">
-              <PackageCard item={item} badge={offer.season} title={offer.title} />
-              <p className="mt-3 text-sm leading-relaxed text-secondary">{offer.note}</p>
+              <PackageCard item={item} badge={offer.season} title={offer.title} note={offer.note} className="h-full" />
             </div>
           )
         })}
