@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { findPackage, formatInr, nightsLabel, offers, packages, routeLine } from '../../data/catalog'
+import { allTrips, findPackage, formatInr, nightsLabel, offers, routeLine } from '../../data/catalog'
 import { destinationFor, entryLabels } from '../../data/destinations'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { navigate } from '../../lib/navigate'
@@ -48,11 +48,13 @@ export function PackagePage({ slug }: { slug: string }) {
 
   const offer = offers.find((entry) => entry.packageSlug === item.slug)
   const place = destinationFor(item.region)
+  const catalogue = allTrips()
   const related = [
-    ...packages.filter((entry) => entry.slug !== item.slug && entry.region === item.region),
-    ...packages.filter((entry) => entry.slug !== item.slug && entry.region !== item.region && entry.style === item.style),
-    ...packages.filter((entry) => entry.slug !== item.slug && entry.region !== item.region && entry.style !== item.style),
+    ...catalogue.filter((entry) => entry.slug !== item.slug && entry.region === item.region),
+    ...catalogue.filter((entry) => entry.slug !== item.slug && entry.region !== item.region && entry.style === item.style),
+    ...catalogue.filter((entry) => entry.slug !== item.slug && entry.region !== item.region && entry.style !== item.style),
   ].slice(0, 8)
+  const leftOut = item.excludes ?? notIncluded
 
   const enquireHref = (extra?: { month?: string; party?: string }) => {
     const params = new URLSearchParams({ journey: item.slug })
@@ -70,15 +72,16 @@ export function PackagePage({ slug }: { slug: string }) {
 
   return (
     <article>
-      <header className="relative flex min-h-[34rem] items-end overflow-hidden bg-ink lg:h-[78svh] lg:max-h-[48rem]">
+      <header className="relative flex min-h-[40rem] items-end overflow-hidden bg-ink lg:h-[88svh] lg:max-h-[58rem]">
         <img
           src={item.image.replace('w=1800', 'w=2400')}
           alt={item.imageAlt}
           fetchPriority="high"
-          className="animate-kenburns absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full origin-top animate-kenburns-hero object-cover object-[center_18%]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/30 to-ink/50" aria-hidden />
-        <div className={`${wrap} relative z-10 pt-[calc(var(--nav-height)+2rem)] pb-12 lg:pb-16`}>
+        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-ink/45 to-transparent" aria-hidden />
+        <div className="absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-ink/90 via-ink/45 to-transparent lg:h-[64%] lg:from-ink/80 lg:via-ink/30" aria-hidden />
+        <div className={`${wrap} relative z-10 pt-[calc(var(--nav-height)+6rem)] pb-16 lg:pb-20`}>
           <nav aria-label="Breadcrumb" className="text-sm text-white/75">
             <Link href="/packages" className="hover:text-white">
               Trips
@@ -99,6 +102,7 @@ export function PackagePage({ slug }: { slug: string }) {
             <Pill>
               <BedDouble className="size-3.5" aria-hidden /> {item.stayLevel}
             </Pill>
+            {item.groupDeparture && <Pill accent>{item.groupDeparture}</Pill>}
             {offer && <Pill accent>{offer.season} offer</Pill>}
           </div>
           <h1 className="mt-5 max-w-4xl font-display text-5xl leading-[0.98] text-white sm:text-6xl lg:text-[5.5rem]">
@@ -182,7 +186,7 @@ export function PackagePage({ slug }: { slug: string }) {
             <div className="rounded-[1.5rem] bg-sand/70 p-7">
               <h2 className="font-display text-3xl text-primary">Not included</h2>
               <ul className="mt-5 grid gap-3">
-                {notIncluded.map((line) => (
+                {leftOut.map((line) => (
                   <li key={line} className="flex items-start gap-3 text-[15px] text-secondary">
                     <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/[0.07] text-secondary">
                       <X className="size-3" aria-hidden />
@@ -218,9 +222,21 @@ export function PackagePage({ slug }: { slug: string }) {
         <aside className="lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)]">
           <div className="overflow-hidden rounded-[1.75rem] bg-white shadow-[0_24px_60px_rgba(11,20,38,0.12)] ring-1 ring-primary/[0.05]">
             <div className="bg-ink px-7 py-6 text-white">
-              <p className="text-xs text-white/70">From, per person</p>
-              <p className="mt-1 font-display text-5xl tabular-nums">{formatInr(item.fromPrice)}</p>
-              <p className="mt-2 text-xs leading-relaxed text-white/65">Land only, twin share. Flights quoted when you ask.</p>
+              {item.groupDeparture ? (
+                <>
+                  <p className="text-xs text-white/70">Group itinerary</p>
+                  <p className="mt-1 font-display text-4xl leading-tight">{item.groupDeparture}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-white/65">
+                    Priced per head when the desk writes the plan. Nothing is held to ask.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-white/70">Starts from, per person</p>
+                  <p className="mt-1 font-display text-5xl tabular-nums">{formatInr(item.fromPrice)}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-white/65">Land only, twin share. Flights quoted when you ask.</p>
+                </>
+              )}
             </div>
             <form
               className="grid gap-4 px-7 py-6"
@@ -288,7 +304,16 @@ export function PackagePage({ slug }: { slug: string }) {
         </section>
       )}
 
-      <StickyCta mobileOnly href={enquireHref()} label="Request this trip" sub={`${item.nights} nights · from ${formatInr(item.fromPrice)} pp`} />
+      <StickyCta
+        mobileOnly
+        href={enquireHref()}
+        label="Request this trip"
+        sub={
+          item.groupDeparture
+            ? `${item.nights} nights · ${item.groupDeparture}`
+            : `${item.nights} nights · starts from ${formatInr(item.fromPrice)} pp`
+        }
+      />
     </article>
   )
 }

@@ -6,8 +6,53 @@ import { partySizes, upcomingMonths } from '../../lib/months'
 import { navigate } from '../../lib/navigate'
 import { Link } from './Link'
 
-const slides = ['kerala', 'maldives', 'japan', 'bali']
-  .map((slug) => findDestination(slug))
+/**
+ * Hero frames are not the destination-card photos. Those are tight crops.
+ * Each of these is a wide shot with open sky above the landmark, so a
+ * full-bleed cover crop takes sky and foreground instead of the subject.
+ */
+const heroFrames = [
+  {
+    slug: 'singapore',
+    image: 'photo-1525625293386-3f8f99389edd',
+    alt: 'Marina Bay Sands under an open evening sky',
+    // Towers sit high in the frame. Hold the top so the skypark is not sliced.
+    position: 'center 18%',
+  },
+  {
+    slug: 'maldives',
+    image: 'photo-1573843981267-be1999ff37cd',
+    alt: 'Overwater villas on a Maldivian lagoon, with clouded sky above',
+    position: 'center 30%',
+  },
+  {
+    slug: 'japan',
+    image: 'photo-1490806843957-31f4c9a91c65',
+    alt: 'Mount Fuji under a clear sky, framed by cherry blossom',
+    line: 'Fuji under a clear sky, with blossom in front.',
+    // The peak sits low, with a wide sky above it.
+    position: 'center 58%',
+  },
+  {
+    slug: 'bali',
+    image: 'photo-1604999333679-b86d54738315',
+    alt: 'Ulun Danu temple on the lake, with open sky above the meru',
+    position: 'center 28%',
+  },
+] as const
+
+const slides = heroFrames
+  .map((frame) => {
+    const place = findDestination(frame.slug)
+    if (!place) return undefined
+    return {
+      ...place,
+      image: `https://images.unsplash.com/${frame.image}?auto=format&fit=max&w=2400&q=80`,
+      imageAlt: frame.alt,
+      position: frame.position,
+      line: 'line' in frame ? frame.line : place.tagline,
+    }
+  })
   .filter((place) => place !== undefined)
 
 export function HeroSearch() {
@@ -76,7 +121,8 @@ export function HeroSearch() {
               alt=""
               fetchPriority={index === 0 ? 'high' : 'low'}
               loading={index === 0 ? 'eager' : 'lazy'}
-              className={`h-full w-full object-cover ${index === slide ? 'animate-kenburns' : ''}`}
+              className={`h-full w-full origin-top object-cover ${index === slide ? 'animate-kenburns-hero' : ''}`}
+              style={{ objectPosition: place.position }}
             />
           </div>
         ))}
@@ -133,7 +179,7 @@ export function HeroSearch() {
                           setOpen(false)
                         }
                       }}
-                      placeholder="Kerala, Bali, Japan…"
+                      placeholder="Bali, Japan, Greece…"
                       className="w-full bg-transparent py-0.5 text-[15px] text-primary placeholder:text-muted focus:outline-none"
                       autoComplete="off"
                     />
@@ -218,7 +264,7 @@ export function HeroSearch() {
                 In the photo
               </span>
               <span className="mt-1.5 block font-display text-2xl leading-tight">{current.name}</span>
-              <span className="mt-1 block text-[13px] leading-snug text-white/75">{current.tagline}</span>
+              <span className="mt-1 block text-[13px] leading-snug text-white/75">{current.line}</span>
               <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#F3D3B8]">
                 Explore {current.name}
                 <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />

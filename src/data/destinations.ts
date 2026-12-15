@@ -1,15 +1,13 @@
-export type DestinationGroupId = 'india' | 'short-haul' | 'long-haul'
+export type DestinationGroupId = 'short-haul' | 'long-haul'
 
 export const destinationGroups: { id: DestinationGroupId; title: string; blurb: string }[] = [
-  { id: 'india', title: 'India', blurb: 'No visa, short flights, and the season that suits each coast and hill.' },
-  { id: 'short-haul', title: 'A short flight away', blurb: 'Islands, Southeast Asia, and the Gulf, mostly under five hours from India.' },
-  { id: 'long-haul', title: 'Further out', blurb: 'Japan and Europe, with the rail and the visa sorted before you fly.' },
+  { id: 'short-haul', title: 'A short flight away', blurb: 'Islands, Southeast Asia, and the Gulf, mostly under seven hours from India.' },
+  { id: 'long-haul', title: 'Further out', blurb: 'Japan, Turkey, Greece, and Europe, with the rail and the visa sorted before you fly.' },
 ]
 
-export type EntryType = 'domestic' | 'visa-free' | 'on-arrival' | 'e-visa' | 'visa'
+export type EntryType = 'visa-free' | 'on-arrival' | 'e-visa' | 'visa'
 
 export const entryLabels: Record<EntryType, string> = {
-  domestic: 'No passport needed',
   'visa-free': 'Visa-free',
   'on-arrival': 'Visa on arrival',
   'e-visa': 'E-visa',
@@ -49,127 +47,6 @@ const photo = (id: string, alt: string) => ({
 })
 
 export const destinations: Destination[] = [
-  {
-    slug: 'kerala',
-    name: 'Kerala',
-    group: 'india',
-    tagline: 'Backwaters, spice hills, and the old port at Kochi.',
-    intro:
-      'Kerala is slow by design. A houseboat on the Alleppey canals, the fishing nets at Fort Kochi, tea estates in Munnar, and a coast that empties out after the holidays.',
-    idealNights: '5–8 nights',
-    bestMonths: [11, 12, 1, 2],
-    goodMonths: [10, 3],
-    visa: 'A domestic trip. Carry a government photo ID for flights and hotels.',
-    entry: 'domestic',
-    landAt: [
-      { name: 'Kochi (COK)', note: 'The closest airport for Fort Kochi, Alleppey, and Munnar.' },
-      { name: 'Thiruvananthapuram (TRV)', note: 'For Varkala, Kovalam, and the far south.' },
-    ],
-    places: [
-      { name: 'Fort Kochi', note: 'The old port, with colonial streets and the Chinese fishing nets.' },
-      { name: 'Alleppey', note: 'The backwaters, best seen from a private houseboat.' },
-      { name: 'Munnar', note: 'Tea estates in the Western Ghats, cool even in summer.' },
-      { name: 'Thekkady', note: 'Spice gardens and the Periyar reserve.' },
-      { name: 'Varkala', note: 'Cliffs above a long west-coast beach.' },
-    ],
-    thingsToDo: [
-      'A night or two on a private houseboat',
-      'Sunset at the Fort Kochi fishing nets',
-      'A Kathakali performance, make-up included',
-      'Walking a tea estate above Munnar',
-      'An Ayurveda treatment that is more than a spa menu',
-    ],
-    ...photo('photo-1602216056096-3b40cc0c9944', 'Houseboat on a palm-lined Kerala backwater'),
-  },
-  {
-    slug: 'rajasthan',
-    name: 'Rajasthan',
-    group: 'india',
-    tagline: 'Forts, palace hotels, and the desert light.',
-    intro:
-      'Rajasthan is best done by car, a few cities at a time. Jaipur for the bazaars, Jodhpur under Mehrangarh, Udaipur on its lakes, and Jaisalmer if you want the dunes.',
-    idealNights: '7–10 nights',
-    bestMonths: [11, 12, 1, 2],
-    goodMonths: [10, 3],
-    visa: 'A domestic trip. Carry a government photo ID for flights and hotels.',
-    entry: 'domestic',
-    landAt: [
-      { name: 'Jaipur (JAI)', note: 'The usual start, with the most flights.' },
-      { name: 'Udaipur (UDR)', note: 'Fly out from here to avoid doubling back.' },
-    ],
-    places: [
-      { name: 'Jaipur', note: 'The pink city, Amber fort, and the bazaars.' },
-      { name: 'Jodhpur', note: 'The blue town below Mehrangarh.' },
-      { name: 'Udaipur', note: 'Lake palaces and long evenings on the water.' },
-      { name: 'Jaisalmer', note: 'A sandstone fort at the edge of the Thar.' },
-    ],
-    thingsToDo: [
-      'Morning at Amber before the crowds',
-      'Mehrangarh fort and a walk through the blue lanes',
-      'A boat on Lake Pichola at sunset',
-      'A night in a palace hotel',
-      'A camp in the Thar near Jaisalmer',
-    ],
-    ...photo('photo-1477587458883-47145ed94245', 'Sandstone courtyard of a Rajasthan palace'),
-  },
-  {
-    slug: 'himachal',
-    name: 'Himachal',
-    group: 'india',
-    tagline: 'Cedar forests, apple valleys, and snow when you want it.',
-    intro:
-      'Himachal works best when you stay longer in fewer places. Manali for the forest and the Solang valley, with Kasol, Naggar, and Spiti further in for those with more days.',
-    idealNights: '5–7 nights',
-    bestMonths: [4, 5, 6, 10],
-    goodMonths: [3, 9, 12, 1],
-    visa: 'A domestic trip. Some high passes need a permit, which the desk arranges.',
-    entry: 'domestic',
-    landAt: [
-      { name: 'Chandigarh (IXC)', note: 'The most reliable flights, then the valley road by car.' },
-      { name: 'Bhuntar (KUU)', note: 'Close to Manali, with fewer flights that are weather-dependent.' },
-    ],
-    places: [
-      { name: 'Manali', note: 'Old Manali and the forest above the town.' },
-      { name: 'Solang', note: 'Snow in winter, meadows in summer.' },
-      { name: 'Naggar', note: 'A castle and a quieter side of the valley.' },
-      { name: 'Kasol', note: 'The Parvati valley and its riverside villages.' },
-    ],
-    thingsToDo: [
-      'A forest walk to Jogini falls',
-      'Solang valley, by car with a driver who waits',
-      'Naggar castle and the Roerich gallery',
-      'Atal tunnel to Sissu when the road is open',
-    ],
-    ...photo('photo-1626621341517-bbf3d9990a23', 'Pine forest and snow peaks above Manali'),
-  },
-  {
-    slug: 'andaman',
-    name: 'Andaman',
-    group: 'india',
-    tagline: 'Clear water and white sand, without a passport.',
-    intro:
-      'The Andaman islands give you a proper beach holiday inside India. Havelock for Radhanagar beach and diving, Neil for a slower day or two.',
-    idealNights: '5–7 nights',
-    bestMonths: [11, 12, 1, 2, 3, 4],
-    goodMonths: [10, 5],
-    visa: 'A domestic trip. Ferry tickets need ID, and the desk books them ahead.',
-    entry: 'domestic',
-    landAt: [
-      { name: 'Port Blair (IXZ)', note: 'Now Sri Vijaya Puram. The only airport, with ferries onward.' },
-    ],
-    places: [
-      { name: 'Havelock (Swaraj Dweep)', note: 'Radhanagar beach and the best diving.' },
-      { name: 'Neil (Shaheed Dweep)', note: 'Small, flat, and quiet, with a natural rock bridge.' },
-      { name: 'Port Blair', note: 'Cellular Jail and the ferry jetty.' },
-    ],
-    thingsToDo: [
-      'Sunset at Radhanagar beach',
-      'A first dive or a guided snorkel at Havelock',
-      'Cycling around Neil island',
-      'The light and sound show at Cellular Jail',
-    ],
-    ...photo('photo-1544551763-46a013bb70d5', 'Clear shallow water over a coral beach'),
-  },
   {
     slug: 'maldives',
     name: 'Maldives',
@@ -262,7 +139,7 @@ export const destinations: Destination[] = [
     group: 'short-haul',
     tagline: 'Bangkok, then the islands and limestone coast.',
     intro:
-      'Thailand is easy to do well and easy to do badly. Bangkok for two nights, then the Andaman coast at Krabi and Phuket, or the Gulf islands if you travel mid-year.',
+      'Thailand is easy to do well and easy to do badly. Bangkok for two nights, then Krabi and Phuket, or the Gulf islands if you travel mid-year.',
     idealNights: '6–9 nights',
     bestMonths: [11, 12, 1, 2],
     goodMonths: [3, 4, 10],
@@ -380,6 +257,58 @@ export const destinations: Destination[] = [
     ...photo('photo-1512453979798-5ea266f8880c', 'Dubai skyline at sunset with the Burj Khalifa'),
   },
   {
+    slug: 'singapore',
+    name: 'Singapore',
+    group: 'short-haul',
+    tagline: 'Gardens, hawker centres, and one night by the beach.',
+    intro:
+      'Singapore is a city you can walk, if the hotel is in the right place. The river and the gardens for the days, a hawker centre instead of a hotel buffet, and Sentosa only if you want the sand.',
+    idealNights: '4–6 nights',
+    bestMonths: [2, 3, 4],
+    goodMonths: [1, 5, 6, 7, 11, 12],
+    visa: 'A visa is required for Indian passports. The desk files it before you fly.',
+    entry: 'visa',
+    landAt: [{ name: 'Changi (SIN)', note: 'One airport for the whole city, about half an hour from the river.' }],
+    places: [
+      { name: 'Marina Bay', note: 'The gardens, the barrage, and the skyline at night.' },
+      { name: 'Chinatown and Kampong Glam', note: 'The neighbourhoods, on foot.' },
+      { name: 'Sentosa', note: 'The beach, if you want one night out of the city.' },
+    ],
+    thingsToDo: [
+      'Gardens by the Bay after dark',
+      'A hawker centre for one meal a day',
+      'A bumboat on the river',
+      'A night on Sentosa, not a rushed afternoon',
+    ],
+    ...photo('photo-1525625293386-3f8f99389edd', 'Marina Bay and the Singapore skyline at dusk'),
+  },
+  {
+    slug: 'mauritius',
+    name: 'Mauritius',
+    group: 'short-haul',
+    tagline: 'A calm lagoon on the leeward coast.',
+    intro:
+      'Mauritius is the west coast if you want the water flat. Flic-en-Flac and the beaches south of it stay sheltered. One day can be the south or a catamaran. The rest should be the lagoon.',
+    idealNights: '6–8 nights',
+    bestMonths: [5, 6, 7, 8, 9, 10, 11, 12],
+    goodMonths: [4],
+    visa: 'Visa-free for short stays on an Indian passport.',
+    entry: 'visa-free',
+    landAt: [{ name: 'Mauritius (MRU)', note: 'About an hour by car to the west coast hotels.' }],
+    places: [
+      { name: 'Flic-en-Flac', note: 'The long west-coast beach, and the lagoon in front of it.' },
+      { name: 'Tamarin', note: 'A smaller bay, with the mountains behind.' },
+      { name: 'Le Morne', note: 'The peninsula at the south-west tip.' },
+    ],
+    thingsToDo: [
+      'A morning on the lagoon, nothing else booked',
+      'A catamaran, only if you ask for it',
+      'The south coast for a day, Chamarel if the road is clear',
+      'Sunset from the west-coast beach',
+    ],
+    ...photo('photo-1544551763-46a013bb70d5', 'Turquoise lagoon along a tropical beach'),
+  },
+  {
     slug: 'japan',
     name: 'Japan',
     group: 'long-haul',
@@ -469,6 +398,66 @@ export const destinations: Destination[] = [
       'A walk between villages above Lauterbrunnen',
     ],
     ...photo('photo-1530122037265-a5f1f91d3b99', 'Alpine lake and peaks above Interlaken'),
+  },
+  {
+    slug: 'turkey',
+    name: 'Turkey',
+    group: 'long-haul',
+    tagline: 'Istanbul’s water, then the caves of Cappadocia.',
+    intro:
+      'Turkey splits cleanly in two. Istanbul for the water, the bazaars, and the mosques, then Cappadocia for the valleys and a slower pace. The flight between them is part of the plan.',
+    idealNights: '7–9 nights',
+    bestMonths: [4, 5, 6, 9, 10],
+    goodMonths: [3, 7, 11],
+    visa: 'An e-visa is required for Indian passports. Apply before you fly.',
+    entry: 'e-visa',
+    landAt: [
+      { name: 'Istanbul (IST)', note: 'The new airport, about an hour from Sultanahmet.' },
+      { name: 'Kayseri (ASR)', note: 'The usual airport for Cappadocia, then an hour by car.' },
+    ],
+    places: [
+      { name: 'Sultanahmet', note: 'Hagia Sophia, the Blue Mosque, and the cistern.' },
+      { name: 'Karaköy and the Bosphorus', note: 'The water, and the neighbourhoods on the European side.' },
+      { name: 'Göreme', note: 'Cave hotels and the valleys you can walk.' },
+      { name: 'Uçhisar', note: 'Quieter than Göreme, with the castle above the town.' },
+    ],
+    thingsToDo: [
+      'A morning in Hagia Sophia before the queues',
+      'A ferry on the Bosphorus',
+      'The Grand Bazaar with a plan, not a wander',
+      'A walk through Rose Valley or Love Valley',
+    ],
+    ...photo('photo-1524231757912-21f4fe3a7200', 'Hagia Sophia and the Istanbul waterfront'),
+  },
+  {
+    slug: 'greece',
+    name: 'Greece',
+    group: 'long-haul',
+    tagline: 'Athens on foot, then the caldera at Santorini.',
+    intro:
+      'Greece is Athens first, so the islands are not the whole trip. Four nights in the city, then Santorini for the caldera and the villages above it. Ferry or a short flight, booked ahead.',
+    idealNights: '7–9 nights',
+    bestMonths: [5, 6, 9, 10],
+    goodMonths: [4, 7, 8],
+    visa: 'A Schengen visa is required. Apply well ahead of your dates.',
+    entry: 'visa',
+    landAt: [
+      { name: 'Athens (ATH)', note: 'The start. The old airport bus and the metro both reach the centre.' },
+      { name: 'Santorini (JTR)', note: 'A short flight from Athens, or the ferry if you have the day.' },
+    ],
+    places: [
+      { name: 'Athens', note: 'The Acropolis, Plaka, and the neighbourhoods below the hill.' },
+      { name: 'Oia', note: 'The caldera view, best if you are not only there for sunset.' },
+      { name: 'Fira', note: 'The main town, and the cable car down to the old port.' },
+      { name: 'Akrotiri', note: 'The buried town, quieter than the caldera path.' },
+    ],
+    thingsToDo: [
+      'The Acropolis with a timed ticket',
+      'A neighbourhood dinner in Athens, not a rooftop queue',
+      'A boat around the caldera on a calm morning',
+      'Akrotiri in the afternoon, when the coaches have left',
+    ],
+    ...photo('photo-1570077188670-e3a8d69ac5ff', 'White houses of Oia above the Santorini caldera'),
   },
 ]
 

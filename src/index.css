@@ -47,10 +47,16 @@
   --font-mono:    'Manrope', system-ui, sans-serif;
 
   --animate-kenburns: kenburns 14s ease-out both;
+  /* Hero zoom stays small and grows downward, so the sky and the top of the landmark stay in frame. */
+  --animate-kenburns-hero: kenburns-hero 14s ease-out both;
   --animate-progress: progress 6s linear both;
 
   @keyframes kenburns {
     from { transform: scale(1.12); }
+    to   { transform: scale(1); }
+  }
+  @keyframes kenburns-hero {
+    from { transform: scale(1.05); }
     to   { transform: scale(1); }
   }
   @keyframes progress {
@@ -177,6 +183,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .animate-kenburns,
+    .animate-kenburns-hero,
     .animate-progress,
     .animate-bob,
     .animate-float3d,

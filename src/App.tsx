@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Footer } from './components/layout/Footer'
 import { Navbar } from './components/layout/Navbar'
+import { CrmDesk } from './components/crm/CrmDesk'
 import { DestinationPage } from './components/portal/DestinationPage'
 import { DestinationsPage } from './components/portal/DestinationsPage'
 import { EnquirePage } from './components/portal/EnquirePage'
@@ -45,10 +46,13 @@ function App() {
       groups: 'Group, incentive and corporate travel — JourneyCook',
       destinations: 'Destinations — JourneyCook',
       enquire: 'Ask the desk — JourneyCook',
+      crm: 'Desk — JourneyCook',
       'not-found': 'Not found — JourneyCook',
     } as const
     document.title = titles[current.page]
   }, [loc, url.pathname, url.search])
+
+  if (view.page === 'crm') return <CrmDesk />
 
   return (
     <div className="relative min-h-screen bg-background">

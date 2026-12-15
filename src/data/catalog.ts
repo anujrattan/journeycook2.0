@@ -1,4 +1,5 @@
 import { destinationGroups, destinations } from './destinations'
+import { groupItineraries } from './itineraries'
 
 export const travelStyles = ['Beach', 'Mountains', 'City', 'Heritage', 'Water'] as const
 
@@ -19,8 +20,12 @@ export type TravelPackage = {
   stayLevel: string
   bestTime: string
   includes: string[]
+  /** Replaces the standard “not included” list when the source plan names its own. */
+  excludes?: string[]
   route: RouteStop[]
   featured?: boolean
+  /** Set on group plans that have no public per-person rate. */
+  groupDeparture?: string
 }
 
 export type RouteStop = {
@@ -47,56 +52,53 @@ const photo = (id: string, alt: string) => ({
 
 export const packages: TravelPackage[] = [
   {
-    slug: 'kerala-backwaters',
-    title: 'Houseboat on the backwaters',
-    place: 'Alleppey and Kochi',
-    region: 'Kerala',
-    nights: 6,
-    style: 'Water',
+    slug: 'singapore-sentosa',
+    title: 'The city, then a night on Sentosa',
+    place: 'Marina Bay and Sentosa',
+    region: 'Singapore',
+    nights: 5,
+    style: 'City',
     summary:
-      'Two nights in Fort Kochi, then three on a private houseboat with a cook on board. The last night is back in the fort, unhurried.',
-    fromPrice: 96000,
-    ...photo('photo-1602216056096-3b40cc0c9944', 'Houseboat on a palm-lined Kerala backwater'),
-    stay: 'Courtyard hotel in Fort Kochi, then a private houseboat',
-    stayLevel: 'Private houseboat',
-    bestTime: 'November to February',
+      'Four nights by the river for the gardens and the hawker centres, then one night on Sentosa so the beach is not a rushed afternoon.',
+    fromPrice: 98000,
+    ...photo('photo-1525625293386-3f8f99389edd', 'Marina Bay and the Singapore skyline at dusk'),
+    stay: 'A river hotel, then one night on Sentosa',
+    stayLevel: 'City hotel, then the beach',
+    bestTime: 'February to April',
     includes: [
-      'Six nights as described',
-      'Breakfast, and all meals on the boat',
-      'Car between Kochi and Alleppey',
-      'A host for the fort walk',
+      'Five nights as described',
+      'Breakfast',
+      'Airport transfers and the Sentosa transfer',
+      'Gardens by the Bay tickets at a booked time',
     ],
     route: [
-      { title: 'Fort Kochi', nights: 2, detail: 'Arrival, a walk through the fort, and the fishing nets at dusk.' },
-      { title: 'Alleppey', nights: 3, detail: 'Board the houseboat and two full days on the canals.' },
-      { title: 'Back to Kochi', nights: 1, detail: 'A last night in the fort before the flight.' },
+      { title: 'Marina Bay', nights: 4, detail: 'The river, the gardens after dark, and the neighbourhoods on foot.' },
+      { title: 'Sentosa', nights: 1, detail: 'One night by the beach, then back to Changi.' },
     ],
     featured: true,
   },
   {
-    slug: 'mewar-marwar',
-    title: 'Palaces of Mewar and Marwar',
-    place: 'Jaipur, Jodhpur, Udaipur',
-    region: 'Rajasthan',
-    nights: 8,
-    style: 'Heritage',
+    slug: 'mauritius-west',
+    title: 'The west coast of Mauritius',
+    place: 'Flic-en-Flac',
+    region: 'Mauritius',
+    nights: 6,
+    style: 'Beach',
     summary:
-      'A private car through three cities, staying in palace hotels rather than a circuit of lobbies. Evenings are kept open.',
-    fromPrice: 138000,
-    ...photo('photo-1477587458883-47145ed94245', 'Sandstone courtyard of a Rajasthan palace'),
-    stay: 'Palace hotels in Jaipur, Jodhpur, and Udaipur',
-    stayLevel: 'Palace hotels',
-    bestTime: 'October to March',
+      'Six nights on the leeward coast, where the lagoon stays calm. One day is left empty. A catamaran is quoted only if you ask.',
+    fromPrice: 142000,
+    ...photo('photo-1544551763-46a013bb70d5', 'Turquoise lagoon along a tropical beach'),
+    stay: 'A beach hotel on the west coast',
+    stayLevel: 'Beach hotel',
+    bestTime: 'May to December',
     includes: [
-      'Eight nights in palace hotels',
-      'Breakfast each morning',
-      'Private car and driver for the route',
-      'Guides at the forts you choose',
+      'Six nights',
+      'Breakfast',
+      'Airport transfers to the west coast',
+      'One day south, with a driver who waits',
     ],
     route: [
-      { title: 'Jaipur', nights: 2, detail: 'Two nights, the old city, and Amber if you want the climb.' },
-      { title: 'Jodhpur', nights: 3, detail: 'Mehrangarh above the blue town, and a quieter second day.' },
-      { title: 'Udaipur', nights: 3, detail: 'The lake, a boat if the water allows, and a long last morning.' },
+      { title: 'Flic-en-Flac', nights: 6, detail: 'The lagoon in front of the hotel, and one day toward Le Morne or the south.' },
     ],
     featured: true,
   },
@@ -256,59 +258,60 @@ export const packages: TravelPackage[] = [
     ],
   },
   {
-    slug: 'manali-solang',
-    title: 'Manali and the Solang valley',
-    place: 'Manali',
-    region: 'Himachal',
-    nights: 6,
-    style: 'Mountains',
+    slug: 'istanbul-cappadocia',
+    title: 'Istanbul, then Cappadocia',
+    place: 'Istanbul and Cappadocia',
+    region: 'Turkey',
+    nights: 7,
+    style: 'Heritage',
     summary:
-      'A cedar-forest hotel above the town, with the Solang valley on one day and the rest left for walking. No camp is added to fill the itinerary.',
-    fromPrice: 84000,
-    ...photo('photo-1626621341517-bbf3d9990a23', 'Pine forest and snow peaks above Manali'),
-    stay: 'A hotel in the forest above Manali town',
-    stayLevel: 'Forest hotel',
-    bestTime: 'March to June, and October',
+      'Four nights on the European side of Istanbul, then three in a cave hotel in Cappadocia. The flight between them is booked before you leave.',
+    fromPrice: 128000,
+    ...photo('photo-1524231757912-21f4fe3a7200', 'Hagia Sophia and the Istanbul waterfront'),
+    stay: 'A hotel in Sultanahmet or Karaköy, then a cave hotel in Göreme',
+    stayLevel: 'City hotel, then a cave hotel',
+    bestTime: 'April to June, and September to October',
     includes: [
-      'Six nights',
-      'Breakfast and dinner',
-      'Private car from Chandigarh or the local airport',
-      'A day in Solang with a driver who waits',
+      'Seven nights',
+      'Breakfast',
+      'Flight from Istanbul to Cappadocia',
+      'Private transfers, and a guide for one morning in each place',
     ],
     route: [
-      { title: 'Manali', nights: 6, detail: 'Chandigarh or Bhuntar, then the valley road into a hotel above the town.' },
-      { title: 'Solang', nights: 0, tag: 'Day out', detail: 'One day toward Solang or Naggar. The other days stay at the hotel.' },
+      { title: 'Istanbul', nights: 4, detail: 'The mosques in the morning, the bazaar with a plan, and a ferry on the Bosphorus.' },
+      { title: 'Cappadocia', nights: 3, detail: 'A cave hotel, one valley walk, and a day with nothing else booked.' },
     ],
+    featured: true,
   },
   {
-    slug: 'havelock-neil',
-    title: 'Havelock and Neil Island',
-    place: 'Havelock and Neil',
-    region: 'Andaman',
-    nights: 5,
-    style: 'Beach',
+    slug: 'athens-santorini',
+    title: 'Athens, then Santorini',
+    place: 'Athens and Santorini',
+    region: 'Greece',
+    nights: 7,
+    style: 'Water',
     summary:
-      'Two beaches, two ferries, and hotels close enough to walk to the water. Snorkelling is arranged on one morning.',
-    fromPrice: 92000,
-    ...photo('photo-1544551763-46a013bb70d5', 'Clear shallow water over a coral beach'),
-    stay: 'Beach hotels on Havelock and Neil',
-    stayLevel: 'Beach hotels',
-    bestTime: 'November to April',
+      'Three nights in Athens so the city is not a layover, then four above the caldera. The hop to the island is a flight or a ferry, chosen for the dates.',
+    fromPrice: 168000,
+    ...photo('photo-1570077188670-e3a8d69ac5ff', 'White houses of Oia above the Santorini caldera'),
+    stay: 'A hotel below the Acropolis, then a caldera hotel in Oia or Fira',
+    stayLevel: 'City, then a caldera hotel',
+    bestTime: 'May, June, September, and October',
     includes: [
-      'Five nights',
+      'Seven nights',
       'Breakfast',
-      'Ferry tickets between the islands',
-      'One guided snorkel morning',
+      'Flight or ferry from Athens to Santorini',
+      'Acropolis tickets at a booked time',
     ],
     route: [
-      { title: 'Port Blair to Havelock', nights: 3, detail: 'The morning ferry and three nights on the beach.' },
-      { title: 'Neil Island', nights: 2, detail: 'Two nights, then the ferry back for the flight.' },
+      { title: 'Athens', nights: 3, detail: 'The Acropolis on a timed ticket, and the neighbourhoods below the hill.' },
+      { title: 'Santorini', nights: 4, detail: 'The caldera, one boat morning if the sea is calm, and Akrotiri on a quiet afternoon.' },
     ],
   },
   {
     slug: 'bangkok-krabi-phuket',
     title: 'Bangkok, Krabi and Phuket',
-    place: 'Bangkok and the Andaman coast',
+    place: 'Bangkok, Krabi and Phuket',
     region: 'Thailand',
     nights: 7,
     style: 'Beach',
@@ -322,7 +325,7 @@ export const packages: TravelPackage[] = [
     includes: [
       'Seven nights',
       'Breakfast',
-      'Domestic flight Bangkok to Krabi',
+      'Flight from Bangkok to Krabi',
       'Private transfers, and one island day by longtail',
     ],
     route: [
@@ -375,7 +378,7 @@ export const packages: TravelPackage[] = [
     includes: [
       'Eight nights, one of them on the bay',
       'Breakfast, and all meals on the cruise',
-      'Two domestic flights',
+      'Flights from Hanoi onward, and on to Saigon',
       'Private transfers throughout',
     ],
     route: [
@@ -421,11 +424,11 @@ export const offers: TravelOffer[] = [
     note: 'Five nights, half board, for February arrivals into Malé.',
   },
   {
-    id: 'dec-kerala',
-    packageSlug: 'kerala-backwaters',
+    id: 'dec-mauritius',
+    packageSlug: 'mauritius-west',
     season: 'December',
-    title: 'A private houseboat in December',
-    note: 'The second week of December, with the boat held before the holiday rush.',
+    title: 'The west coast of Mauritius in December',
+    note: 'Six nights on the leeward coast, held before the Christmas week.',
   },
   {
     id: 'mar-bhutan',
@@ -451,9 +454,13 @@ export function formatInr(amount: number) {
   }).format(amount)
 }
 
+export function allTrips(): TravelPackage[] {
+  return [...packages, ...groupItineraries]
+}
+
 export function findPackage(slug: string | null | undefined) {
   if (!slug) return undefined
-  return packages.find((item) => item.slug === slug)
+  return allTrips().find((item) => item.slug === slug)
 }
 
 export function findOffer(id: string | null | undefined) {

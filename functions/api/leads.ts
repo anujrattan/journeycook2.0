@@ -7,7 +7,7 @@
  *
  *   SUPABASE_URL
  *   SUPABASE_ANON_KEY            (Secret recommended)
- *   SUPABASE_EDGE_FUNCTION_NAME
+ *   SUPABASE_EDGE_FUNCTION_NAME  (optional, defaults to submit-lead)
  *
  * Redeploy after adding or changing variables.
  */
@@ -33,12 +33,11 @@ const corsHeaders = {
 function resolveSupabaseConfig(env: Env): SupabaseConfig | { missing: string[] } {
   const url = env.SUPABASE_URL?.trim()
   const anonKey = env.SUPABASE_ANON_KEY?.trim()
-  const functionName = env.SUPABASE_EDGE_FUNCTION_NAME?.trim()
+  const functionName = env.SUPABASE_EDGE_FUNCTION_NAME?.trim() || 'submit-lead'
 
   const missing: string[] = []
   if (!url) missing.push('SUPABASE_URL')
   if (!anonKey) missing.push('SUPABASE_ANON_KEY')
-  if (!functionName) missing.push('SUPABASE_EDGE_FUNCTION_NAME')
 
   if (missing.length > 0) return { missing }
 

@@ -1,0 +1,202 @@
+/** Travel-desk stages and the shape of a JourneyCook lead. Shared by the Pages function and the desk. */
+
+export const STAGES = [
+  { id: 'New', hint: 'Just arrived. Nobody has written back yet.' },
+  { id: 'Contacted', hint: 'The desk has reached them.' },
+  { id: 'Qualifying', hint: 'Dates, party size and budget are still being pinned down.' },
+  { id: 'Quoted', hint: 'An itinerary and a price have been sent.' },
+  { id: 'Holding', hint: 'Hotels or seats are on option, waiting on a payment.' },
+  { id: 'Booked', hint: 'The trip is confirmed.' },
+  { id: 'Traveling', hint: 'They are on the journey.' },
+  { id: 'Completed', hint: 'They are home.' },
+  { id: 'Lost', hint: 'They did not book.' },
+  { id: 'Cancelled', hint: 'A booking was cancelled.' },
+] as const
+
+export type StageId = (typeof STAGES)[number]['id']
+
+export const PRIORITIES = [
+  { id: 'routine', label: 'Routine' },
+  { id: 'soon', label: 'Soon' },
+  { id: 'urgent', label: 'Urgent' },
+] as const
+
+export type PriorityId = (typeof PRIORITIES)[number]['id']
+
+export const CLOSED_STAGES: readonly StageId[] = ['Completed', 'Lost', 'Cancelled']
+
+export const CLIENT_ID = 'journeycook'
+
+export type Touch = {
+  at: string
+  status: string
+  followUpOn: string | null
+  priority: PriorityId
+  owner: string | null
+  note: string | null
+}
+
+export type DeskState = {
+  followUpOn: string | null
+  priority: PriorityId
+  owner: string | null
+  touches: Touch[]
+}
+
+export type TripBrief = {
+  title: string | null
+  destination: string | null
+  month: string | null
+  party: string | null
+  budget: string | null
+  offer: string | null
+  groupType: string | null
+  ask: string | null
+}
+
+export type CrmLead = {
+  id: string
+  firstName: string
+  lastName: string
+  email: string | null
+  phone: string | null
+  whatsappSame: boolean
+  message: string | null
+  company: string | null
+  status: string
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+  trip: TripBrief
+  desk: DeskState
+}
+
+export type LeadRow = {
+  id: string
+  first_name: string | null
+  last_name: string | null
+  email: string | null
+  phone: string | null
+  message: string | null
+  service_need: string | null
+  whatsapp_same: boolean | null
+  company: string | null
+  company_name: string | null
+  notes: string | null
+  status: string | null
+  additional_data: unknown
+  created_at: string
+  updated_at: string
+}
+
+const STAGE_IDS = new Set<string>(STAGES.map((stage) => stage.id))
+const PRIORITY_IDS = new Set<string>(PRIORITIES.map((item) => item.id))
+
+export function isStage(value: string): value is StageId {
+  return STAGE_IDS.has(value)
+}
+
+export function isPriority(value: string): value is PriorityId {
+  return PRIORITY_IDS.has(value)
+}
+
+function text(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+export function emptyDesk(): DeskState {
+  return { followUpOn: null, priority: 'routine', owner: null, touches: [] }
+}
+
+export function readDesk(additional: unknown): DeskState {
+  const desk = record(record(additional)?.desk)
+  if (!desk) return emptyDesk()
+
+  const priority = text(desk.priority)
+  const touches = Array.isArray(desk.touches) ? desk.touches.flatMap(readTouch) : []
+
+  return {
+    followUpOn: dateOrNull(text(desk.followUpOn)),
+    priority: priority && isPriority(priority) ? priority : 'routine',
+    owner: text(desk.owner),
+    touches,
+  }
+}
+
+function readTouch(value: unknown): Touch[] {
+  const touch = record(value)
+  if (!touch) return []
+  const at = text(touch.at)
+  const status = text(touch.status)
+  if (!at || !status) return []
+  const priority = text(touch.priority)
+  return [
+    {
+      at,
+      status,
+      followUpOn: dateOrNull(text(touch.followUpOn)),
+      priority: priority && isPriority(priority) ? priority : 'routine',
+      owner: text(touch.owner),
+      note: text(touch.note),
+    },
+  ]
+}
+
+export function dateOrNull(value: string | null): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  return value
+}
+
+export function withDesk(additional: unknown, desk: DeskState): Record<string, unknown> {
+  const base = record(additional) ? { ...record(additional)! } : {}
+  base.desk = {
+    followUpOn: desk.followUpOn,
+    priority: desk.priority,
+    owner: desk.owner,
+    touches: desk.touches.slice(-30),
+  }
+  return base
+}
+
+export function shapeLead(row: LeadRow): CrmLead {
+  const extra = record(row.additional_data)
+  const company = text(row.company) ?? text(row.company_name)
+  const party = text(extra?.travelers) ?? text(extra?.group_size)
+
+  return {
+    id: row.id,
+    firstName: text(row.first_name) ?? '',
+    lastName: text(row.last_name) ?? '',
+    email: text(row.email),
+    phone: text(row.phone),
+    whatsappSame: row.whatsapp_same === true,
+    message: text(row.message),
+    company,
+    status: text(row.status) ?? 'New',
+    notes: text(row.notes),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    trip: {
+      title: text(extra?.package_title) ?? text(extra?.destination),
+      destination: text(extra?.destination),
+      month: text(extra?.preferred_month),
+      party,
+      budget: text(extra?.budget_per_head),
+      offer: text(extra?.offer_title),
+      groupType: text(extra?.group_type),
+      ask: text(row.service_need),
+    },
+    desk: readDesk(row.additional_data),
+  }
+}
+
+export function stageHint(status: string): string | null {
+  return STAGES.find((stage) => stage.id === status)?.hint ?? null
+}

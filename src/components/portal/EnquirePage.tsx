@@ -1,6 +1,6 @@
 import { Check, Clock3, FileText, PhoneCall, ShieldCheck } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { findOffer, findPackage, formatInr, packages } from '../../data/catalog'
+import { allTrips, findOffer, findPackage, formatInr, packages } from '../../data/catalog'
 import { matchDestination } from '../../data/destinations'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { submitEnquiry } from '../../lib/submitEnquiry'
@@ -196,9 +196,9 @@ export function EnquirePage({
                   className={fieldClass}
                 >
                   <option value="">Not sure yet</option>
-                  {packages.map((item) => (
+                  {allTrips().map((item) => (
                     <option key={item.slug} value={item.slug}>
-                      {item.title}
+                      {item.groupDeparture ? `${item.title} (group)` : item.title}
                     </option>
                   ))}
                 </select>
@@ -278,8 +278,10 @@ export function EnquirePage({
               <p className="mt-2 text-sm text-secondary">
                 {chosen.place}. {chosen.nights} nights.
               </p>
-              <p className="mt-4 text-sm tabular-nums text-primary">
-                From {formatInr(chosen.fromPrice)}
+              <p className="mt-4 text-sm text-primary">
+                {chosen.groupDeparture
+                  ? `Group itinerary · ${chosen.groupDeparture}. The desk prices it per head.`
+                  : `Starts from ${formatInr(chosen.fromPrice)}, per person`}
               </p>
               <Link
                 href={`/packages/${chosen.slug}`}

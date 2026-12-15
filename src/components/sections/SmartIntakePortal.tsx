@@ -356,7 +356,7 @@ export function SmartIntakePortal() {
                                 value={formData.destination}
                                 onChange={(e) => update('destination', e.target.value)}
                                 className={inputCls}
-                                placeholder="e.g. Goa, Dubai, or open to suggestions"
+                                placeholder="e.g. Dubai, Singapore, or open to suggestions"
                               />
                             </div>
                             <div>
@@ -462,7 +462,7 @@ export function SmartIntakePortal() {
                                 value={formData.destination}
                                 onChange={(e) => update('destination', e.target.value)}
                                 className={inputCls}
-                                placeholder="e.g. Rajasthan, Thailand, or suggest for us"
+                                placeholder="e.g. Greece, Thailand, or suggest for us"
                               />
                             </div>
                             <div>

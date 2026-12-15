@@ -1,6 +1,7 @@
 import { ArrowRight, BadgeIndianRupee, Clock3, Hotel, MessagesSquare } from 'lucide-react'
 import { useState } from 'react'
 import { findPackage, formatInr, offers, packages, routeLine } from '../../data/catalog'
+import { groupItineraries } from '../../data/itineraries'
 import { destinationGroups, destinations, type DestinationGroupId } from '../../data/destinations'
 import { FadeIn } from '../ui/FadeIn'
 import { Carousel, shelfItem, shelfItemWide } from './Carousel'
@@ -28,7 +29,7 @@ const orderedTrips = [...packages].sort((a, b) => Number(Boolean(b.featured)) - 
 const textLink = 'hidden items-center gap-1 text-sm font-semibold text-navy hover:text-primary sm:inline-flex'
 
 export function HomePage() {
-  const [group, setGroup] = useState<DestinationGroupId>('india')
+  const [group, setGroup] = useState<DestinationGroupId>('short-haul')
   const shown = destinations.filter((place) => place.group === group)
 
   return (
@@ -171,7 +172,7 @@ export function HomePage() {
                       <span className="mt-1 block text-sm text-white/65">{offer.note}</span>
                       <span className="mt-5 flex items-end justify-between gap-4 border-t border-white/15 pt-4">
                         <span>
-                          <span className="block text-xs text-white/65">{item.nights} nights · per person</span>
+                          <span className="block text-xs text-white/65">Starts from, per person</span>
                           <span className="font-display text-3xl tabular-nums">{formatInr(item.fromPrice)}</span>
                         </span>
                         <span className="inline-flex min-h-10 items-center gap-1 rounded-full bg-white px-4 text-sm font-semibold text-ink">
@@ -192,6 +193,34 @@ export function HomePage() {
       </div>
 
       <GroupsBand />
+
+      <section className={`${wrap} py-12 lg:py-16`}>
+        <FadeIn>
+          <Carousel
+            label="Group itineraries"
+            title={
+              <Heading
+                kicker="Group itineraries"
+                title={
+                  <>
+                    Plans the desk has <span className="accent text-accent-dark">already run.</span>
+                  </>
+                }
+                lede="Dates move with the next group. The price is written per head when you ask."
+              />
+            }
+            aside={
+              <Link href="/groups" className={textLink}>
+                Group trips <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            }
+          >
+            {groupItineraries.map((item) => (
+              <PackageCard key={item.slug} item={item} className={shelfItem} />
+            ))}
+          </Carousel>
+        </FadeIn>
+      </section>
 
       <GoogleReviews />
 

@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarDays, Clock, MapPin, Plane, Plus, Stamp } from 'lucide-react'
 import { formatInr, packagesFor } from '../../data/catalog'
+import { itinerariesFor } from '../../data/itineraries'
 import {
   destinations,
   entryLabels,
@@ -35,22 +36,24 @@ export function DestinationPage({ slug }: { slug: string }) {
     )
   }
 
-  const trips = packagesFor(place.name)
-  const from = trips.length ? Math.min(...trips.map((item) => item.fromPrice)) : null
+  const priced = packagesFor(place.name)
+  const trips = [...priced, ...itinerariesFor(place.name)]
+  const from = priced.length ? Math.min(...priced.map((item) => item.fromPrice)) : null
   const planHref = `/enquire?where=${encodeURIComponent(place.name)}`
   const nearby = destinations.filter((entry) => entry.group === place.group && entry.slug !== place.slug)
 
   return (
     <>
-      <section className="relative flex min-h-[36rem] items-end overflow-hidden bg-ink lg:h-[82svh] lg:max-h-[52rem]">
+      <section className="relative flex min-h-[40rem] items-end overflow-hidden bg-ink lg:h-[88svh] lg:max-h-[58rem]">
         <img
           src={place.image.replace('w=1800', 'w=2400')}
           alt={place.imageAlt}
           fetchPriority="high"
-          className="animate-kenburns absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full origin-top animate-kenburns-hero object-cover object-[center_18%]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/25 to-ink/55" aria-hidden />
-        <div className={`${wrap} relative z-10 pt-[calc(var(--nav-height)+2rem)] pb-24 lg:pb-28`}>
+        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-ink/45 to-transparent" aria-hidden />
+        <div className="absolute inset-x-0 bottom-0 h-[70%] bg-gradient-to-t from-ink/90 via-ink/45 to-transparent lg:h-[62%] lg:from-ink/80 lg:via-ink/30" aria-hidden />
+        <div className={`${wrap} relative z-10 pt-[calc(var(--nav-height)+6rem)] pb-24 lg:pb-28`}>
           <nav aria-label="Breadcrumb" className="text-sm text-white/75">
             <Link href="/destinations" className="hover:text-white">
               Destinations
@@ -78,7 +81,7 @@ export function DestinationPage({ slug }: { slug: string }) {
           <Fact icon={Stamp} label="Indian passport" value={entryLabels[place.entry]} />
           <Fact
             icon={MapPin}
-            label="Trips from"
+            label="Starts from"
             value={from !== null ? `${formatInr(from)} pp` : 'Planned to order'}
           />
         </dl>

@@ -31,7 +31,7 @@ export function DestinationCard({
       <div className="absolute inset-0 bg-gradient-to-t from-ink/90 via-ink/20 to-transparent" aria-hidden />
       {from !== null && (
         <span className="absolute top-4 left-4 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-ink backdrop-blur">
-          From {formatInr(from)}
+          Starts from {formatInr(from)}
         </span>
       )}
       <div className="absolute inset-x-0 bottom-0 p-5">

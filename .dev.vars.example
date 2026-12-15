@@ -1,6 +1,8 @@
 SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
 SUPABASE_EDGE_FUNCTION_NAME=YOUR_EDGE_FUNCTION_SLUG
+# Server only. The desk at /crm cannot read leads without it. Never commit the real value.
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
 
 # Google reviews (/api/reviews): a key with "Places API (New)" enabled
 GOOGLE_PLACES_API_KEY=YOUR_GOOGLE_PLACES_API_KEY

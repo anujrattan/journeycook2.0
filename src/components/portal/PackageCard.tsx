@@ -60,11 +60,18 @@ export function PackageCard({
             ))}
           </ul>
           <div className="mt-auto flex items-end justify-between gap-4 pt-5">
-            <p>
-              <span className="block text-xs text-secondary">From, per person</span>
-              <span className="font-display text-[1.75rem] leading-none tabular-nums text-primary">{formatInr(item.fromPrice)}</span>
-            </p>
-            <span className="inline-flex min-h-10 items-center gap-1 rounded-full bg-sand px-4 text-[13px] font-semibold text-ink transition-colors duration-200 group-hover:bg-ink group-hover:text-white">
+            {item.groupDeparture ? (
+              <p>
+                <span className="block text-xs text-secondary">Group itinerary</span>
+                <span className="font-display text-[1.35rem] leading-tight text-primary">{item.groupDeparture}</span>
+              </p>
+            ) : (
+              <p>
+                <span className="block text-xs text-secondary">Starts from, per person</span>
+                <span className="font-display text-[1.75rem] leading-none tabular-nums text-primary">{formatInr(item.fromPrice)}</span>
+              </p>
+            )}
+            <span className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sand px-4 text-[13px] font-semibold text-ink transition-colors duration-200 group-hover:bg-ink group-hover:text-white">
               View trip
               <ChevronRight className="size-3.5" aria-hidden />
             </span>

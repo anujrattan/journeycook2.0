@@ -1,6 +1,7 @@
 import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
-import { filterPackages, packageRegions, travelStyles, type TravelStyle } from '../../data/catalog'
+import { filterPackages, packageRegions, travelStyles, type TravelPackage, type TravelStyle } from '../../data/catalog'
+import { groupItineraries } from '../../data/itineraries'
 import { navigate } from '../../lib/navigate'
 import { Link, wrap } from './Link'
 import { PackageCard } from './PackageCard'
@@ -24,6 +25,7 @@ export function PackagesPage({ q, region }: { q: string; region: string }) {
     filterPackages(q, activeRegion).filter((item) => !style || item.style === style),
     sort,
   )
+  const groupResults = groupItineraries.filter((item) => matchesTrip(item, q, activeRegion, style))
 
   const hrefFor = (nextRegion: string, nextQuery: string) => {
     const params = new URLSearchParams()
@@ -131,11 +133,25 @@ export function PackagesPage({ q, region }: { q: string; region: string }) {
         ))}
       </div>
 
-      <p className="mt-8 text-sm text-secondary" aria-live="polite">
-        {packagesLine(results.length, q, activeRegion, style)}
-      </p>
+      {results.length > 0 && (
+        <p className="mt-8 text-sm text-secondary" aria-live="polite">
+          {packagesLine(results.length, q, activeRegion, style)}
+        </p>
+      )}
 
-      {results.length === 0 ? (
+      {results.length === 0 && groupResults.length > 0 && (
+        <p className="mt-8 text-sm text-secondary">No ready-made trip for that filter. Group plans are below.</p>
+      )}
+
+      {results.length > 0 && (
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {results.map((item) => (
+            <PackageCard key={item.slug} item={item} />
+          ))}
+        </div>
+      )}
+
+      {results.length === 0 && groupResults.length === 0 && (
         <div className="mt-6 rounded-[1.75rem] bg-sand/60 px-8 py-12 text-center">
           <p className="font-display text-3xl text-primary">Nothing listed for that, yet.</p>
           <p className="mx-auto mt-2 max-w-md text-sm text-secondary">
@@ -153,15 +169,36 @@ export function PackagesPage({ q, region }: { q: string; region: string }) {
             </Link>
           </div>
         </div>
-      ) : (
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {results.map((item) => (
-            <PackageCard key={item.slug} item={item} />
-          ))}
-        </div>
+      )}
+
+      {groupResults.length > 0 && (
+        <section className="mt-16 border-t border-subtle pt-14" aria-labelledby="group-itineraries">
+          <h2 id="group-itineraries" className="font-display text-4xl text-primary lg:text-5xl">
+            Group itineraries
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-secondary">
+            Plans the desk has already run for groups. Dates move with the next group. The price is written per head when you ask.
+          </p>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {groupResults.map((item) => (
+              <PackageCard key={item.slug} item={item} />
+            ))}
+          </div>
+        </section>
       )}
     </div>
   )
+}
+
+function matchesTrip(item: TravelPackage, query: string, region: string, style: TravelStyle | '') {
+  if (region && item.region !== region) return false
+  if (style && item.style !== style) return false
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  return [item.title, item.place, item.region, item.style, item.summary, item.groupDeparture ?? '']
+    .join(' ')
+    .toLowerCase()
+    .includes(q)
 }
 
 function sortTrips<T extends { fromPrice: number; nights: number; featured?: boolean }>(list: T[], sort: SortKey) {

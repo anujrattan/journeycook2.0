@@ -17,12 +17,15 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { destinations } from '../../data/destinations'
+import { groupItineraries } from '../../data/itineraries'
 import { useGoogleReviews } from '../../hooks/useGoogleReviews'
 import { upcomingMonths } from '../../lib/months'
 import { submitGroupEnquiry } from '../../lib/submitEnquiry'
 import { FadeIn } from '../ui/FadeIn'
+import { Carousel, shelfItem } from './Carousel'
 import { GoogleReviews } from './GoogleReviews'
 import { wrap } from './Link'
+import { PackageCard } from './PackageCard'
 import { Heading } from './SectionIntro'
 
 const segments = [
@@ -181,6 +184,27 @@ export function GroupsPage() {
         </ol>
       </section>
 
+      <section className={`${wrap} pb-8`} aria-label="Group itineraries">
+        <Carousel
+          label="Group itineraries"
+          title={
+            <Heading
+              kicker="Already run"
+              title={
+                <>
+                  Group plans, <span className="accent text-accent-dark">night by night.</span>
+                </>
+              }
+              lede="These are trips the desk has already taken out. The next dates and the price per head are written when you ask."
+            />
+          }
+        >
+          {groupItineraries.map((item) => (
+            <PackageCard key={item.slug} item={item} className={shelfItem} />
+          ))}
+        </Carousel>
+      </section>
+
       <GoogleReviews
         kicker="From recent groups"
         title={
@@ -211,7 +235,7 @@ function GroupsHero() {
         <img
           src={image.replace('w=1800', 'w=2400')}
           alt=""
-          className="absolute inset-0 h-full w-full animate-kenburns object-cover"
+          className="absolute inset-0 h-full w-full origin-top animate-kenburns-hero object-cover object-[center_18%]"
           fetchPriority="high"
         />
       )}
