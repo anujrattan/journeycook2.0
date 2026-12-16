@@ -127,7 +127,7 @@ function writeQuery(current: DeskQuery, patch: Partial<DeskQuery>): string {
   return query ? `/crm?${query}` : '/crm'
 }
 
-function DeskPassword({ onClose, onSignedOut }: { onClose: () => void; onSignedOut: () => void }) {
+function DeskPassword({ onSignedOut }: { onSignedOut: () => void }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -161,64 +161,55 @@ function DeskPassword({ onClose, onSignedOut }: { onClose: () => void; onSignedO
   }
 
   return (
-    <form onSubmit={onSubmit} className={`${panel} mt-8 p-7`}>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-        <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Account</p>
-          <h2 className="mt-3 font-display text-4xl text-primary">Change password</h2>
-          <p className="mt-2 text-sm leading-relaxed text-secondary">The next sign-in uses this password. At least 10 characters.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <label className="text-sm" htmlFor="desk-current-password">
-              Current password
-              <input
-                id="desk-current-password"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                required
-                className={fieldClass}
-              />
-            </label>
-            <label className="text-sm" htmlFor="desk-new-password">
-              New password
-              <input
-                id="desk-new-password"
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                required
-                minLength={10}
-                className={fieldClass}
-              />
-            </label>
-            <label className="text-sm" htmlFor="desk-confirm-password">
-              Confirm
-              <input
-                id="desk-confirm-password"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                required
-                minLength={10}
-                className={fieldClass}
-              />
-            </label>
-          </div>
-          {error ? <p className="mt-3 text-sm text-accent-dark">{error}</p> : null}
-          {done ? <p className="mt-3 text-sm text-navy">Password changed.</p> : null}
-        </div>
-        <div className="flex gap-2">
-          <button type="submit" disabled={pending} className={cta}>
-            {pending ? 'Saving…' : 'Save password'}
-          </button>
-          <button type="button" onClick={onClose} className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-navy">
-            Close
-          </button>
-        </div>
+    <form onSubmit={onSubmit} className="px-4 pb-2">
+      <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Account</p>
+      <h2 className="mt-3 font-display text-4xl text-primary">Change password</h2>
+      <p className="mt-2 text-sm leading-relaxed text-secondary">The next sign-in uses this password. At least 10 characters.</p>
+      <div className="mt-6 grid gap-4">
+        <label className="text-sm text-secondary" htmlFor="desk-current-password">
+          Current password
+          <input
+            id="desk-current-password"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+            required
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-sm text-secondary" htmlFor="desk-new-password">
+          New password
+          <input
+            id="desk-new-password"
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            required
+            minLength={10}
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-sm text-secondary" htmlFor="desk-confirm-password">
+          Confirm
+          <input
+            id="desk-confirm-password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            required
+            minLength={10}
+            className={fieldClass}
+          />
+        </label>
       </div>
+      {error ? <p className="mt-4 text-sm text-accent-dark">{error}</p> : null}
+      {done ? <p className="mt-4 text-sm text-navy">Password changed.</p> : null}
+      <button type="submit" disabled={pending} className={`${cta} mt-6`}>
+        {pending ? 'Saving…' : 'Save password'}
+      </button>
     </form>
   )
 }
@@ -570,7 +561,6 @@ export function CrmDesk() {
       {passwordOpen ? (
         <DeskModal title="Password" onClose={() => setPasswordOpen(false)}>
           <DeskPassword
-            onClose={() => setPasswordOpen(false)}
             onSignedOut={() => {
               setPasswordOpen(false)
               setLeads(null)
