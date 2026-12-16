@@ -1,6 +1,7 @@
 import { Check, Clock3, FileText, PhoneCall, ShieldCheck } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { allTrips, findOffer, findPackage, formatInr, packages } from '../../data/catalog'
+import { allTrips, findOffer, findPackage, formatInr, packages, priceNote } from '../../data/catalog'
+import { isGroupPlan } from '../../data/itineraries'
 import { matchDestination } from '../../data/destinations'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { submitEnquiry } from '../../lib/submitEnquiry'
@@ -117,8 +118,9 @@ export function EnquirePage({
             )}
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-secondary">
-            Two minutes here. Usually within six hours, the desk replies with the route, the hotels named, and a price
-            per person. Nothing is held or charged.
+            {chosen && isGroupPlan(chosen)
+              ? 'Two minutes here. Tell us the dates and who is travelling. The desk talks it through, then books at the rates current then. Nothing is held or charged.'
+              : 'Two minutes here. Usually within six hours, the desk replies with the route, the hotels named, and a price per person. Nothing is held or charged.'}
           </p>
 
           {sent ? (
@@ -131,7 +133,9 @@ export function EnquirePage({
               </span>
               <p className="mt-5 font-display text-3xl text-primary">We have your note.</p>
               <p className="mt-2 text-base leading-relaxed text-secondary">
-                The desk will write back on the email or phone you gave, with a plan and a price.
+                {chosen && isGroupPlan(chosen)
+                  ? 'The desk will write back on the email or phone you gave, and talk through the trip before anything is booked.'
+                  : 'The desk will write back on the email or phone you gave, with a plan and a price.'}
               </p>
               <Link href="/packages" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-navy">
                 Keep browsing trips
@@ -202,7 +206,7 @@ export function EnquirePage({
                   <option value="">Not sure yet</option>
                   {allTrips().map((item) => (
                     <option key={item.slug} value={item.slug}>
-                      {item.groupDeparture ? `${item.title} (group)` : item.title}
+                      {isGroupPlan(item) ? `${item.title} (group)` : item.title}
                     </option>
                   ))}
                 </select>
@@ -283,9 +287,9 @@ export function EnquirePage({
                 {chosen.place}. {chosen.nights} nights.
               </p>
               <p className="mt-4 text-sm text-primary">
-                {chosen.groupDeparture
-                  ? `Group itinerary · ${chosen.groupDeparture}. The desk prices it per head.`
-                  : `Starts from ${formatInr(chosen.fromPrice)}, per person`}
+                {isGroupPlan(chosen)
+                  ? `Group itinerary · ${chosen.groupDeparture}. Tell us the dates and who is travelling. Nothing is booked until the desk has spoken with you.`
+                  : `Starts from ${formatInr(chosen.fromPrice)}, per person${chosen.groupDeparture ? ` · ${chosen.groupDeparture}` : ''}. ${priceNote(chosen)}`}
               </p>
               <Link
                 href={`/packages/${chosen.slug}`}
@@ -330,7 +334,13 @@ export function EnquirePage({
             </div>
             <ol className="mt-4 grid gap-4 text-sm">
               {[
-                { icon: FileText, text: 'The desk writes your plan: route, hotels, and price.' },
+                {
+                  icon: FileText,
+                  text:
+                    chosen && isGroupPlan(chosen)
+                      ? 'The desk talks through the dates, the group, and the hotels.'
+                      : 'The desk writes your plan: route, hotels, and price.',
+                },
                 { icon: Clock3, text: 'It usually reaches you within six hours.' },
                 { icon: PhoneCall, text: 'Change anything with the same person, by call or WhatsApp.' },
                 { icon: ShieldCheck, text: 'Nothing is held or charged until you say yes.' },

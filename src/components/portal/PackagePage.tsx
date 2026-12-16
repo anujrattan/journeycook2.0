@@ -11,7 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { allTrips, findPackage, formatInr, nightsLabel, offers, routeLine } from '../../data/catalog'
+import { allTrips, findPackage, formatInr, nightsLabel, offers, priceNote, routeLine } from '../../data/catalog'
+import { isGroupPlan } from '../../data/itineraries'
 import { destinationFor, entryLabels } from '../../data/destinations'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { navigate } from '../../lib/navigate'
@@ -52,6 +53,7 @@ export function PackagePage({ slug }: { slug: string }) {
 
   const offer = offers.find((entry) => entry.packageSlug === item.slug)
   const place = destinationFor(item.region)
+  const cruise = item.includes.some((line) => /cruise fare/i.test(line))
   const catalogue = allTrips()
   const related = [
     ...catalogue.filter((entry) => entry.slug !== item.slug && entry.region === item.region),
@@ -87,8 +89,8 @@ export function PackagePage({ slug }: { slug: string }) {
         <div className="absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-ink/90 via-ink/45 to-transparent lg:h-[64%] lg:from-ink/80 lg:via-ink/30" aria-hidden />
         <div className={`${wrap} relative z-10 pt-[calc(var(--nav-height)+6rem)] pb-16 lg:pb-20`}>
           <nav aria-label="Breadcrumb" className="text-sm text-white/75">
-            <Link href="/packages" className="hover:text-white">
-              Trips
+            <Link href={cruise ? '/cruises' : '/packages'} className="hover:text-white">
+              {cruise ? 'Cruises' : 'Trips'}
             </Link>
             {place && (
               <>
@@ -226,19 +228,20 @@ export function PackagePage({ slug }: { slug: string }) {
         <aside className="lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)]">
           <div className="overflow-hidden rounded-[1.75rem] bg-white shadow-[0_24px_60px_rgba(11,20,38,0.12)] ring-1 ring-primary/[0.05]">
             <div className="bg-ink px-7 py-6 text-white">
-              {item.groupDeparture ? (
+              {isGroupPlan(item) ? (
                 <>
                   <p className="text-xs text-white/70">Group itinerary</p>
                   <p className="mt-1 font-display text-4xl leading-tight">{item.groupDeparture}</p>
                   <p className="mt-2 text-xs leading-relaxed text-white/65">
-                    Priced per head when the desk writes the plan. Nothing is held to ask.
+                    Tell us the dates and who is travelling. The desk talks it through, then books at the rates current then.
                   </p>
                 </>
               ) : (
                 <>
                   <p className="text-xs text-white/70">Starts from, per person</p>
                   <p className="mt-1 font-display text-5xl tabular-nums">{formatInr(item.fromPrice)}</p>
-                  <p className="mt-2 text-xs leading-relaxed text-white/65">Land only, twin share. Flights quoted when you ask.</p>
+                  {item.groupDeparture ? <p className="mt-2 text-sm font-semibold text-white">{item.groupDeparture}</p> : null}
+                  <p className="mt-2 text-xs leading-relaxed text-white/65">{priceNote(item)}</p>
                 </>
               )}
             </div>
@@ -313,9 +316,9 @@ export function PackagePage({ slug }: { slug: string }) {
         href={enquireHref()}
         label="Request this trip"
         sub={
-          item.groupDeparture
+          isGroupPlan(item)
             ? `${item.nights} nights · ${item.groupDeparture}`
-            : `${item.nights} nights · starts from ${formatInr(item.fromPrice)} pp`
+            : `${item.nights} nights · from ${formatInr(item.fromPrice)}`
         }
       />
     </article>

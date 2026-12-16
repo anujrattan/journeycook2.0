@@ -1,5 +1,6 @@
 import { ChevronRight, Moon } from 'lucide-react'
 import { formatInr, nightsLabel, offers, type TravelPackage } from '../../data/catalog'
+import { isGroupPlan } from '../../data/itineraries'
 import { Link } from './Link'
 
 /** A ready-made trip, with the nights at each stop written out. */
@@ -64,7 +65,7 @@ export function PackageCard({
             ))}
           </ul>
           <div className="mt-auto flex items-end justify-between gap-4 pt-5">
-            {item.groupDeparture ? (
+            {isGroupPlan(item) ? (
               <p className="min-w-0">
                 <span className="block text-xs text-secondary">Group itinerary</span>
                 <span className="mt-0.5 block text-[15px] leading-snug font-semibold text-primary">{item.groupDeparture}</span>
@@ -73,6 +74,9 @@ export function PackageCard({
               <p className="min-w-0">
                 <span className="block text-xs whitespace-nowrap text-secondary">Per person, from</span>
                 <span className="font-display text-[1.75rem] leading-none tabular-nums text-primary">{formatInr(item.fromPrice)}</span>
+                {item.groupDeparture ? (
+                  <span className="mt-1 block text-[13px] leading-snug text-secondary">{item.groupDeparture}</span>
+                ) : null}
               </p>
             )}
             <span className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sand px-4 text-[13px] font-semibold text-ink transition-colors duration-200 group-hover:bg-ink group-hover:text-white">

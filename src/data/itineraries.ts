@@ -365,34 +365,12 @@ export const groupItineraries: TravelPackage[] = [
       },
     ],
   },
-  {
-    slug: 'barcelona-lisbon',
-    title: 'Barcelona to Lisbon by sea',
-    place: 'Barcelona to Lisbon',
-    region: 'Spain',
-    nights: 6,
-    style: 'Water',
-    summary:
-      'A week on a ship from Barcelona, with days in Cartagena, Malaga, Cadiz, and Tangier, and Lisbon on the last morning. The shore days are still open. The desk fills them when the group is set.',
-    fromPrice: 0,
-    groupDeparture: 'A November cruise',
-    ...photo('photo-1562883676-8c7feb83f09b', 'Barcelona from above, the Sagrada Familia in the middle, with open sky'),
-    stay: 'A cabin, for the week',
-    stayLevel: 'A cruise ship',
-    bestTime: 'November',
-    includes: ['The port days below, as a skeleton', 'Shore plans written once the group is confirmed'],
-    excludes: ['Flights, the cruise fare, and visa fees', 'Shore tours, until they are written in', 'Tips and personal spending'],
-    route: [
-      { title: 'Barcelona', nights: 1, detail: 'Depart in the evening.' },
-      { title: 'Cartagena', nights: 1, tag: 'Day ashore', detail: 'In port from mid-morning to early evening.' },
-      { title: 'Malaga', nights: 1, detail: 'A day for Malaga, or Granada if the group wants the drive.' },
-      { title: 'Cadiz', nights: 1, detail: 'A long day, with Seville in reach.' },
-      { title: 'Tangier', nights: 1, detail: 'A day across the strait.' },
-      { title: 'Lisbon', nights: 1, detail: 'A day at sea, then Lisbon on the last morning. The sheet stops here.' },
-    ],
-  },
 ]
 
 export function itinerariesFor(region: string) {
   return groupItineraries.filter((item) => item.region === region)
+}
+
+export function isGroupPlan(item: { slug: string }) {
+  return groupItineraries.some((trip) => trip.slug === item.slug)
 }

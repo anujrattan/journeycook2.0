@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarDays, Clock, MapPin, Plane, Plus, Stamp } from 'lucide-react'
 import { formatInr, packagesFor } from '../../data/catalog'
+import { cruisesFor } from '../../data/cruises'
 import { itinerariesFor } from '../../data/itineraries'
 import {
   destinations,
@@ -37,7 +38,7 @@ export function DestinationPage({ slug }: { slug: string }) {
   }
 
   const priced = packagesFor(place.name)
-  const trips = [...priced, ...itinerariesFor(place.name)]
+  const trips = [...priced, ...itinerariesFor(place.name), ...cruisesFor(place.name)]
   const from = priced.length ? Math.min(...priced.map((item) => item.fromPrice)) : null
   const planHref = `/enquire?where=${encodeURIComponent(place.name)}`
   const nearby = destinations.filter((entry) => entry.group === place.group && entry.slug !== place.slug)

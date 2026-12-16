@@ -4,6 +4,7 @@ import { Navbar } from './components/layout/Navbar'
 import { CrmDesk } from './components/crm/CrmDesk'
 import { DestinationPage } from './components/portal/DestinationPage'
 import { DestinationsPage } from './components/portal/DestinationsPage'
+import { CruisesPage } from './components/portal/CruisesPage'
 import { EnquirePage } from './components/portal/EnquirePage'
 import { GroupsPage } from './components/portal/GroupsPage'
 import { HomePage } from './components/portal/HomePage'
@@ -51,6 +52,7 @@ function App() {
       home: 'JourneyCook — Holidays planned by people, priced in the open',
       packages: 'Trips — JourneyCook',
       offers: 'Offers — JourneyCook',
+      cruises: 'Cruises — JourneyCook',
       groups: 'Group, incentive and corporate travel — JourneyCook',
       destinations: 'Destinations — JourneyCook',
       enquire: 'Ask the desk — JourneyCook',
@@ -91,6 +93,7 @@ function App() {
           )}
           {view.page === 'package' && <PackagePage slug={view.slug} />}
           {view.page === 'offers' && <OffersPage />}
+          {view.page === 'cruises' && <CruisesPage />}
           {view.page === 'groups' && <GroupsPage />}
           {view.page === 'destinations' && <DestinationsPage key={view.entry} entry={view.entry} />}
           {view.page === 'destination' && <DestinationPage key={view.slug} slug={view.slug} />}

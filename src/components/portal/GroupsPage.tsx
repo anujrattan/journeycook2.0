@@ -8,7 +8,6 @@ import {
   MessageCircle,
   PartyPopper,
   Plane,
-  ReceiptIndianRupee,
   Sparkles,
   Star,
   Trophy,
@@ -58,13 +57,13 @@ const groupNeeds = [
   { icon: Bus, title: 'One transfer plan', detail: 'Coaches sized to the group, timed to every arrival and departure.' },
   { icon: UtensilsCrossed, title: 'Indian, Jain and vegetarian meals', detail: 'Arranged with each restaurant before you land, not on the day.' },
   { icon: Sparkles, title: 'Evenings that feel like an event', detail: 'Gala dinners, cruises, awards nights and branded welcome kits.' },
-  { icon: ReceiptIndianRupee, title: 'Priced per head', detail: 'A per-person cost in writing, with what is and is not included.' },
+  { icon: Check, title: 'Booked after we speak', detail: 'We take the dates, the group, and the hotels first, then book at the rates current at that time.' },
   { icon: MessageCircle, title: 'A desk on WhatsApp', detail: 'One group chat with the people running your trip, day and night.' },
 ]
 
 const steps = [
   { title: 'Tell us the group', detail: 'Who is travelling, roughly how many, the month, and what the trip is for.' },
-  { title: 'Get a costed proposal', detail: 'Route, named hotels, the events, and a price per head, in writing.' },
+  { title: 'Talk it through', detail: 'Route, named hotels, and the events, once we know the dates and the group.' },
   { title: 'Lock it in', detail: 'Deposits, the names list, visas and rooming, handled in one place.' },
   { title: 'Travel with the desk', detail: 'The same team on call from the first airport to the last.' },
 ]
@@ -76,7 +75,6 @@ const groupKinds = [
   'Club, association or family group',
 ]
 const groupSizes = ['10 to 20', '21 to 40', '41 to 80', '81 to 150', 'More than 150']
-const budgets = ['Under ₹50,000', '₹50,000 to ₹1,00,000', '₹1,00,000 to ₹2,00,000', 'Above ₹2,00,000', 'Not sure yet']
 
 const fieldClass =
   'mt-2 min-h-12 w-full rounded-xl border border-primary/10 bg-white px-4 text-base text-primary transition-colors focus:border-navy/50 focus:outline-none'
@@ -195,7 +193,7 @@ export function GroupsPage() {
                   Group plans, <span className="accent text-accent-dark">night by night.</span>
                 </>
               }
-              lede="These are trips the desk has already taken out. The next dates and the price per head are written when you ask."
+              lede="These are trips the desk has already taken out. Tell us the dates and who is travelling. Nothing is booked until we have spoken."
             />
           }
         >
@@ -252,8 +250,8 @@ function GroupsHero() {
             <span className="italic text-[#F3D3B8]">run like clockwork.</span>
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-white/85 sm:text-[17px]">
-            Dealer and channel-partner incentives, company offsites, weddings and big family trips. Planned, priced per head and
-            run on the ground by one desk.
+            Dealer and channel-partner incentives, company offsites, weddings and big family trips. Planned with you, then
+            booked once the requirement and the current rates are clear.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <button
@@ -289,7 +287,6 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
   const [destination, setDestination] = useState('')
   const [month, setMonth] = useState('')
   const [size, setSize] = useState('')
-  const [budget, setBudget] = useState('')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
@@ -327,7 +324,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
       destination,
       month,
       size,
-      budget,
+      budget: '',
       note,
     })
     setSubmitting(false)
@@ -349,7 +346,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
                 Tell us about <span className="accent text-accent-dark">the group.</span>
               </>
             }
-            lede="Rough numbers are fine. The desk comes back with questions, then a costed proposal per head."
+            lede="Tell us the dates and who is travelling. The desk comes back with questions, then books at the rates current then."
           />
           <div className="mt-8 flex items-center gap-3 rounded-2xl bg-sand/60 p-5">
             <img src="/assets/logos/journeycook-mark-256.jpg" alt="" width={44} height={44} className="size-11 rounded-full" />
@@ -402,18 +399,10 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
                 ))}
               </select>
             </Field>
-            <Field label="How many people?" htmlFor="g-size">
+            <Field label="How many people?" htmlFor="g-size" wide>
               <select id="g-size" value={size} onChange={(event) => setSize(event.target.value)} className={fieldClass}>
                 <option value="">Choose a range</option>
                 {groupSizes.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Budget per person" htmlFor="g-budget">
-              <select id="g-budget" value={budget} onChange={(event) => setBudget(event.target.value)} className={fieldClass}>
-                <option value="">Choose a range</option>
-                {budgets.map((option) => (
                   <option key={option}>{option}</option>
                 ))}
               </select>

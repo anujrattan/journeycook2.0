@@ -24,7 +24,7 @@ export function SectionIntro({
           <p className={kickerClass}>{kicker}</p>
           <Title className={`mt-4 ${titleClass}`}>{title}</Title>
         </div>
-        {aside && <div className="max-w-sm text-sm leading-relaxed text-secondary lg:text-right">{aside}</div>}
+        {aside && <div className="w-full min-w-0 max-w-sm text-sm leading-relaxed text-secondary lg:text-right">{aside}</div>}
       </div>
       {divider && <div className="section-divider mt-8" aria-hidden />}
     </div>

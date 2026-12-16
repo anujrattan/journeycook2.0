@@ -177,7 +177,7 @@ export function PackagesPage({ q, region }: { q: string; region: string }) {
             Group itineraries
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-secondary">
-            Plans the desk has already run for groups. Dates move with the next group. The price is written per head when you ask.
+            Plans the desk has already run for groups. Dates move with the next group. Tell us who is travelling, and the desk takes it from there.
           </p>
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {groupResults.map((item) => (

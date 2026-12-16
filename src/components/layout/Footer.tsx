@@ -48,6 +48,7 @@ export function Footer() {
           </FooterColumn>
           <FooterColumn title="The desk">
             <FooterLink href="/packages">All trips</FooterLink>
+            <FooterLink href="/cruises">Cruises</FooterLink>
             <FooterLink href="/destinations">All destinations</FooterLink>
             <FooterLink href="/destinations?entry=easy">Visa-free for Indians</FooterLink>
             <FooterLink href="/offers">Offers</FooterLink>

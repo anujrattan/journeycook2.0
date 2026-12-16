@@ -1,6 +1,7 @@
 import { ArrowRight, BadgeIndianRupee, Clock3, Hotel, MessagesSquare } from 'lucide-react'
 import { useState } from 'react'
 import { findPackage, formatInr, offers, packages, routeLine } from '../../data/catalog'
+import { cruises } from '../../data/cruises'
 import { groupItineraries } from '../../data/itineraries'
 import { destinationGroups, destinations, type DestinationGroupId } from '../../data/destinations'
 import { FadeIn } from '../ui/FadeIn'
@@ -128,6 +129,34 @@ export function HomePage() {
         </FadeIn>
       </section>
 
+      <section className={`${wrap} py-12 lg:py-16`}>
+        <FadeIn>
+          <Carousel
+            label="Cruises"
+            title={
+              <Heading
+                kicker="Cruises"
+                title={
+                  <>
+                    The sailing is <span className="accent text-accent-dark">in the price.</span>
+                  </>
+                }
+                lede="A cabin for two, with meals on the ship. Inside cabins are the starting figure. A balcony costs more, and shore tours are extra."
+              />
+            }
+            aside={
+              <Link href="/cruises" className={textLink}>
+                All cruises <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            }
+          >
+            {cruises.map((item) => (
+              <PackageCard key={item.slug} item={item} className={shelfItem} />
+            ))}
+          </Carousel>
+        </FadeIn>
+      </section>
+
       <SeasonFinder />
 
       <section className={`${wrap} py-12 lg:py-16`}>
@@ -206,7 +235,7 @@ export function HomePage() {
                     Plans the desk has <span className="accent text-accent-dark">already run.</span>
                   </>
                 }
-                lede="Dates move with the next group. The price is written per head when you ask."
+                lede="Dates move with the next group. Tell us who is travelling, and the desk takes it from there."
               />
             }
             aside={

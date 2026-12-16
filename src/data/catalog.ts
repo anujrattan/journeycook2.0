@@ -1,4 +1,5 @@
 import { destinationGroups, destinations } from './destinations'
+import { cruises } from './cruises'
 import { groupItineraries } from './itineraries'
 
 export const travelStyles = ['Beach', 'Mountains', 'City', 'Heritage', 'Water'] as const
@@ -292,7 +293,7 @@ export const packages: TravelPackage[] = [
     style: 'Water',
     summary:
       'Three nights in Athens so the city is not a layover, then four above the caldera. The hop to the island is a flight or a ferry, chosen for the dates.',
-    fromPrice: 168000,
+    fromPrice: 175000,
     ...photo('photo-1570077188670-e3a8d69ac5ff', 'White houses of Oia above the Santorini caldera'),
     stay: 'A hotel below the Acropolis, then a caldera hotel in Oia or Fira',
     stayLevel: 'City, then a caldera hotel',
@@ -454,8 +455,22 @@ export function formatInr(amount: number) {
   }).format(amount)
 }
 
+/** Matches the figure: land, flights from India, or the cruise cabin. */
+export function priceNote(item: TravelPackage) {
+  const text = item.includes.join(' ')
+  if (/cruise fare/i.test(text)) {
+    const cabin = /balcony cabin/i.test(text) ? 'Balcony cabin, twin share.' : 'Inside cabin, twin share.'
+    const travel = /board in mumbai/i.test(text)
+      ? ' You board in Mumbai. Drinks and a cabin to yourself are extra.'
+      : ' Flights and shore tours are extra.'
+    return `${cabin} The cruise fare is in this figure.${travel}`
+  }
+  if (/flights from india/i.test(text)) return 'Twin share. Flights from India are in this figure.'
+  return 'Land only, twin share. Flights quoted when you ask.'
+}
+
 export function allTrips(): TravelPackage[] {
-  return [...packages, ...groupItineraries]
+  return [...packages, ...groupItineraries, ...cruises]
 }
 
 export function findPackage(slug: string | null | undefined) {
