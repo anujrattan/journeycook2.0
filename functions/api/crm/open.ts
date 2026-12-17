@@ -3,8 +3,8 @@
  */
 
 import { CLIENT_ID, type LeadRow, readDesk, shapeLead, withDesk } from '../../../shared/crm'
-import { loadDeskProfile } from '../../../shared/deskAccount'
-import { readDeskSession, readEnv } from '../../../shared/deskGate'
+import { authorizeDesk, deskFailureResponse } from '../../../shared/deskAccount'
+import { readEnv } from '../../../shared/deskGate'
 
 type Env = Record<string, string | undefined>
 
@@ -16,8 +16,8 @@ function json(body: unknown, status = 200): Response {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const email = await readDeskSession(context.request, readEnv(context.env, 'CRM_SESSION_SECRET'))
-  if (!email) return json({ error: 'Sign in to open the desk.' }, 401)
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
 
   const url = readEnv(context.env, 'SUPABASE_URL')?.replace(/\/$/, '')
   const key = readEnv(context.env, 'SUPABASE_SERVICE_ROLE_KEY')
@@ -34,8 +34,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return json({ error: 'A lead id is required.' }, 400)
   }
 
-  const profile = await loadDeskProfile(context.env, email)
-  const owner = 'profile' in profile && profile.profile.name ? profile.profile.name : email
+  const owner = actor.name || actor.email
 
   const endpoint = new URL(`${url}/rest/v1/leads`)
   endpoint.searchParams.set('id', `eq.${id}`)

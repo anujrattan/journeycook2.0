@@ -4,7 +4,8 @@
  */
 
 import { CLIENT_ID, type LeadRow, isStage, readDesk, shapeLead, withDesk } from '../../../shared/crm'
-import { hasDeskSession, readEnv } from '../../../shared/deskGate'
+import { authorizeDesk, deskFailureResponse } from '../../../shared/deskAccount'
+import { readEnv } from '../../../shared/deskGate'
 import { leadStatusForJourney, openJourney, readJourney, withJourney } from '../../../shared/journey'
 
 type Env = Record<string, string | undefined>
@@ -44,9 +45,9 @@ function isUuid(value: string): boolean {
 }
 
 async function signedIn(context: { request: Request; env: Env }): Promise<Response | null> {
-  const ok = await hasDeskSession(context.request, readEnv(context.env, 'CRM_SESSION_SECRET'))
-  if (ok) return null
-  return json({ error: 'Sign in to open the desk.' }, 401)
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
+  return null
 }
 
 async function loadLead(url: string, key: string, id: string): Promise<LeadRow | null | Response> {

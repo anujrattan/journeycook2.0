@@ -8,6 +8,8 @@ SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
 CRM_EMAIL=desk@example.com
 CRM_PASSWORD=choose-a-password
 CRM_SESSION_SECRET=replace-with-a-long-random-string
+# Optional. New desk logins share this until the first sign-in. Defaults to JourneyCook-team.
+# CRM_STARTER_PASSWORD=
 
 # Google reviews (/api/reviews): a key with "Places API (New)" enabled
 GOOGLE_PLACES_API_KEY=YOUR_GOOGLE_PLACES_API_KEY

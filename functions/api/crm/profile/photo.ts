@@ -1,7 +1,7 @@
 /** Profile picture for the signed-in desk employee. Stored privately and served only to the desk. */
 
-import { loadDeskProfile, markDeskPhoto } from '../../../../shared/deskAccount'
-import { readDeskSession, readEnv } from '../../../../shared/deskGate'
+import { authorizeDesk, deskFailureResponse, loadDeskProfile, markDeskPhoto } from '../../../../shared/deskAccount'
+import { readEnv } from '../../../../shared/deskGate'
 
 type Env = Record<string, string | undefined>
 
@@ -17,8 +17,9 @@ function storageHeaders(key: string, extra?: Record<string, string>): HeadersIni
 }
 
 async function session(context: { request: Request; env: Env }): Promise<{ email: string; url: string; key: string } | Response> {
-  const email = await readDeskSession(context.request, readEnv(context.env, 'CRM_SESSION_SECRET'))
-  if (!email) return json({ error: 'Sign in to open the desk.' }, 401)
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
+  const email = actor.email
   const url = readEnv(context.env, 'SUPABASE_URL')?.replace(/\/$/, '')
   const key = readEnv(context.env, 'SUPABASE_SERVICE_ROLE_KEY')
   if (!url || !key) return json({ error: 'The desk profile is not available yet.' }, 503)
@@ -37,7 +38,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const gate = await session(context)
   if (gate instanceof Response) return gate
   const loaded = await loadDeskProfile(context.env, gate.email)
-  if ('ok' in loaded || !loaded.profile.hasPhoto) return new Response(null, { status: 404 })
+  if (!('profile' in loaded) || !loaded.profile.hasPhoto) return new Response(null, { status: 404 })
   const path = `profiles/${loaded.userId}/avatar`
   const upstream = await fetch(`${gate.url}/storage/v1/object/${BUCKET}/${path}`, { headers: storageHeaders(gate.key) })
   if (!upstream.ok || !upstream.body) return new Response(null, { status: 404 })
@@ -53,7 +54,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const gate = await session(context)
   if (gate instanceof Response) return gate
   const loaded = await loadDeskProfile(context.env, gate.email)
-  if ('ok' in loaded) return json({ error: loaded.error }, loaded.status)
+  if (!('profile' in loaded)) return json({ error: loaded.error }, loaded.status)
 
   let form: FormData
   try {
@@ -79,6 +80,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const marked = await markDeskPhoto(context.env, gate.email)
   if (!marked.ok) return json({ error: marked.error }, marked.status)
   const fresh = await loadDeskProfile(context.env, gate.email)
-  if ('ok' in fresh) return json({ error: fresh.error }, fresh.status)
+  if (!('profile' in fresh)) return json({ error: fresh.error }, fresh.status)
   return json({ profile: fresh.profile })
 }

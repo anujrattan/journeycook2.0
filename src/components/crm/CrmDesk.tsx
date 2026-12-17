@@ -5,8 +5,20 @@ import { SectionIntro } from '../portal/SectionIntro'
 import { ContactsDesk } from './ContactsDesk'
 import { DeskAccount } from './DeskAccount'
 import { DeskModal } from './DeskModal'
+import { StaffDesk } from './StaffDesk'
 import { buildContacts } from '../../../shared/contacts'
-import { DeskSignedOut, changePassword, fetchLeads, openLead, saveLead, signIn, signOut } from '../../lib/crmClient'
+import {
+  DeskMustChangePassword,
+  DeskSignedOut,
+  changePassword,
+  fetchLeads,
+  fetchSession,
+  openLead,
+  saveLead,
+  signIn,
+  signOut,
+  type DeskSession,
+} from '../../lib/crmClient'
 import { navigate, useLocation } from '../../lib/navigate'
 import {
   CLOSED_STAGES,
@@ -98,7 +110,7 @@ type DeskQuery = {
   q: string
   id: string
   due: boolean
-  section: 'enquiries' | 'contacts'
+  section: 'enquiries' | 'contacts' | 'people'
   contact: string
 }
 
@@ -109,7 +121,7 @@ function readQuery(search: string): DeskQuery {
     q: params.get('q') ?? '',
     id: params.get('id') ?? '',
     due: params.get('due') === '1',
-    section: params.get('section') === 'contacts' ? 'contacts' : 'enquiries',
+    section: params.get('section') === 'contacts' ? 'contacts' : params.get('section') === 'people' ? 'people' : 'enquiries',
     contact: params.get('contact') ?? '',
   }
 }
@@ -117,7 +129,7 @@ function readQuery(search: string): DeskQuery {
 function writeQuery(current: DeskQuery, patch: Partial<DeskQuery>): string {
   const next = { ...current, ...patch }
   const params = new URLSearchParams()
-  if (next.section === 'contacts') params.set('section', 'contacts')
+  if (next.section === 'contacts' || next.section === 'people') params.set('section', next.section)
   if (next.contact) params.set('contact', next.contact)
   if (next.stage) params.set('stage', next.stage)
   if (next.q) params.set('q', next.q)
@@ -127,7 +139,15 @@ function writeQuery(current: DeskQuery, patch: Partial<DeskQuery>): string {
   return query ? `/crm?${query}` : '/crm'
 }
 
-function DeskPassword({ onSignedOut }: { onSignedOut: () => void }) {
+function DeskPassword({
+  onSignedOut,
+  onChanged,
+  forced = false,
+}: {
+  onSignedOut: () => void
+  onChanged?: () => void
+  forced?: boolean
+}) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -145,10 +165,11 @@ function DeskPassword({ onSignedOut }: { onSignedOut: () => void }) {
     setError(null)
     try {
       await changePassword(currentPassword, newPassword)
-      setDone(true)
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
+      if (onChanged) onChanged()
+      else setDone(true)
     } catch (reason: unknown) {
       if (reason instanceof DeskSignedOut) {
         onSignedOut()
@@ -163,11 +184,15 @@ function DeskPassword({ onSignedOut }: { onSignedOut: () => void }) {
   return (
     <form onSubmit={onSubmit} className="px-4 pb-2">
       <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Account</p>
-      <h2 className="mt-3 font-display text-4xl text-primary">Change password</h2>
-      <p className="mt-2 text-sm leading-relaxed text-secondary">The next sign-in uses this password. At least 10 characters.</p>
+      <h2 className="mt-3 font-display text-4xl text-primary">{forced ? 'Choose your password' : 'Change password'}</h2>
+      <p className="mt-2 text-sm leading-relaxed text-secondary">
+        {forced
+          ? 'The starter password only opens this page. Choose your own before the desk will load. At least 10 characters.'
+          : 'The next sign-in uses this password. At least 10 characters.'}
+      </p>
       <div className="mt-6 grid gap-4">
         <label className="text-sm text-secondary" htmlFor="desk-current-password">
-          Current password
+          {forced ? 'Starter password' : 'Current password'}
           <input
             id="desk-current-password"
             type="password"
@@ -214,7 +239,7 @@ function DeskPassword({ onSignedOut }: { onSignedOut: () => void }) {
   )
 }
 
-function DeskLogin({ onSuccess }: { onSuccess: () => void }) {
+function DeskLogin({ onSuccess }: { onSuccess: (session: DeskSession) => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -225,8 +250,7 @@ function DeskLogin({ onSuccess }: { onSuccess: () => void }) {
     setPending(true)
     setError(null)
     try {
-      await signIn(email, password)
-      onSuccess()
+      onSuccess(await signIn(email, password))
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : 'Those details do not match.')
     } finally {
@@ -239,7 +263,7 @@ function DeskLogin({ onSuccess }: { onSuccess: () => void }) {
       <form onSubmit={onSubmit} className={`${panel} w-full max-w-md p-8`}>
         <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">The desk</p>
         <h1 className="mt-4 font-display text-5xl leading-[0.98] text-primary">Sign in</h1>
-        <p className="mt-3 text-sm leading-relaxed text-secondary">Use the email and password set for the desk.</p>
+        <p className="mt-3 text-sm leading-relaxed text-secondary">Use your work email and password.</p>
         <label className="mt-6 block text-sm" htmlFor="desk-email">
           Email
           <input
@@ -280,15 +304,17 @@ function DeskFrame({
   section,
   enquiryCount = 0,
   contactCount = 0,
+  showPeople = false,
   onSection,
 }: {
   children: ReactNode
   open?: boolean
   onClose?: () => void
-  section?: 'enquiries' | 'contacts'
+  section?: 'enquiries' | 'contacts' | 'people'
   enquiryCount?: number
   contactCount?: number
-  onSection?: (section: 'enquiries' | 'contacts') => void
+  showPeople?: boolean
+  onSection?: (section: 'enquiries' | 'contacts' | 'people') => void
 }) {
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
@@ -307,7 +333,7 @@ function DeskFrame({
         {onSection ? (
           <nav className="mt-3 grid gap-1" aria-label="Desk">
             <DeskNavItem
-              pressed={section !== 'contacts'}
+              pressed={section !== 'contacts' && section !== 'people'}
               label="Enquiries"
               count={enquiryCount}
               onClick={() => {
@@ -324,6 +350,16 @@ function DeskFrame({
                 onClose?.()
               }}
             />
+            {showPeople ? (
+              <DeskNavItem
+                pressed={section === 'people'}
+                label="People"
+                onClick={() => {
+                  onSection('people')
+                  onClose?.()
+                }}
+              />
+            ) : null}
           </nav>
         ) : null}
         <Link href="/" className="mt-auto px-3 pb-2 text-sm font-semibold text-navy">
@@ -343,7 +379,7 @@ function DeskNavItem({
 }: {
   pressed: boolean
   label: string
-  count: number
+  count?: number
   onClick: () => void
 }) {
   return (
@@ -356,7 +392,7 @@ function DeskNavItem({
       }`}
     >
       {label}
-      <span className={`tabular-nums ${pressed ? 'text-white/75' : 'text-secondary'}`}>{count}</span>
+      {count === undefined ? null : <span className={`tabular-nums ${pressed ? 'text-white/75' : 'text-secondary'}`}>{count}</span>}
     </button>
   )
 }
@@ -369,6 +405,8 @@ export function CrmDesk() {
   const [leads, setLeads] = useState<CrmLead[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [session, setSession] = useState<DeskSession | null>(null)
+  const [mustChange, setMustChange] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
   const [checked, setChecked] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -376,17 +414,29 @@ export function CrmDesk() {
 
   useEffect(() => {
     let cancelled = false
-    fetchLeads()
-      .then((rows) => {
+    fetchSession()
+      .then(async (next) => {
+        if (cancelled) return
+        setSession(next)
+        setSignedOut(false)
+        if (next.mustChangePassword) {
+          setMustChange(true)
+          return
+        }
+        const rows = await fetchLeads()
         if (cancelled) return
         setLeads(rows)
         setError(null)
-        setSignedOut(false)
       })
       .catch((reason: unknown) => {
         if (cancelled) return
         if (reason instanceof DeskSignedOut) {
           setSignedOut(true)
+          setError(null)
+          return
+        }
+        if (reason instanceof DeskMustChangePassword) {
+          setMustChange(true)
           setError(null)
           return
         }
@@ -415,6 +465,11 @@ export function CrmDesk() {
         if (reason instanceof DeskSignedOut) {
           setSignedOut(true)
           setLeads(null)
+          setError(null)
+          return
+        }
+        if (reason instanceof DeskMustChangePassword) {
+          setMustChange(true)
           setError(null)
           return
         }
@@ -480,23 +535,72 @@ export function CrmDesk() {
     return (
       <DeskFrame>
         <DeskLogin
-          onSuccess={() => {
+          onSuccess={(next) => {
+            setSession(next)
             setSignedOut(false)
-            reload()
+            setMustChange(next.mustChangePassword)
+            if (!next.mustChangePassword) reload()
           }}
         />
       </DeskFrame>
     )
   }
 
+  if (mustChange) {
+    return (
+      <DeskFrame>
+        <div className={`${wrap} flex min-h-[70vh] items-center py-16`}>
+          <div className={`${panel} w-full max-w-md p-8`}>
+            <DeskPassword
+              forced
+              onChanged={() => {
+                setMustChange(false)
+                setSession((current) => (current ? { ...current, mustChangePassword: false } : current))
+                reload()
+              }}
+              onSignedOut={() => {
+                setMustChange(false)
+                setSession(null)
+                setLeads(null)
+                setSignedOut(true)
+              }}
+            />
+            <button
+              type="button"
+              className="mt-4 text-sm font-semibold text-navy"
+              onClick={() => {
+                void signOut().finally(() => {
+                  setMustChange(false)
+                  setSession(null)
+                  setLeads(null)
+                  setSignedOut(true)
+                })
+              }}
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+      </DeskFrame>
+    )
+  }
+
+  const showPeople = session?.role === 'admin'
+  const section = showPeople ? query.section : query.section === 'people' ? 'enquiries' : query.section
+
   return (
     <DeskFrame
       open={navOpen}
       onClose={() => setNavOpen(false)}
-      section={query.section}
+      section={section}
       enquiryCount={leads?.length ?? 0}
       contactCount={contactCount}
-      onSection={(section) => go(section === 'contacts' ? { section, id: '' } : { section, contact: '' })}
+      showPeople={showPeople}
+      onSection={(next) => {
+        if (next === 'people') go({ section: next, id: '', contact: '' })
+        else if (next === 'contacts') go({ section: next, id: '' })
+        else go({ section: next, contact: '' })
+      }}
     >
     <div id="content" className="min-w-0">
       <header className="sticky top-0 z-20 border-b border-primary/10 bg-background/95 backdrop-blur">
@@ -509,7 +613,7 @@ export function CrmDesk() {
           >
             <Menu className="size-5" aria-hidden />
           </button>
-          <form className="min-w-[12rem] flex-1" onSubmit={(event) => event.preventDefault()}>
+          {section === 'people' ? <div className="min-w-[12rem] flex-1" /> : <form className="min-w-[12rem] flex-1" onSubmit={(event) => event.preventDefault()}>
             <label className="sr-only" htmlFor="desk-search">
               Search enquiries
             </label>
@@ -520,7 +624,7 @@ export function CrmDesk() {
               onChange={(event) => go({ q: event.target.value }, true)}
               className="min-h-12 w-full rounded-full bg-white px-5 text-[15px] text-primary ring-1 ring-primary/10 placeholder:text-muted focus:outline-none"
             />
-          </form>
+          </form>}
           <button type="button" onClick={reload} className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full px-4 text-sm font-semibold text-navy">
             Refresh
           </button>
@@ -539,7 +643,11 @@ export function CrmDesk() {
       <SectionIntro
         kicker="The desk"
         title={
-          query.section === 'contacts' ? (
+          section === 'people' ? (
+            <>
+              People, <span className="text-accent-dark">with their own login.</span>
+            </>
+          ) : section === 'contacts' ? (
             <>
               Contacts, <span className="text-accent-dark">ready to book.</span>
             </>
@@ -550,9 +658,11 @@ export function CrmDesk() {
           )
         }
         aside={
-          query.section === 'contacts'
-            ? 'People who left a name, a phone number, and an email. Open a trip for one of them.'
-            : 'Package and group notes from the site land here. Nothing is held until you say so.'
+          section === 'people'
+            ? 'Add a colleague, give them a role, and they choose a password the first time they sign in.'
+            : section === 'contacts'
+              ? 'People who left a name, a phone number, and an email. Open a trip for one of them.'
+              : 'Package and group notes from the site land here. Nothing is held until you say so.'
         }
         as="h1"
         divider={false}
@@ -570,7 +680,18 @@ export function CrmDesk() {
         </DeskModal>
       ) : null}
 
-      {query.section === 'contacts' ? (
+      {section === 'people' && session ? <StaffDesk email={session.email} onLocked={(kind) => {
+              if (kind === 'signed-out') {
+                setSession(null)
+                setLeads(null)
+                setMustChange(false)
+                setSignedOut(true)
+                return
+              }
+              setMustChange(true)
+            }} /> : null}
+
+      {section === 'contacts' ? (
         <ContactsDesk
           leads={leads ?? []}
           query={query.q}
@@ -580,10 +701,20 @@ export function CrmDesk() {
           onLead={(lead) => {
             setLeads((current) => (current ?? []).map((item) => (item.id === lead.id ? lead : item)))
           }}
+          onLocked={(kind) => {
+              if (kind === 'signed-out') {
+                setSession(null)
+                setLeads(null)
+                setMustChange(false)
+                setSignedOut(true)
+                return
+              }
+              setMustChange(true)
+            }}
         />
       ) : null}
 
-      {query.section === 'enquiries' ? (
+      {section === 'enquiries' ? (
       <>
       <div className="no-scrollbar -mx-6 mt-6 flex gap-2 overflow-x-auto px-6 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by stage">
         <StageButton
@@ -642,6 +773,16 @@ export function CrmDesk() {
               onSaved={(lead) => {
                 setLeads((current) => (current ?? []).map((item) => (item.id === lead.id ? lead : item)))
               }}
+              onLocked={(kind) => {
+              if (kind === 'signed-out') {
+                setSession(null)
+                setLeads(null)
+                setMustChange(false)
+                setSignedOut(true)
+                return
+              }
+              setMustChange(true)
+            }}
             />
           </DeskModal>
         ) : query.id && !loading ? (
@@ -787,10 +928,12 @@ function LeadDetail({
   lead,
   today,
   onSaved,
+  onLocked,
 }: {
   lead: CrmLead
   today: string
   onSaved: (lead: CrmLead) => void
+  onLocked?: (kind: 'signed-out' | 'password') => void
 }) {
   const [status, setStatus] = useState(lead.status)
   const [notes, setNotes] = useState(lead.notes ?? '')
@@ -830,6 +973,14 @@ function LeadDetail({
       onSaved(next)
       setSaved(true)
     } catch (reason: unknown) {
+      if (reason instanceof DeskSignedOut) {
+        onLocked?.('signed-out')
+        return
+      }
+      if (reason instanceof DeskMustChangePassword) {
+        onLocked?.('password')
+        return
+      }
       setSaveError(reason instanceof Error ? reason.message : 'The enquiry did not save.')
     } finally {
       setSaving(false)

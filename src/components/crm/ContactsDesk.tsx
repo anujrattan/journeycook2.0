@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import { buildContacts, leadForNewTrip, tripsFor, type DeskContact } from '../../../shared/contacts'
 import { TRIP_STATUSES } from '../../../shared/journey'
+import { DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
 import { openTrip } from '../../lib/journeyClient'
 import { DeskModal } from './DeskModal'
 
@@ -22,6 +23,7 @@ export function ContactsDesk({
   onSelect,
   onOpenEnquiry,
   onLead,
+  onLocked,
 }: {
   leads: CrmLead[]
   query: string
@@ -29,6 +31,7 @@ export function ContactsDesk({
   onSelect: (email: string) => void
   onOpenEnquiry: (id: string) => void
   onLead: (lead: CrmLead) => void
+  onLocked?: (kind: 'signed-out' | 'password') => void
 }) {
   const contacts = buildContacts(leads)
   const needle = query.trim().toLowerCase()
@@ -82,6 +85,7 @@ export function ContactsDesk({
             leads={leads}
             onOpenEnquiry={onOpenEnquiry}
             onLead={onLead}
+            onLocked={onLocked}
           />
         </DeskModal>
       ) : null}
@@ -94,11 +98,13 @@ function ContactDetail({
   leads,
   onOpenEnquiry,
   onLead,
+  onLocked,
 }: {
   contact: DeskContact
   leads: CrmLead[]
   onOpenEnquiry: (id: string) => void
   onLead: (lead: CrmLead) => void
+  onLocked?: (kind: 'signed-out' | 'password') => void
 }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -119,6 +125,14 @@ function ContactDetail({
       })
       onLead(lead)
     } catch (reason: unknown) {
+      if (reason instanceof DeskSignedOut) {
+        onLocked?.('signed-out')
+        return
+      }
+      if (reason instanceof DeskMustChangePassword) {
+        onLocked?.('password')
+        return
+      }
       setError(reason instanceof Error ? reason.message : 'The trip did not open.')
     } finally {
       setPending(false)

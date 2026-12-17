@@ -2,11 +2,11 @@
  * POST /api/crm/session signs the desk in.
  * DELETE /api/crm/session clears that session.
  *
- * CRM_EMAIL, CRM_PASSWORD, and CRM_SESSION_SECRET are Pages secrets.
+ * CRM_SESSION_SECRET signs the cookie. CRM_EMAIL and CRM_PASSWORD create the admin on first sign-in.
  */
 
-import { changeDeskPassword, loginDesk } from '../../../shared/deskAccount'
-import { clearSessionCookie, readDeskSession, readEnv, sessionCookie } from '../../../shared/deskGate'
+import { authorizeDesk, changeDeskPassword, deskFailureResponse, loginDesk } from '../../../shared/deskAccount'
+import { clearSessionCookie, readEnv, sessionCookie } from '../../../shared/deskGate'
 
 type Env = Record<string, string | undefined>
 
@@ -41,17 +41,40 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const matched = await loginDesk(context.env, email, password)
   if (!matched.ok) {
-    return json({ error: matched.error, missing: matched.missing }, matched.status)
+    return json({ error: matched.error, missing: matched.missing, code: matched.code }, matched.status)
   }
 
-  const cookie = await sessionCookie(secret, email, secureCookie(context.request))
-  return json({ ok: true }, 200, cookie)
+  const cookie = await sessionCookie(secret, matched.email, secureCookie(context.request))
+  return json(
+    {
+      ok: true,
+      email: matched.email,
+      role: matched.role,
+      mustChangePassword: matched.mustChangePassword,
+      name: matched.name,
+      designation: matched.designation,
+    },
+    200,
+    cookie,
+  )
+}
+
+export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const actor = await authorizeDesk(context.env, context.request, { allowPasswordChange: true })
+  if ('ok' in actor) return deskFailureResponse(actor)
+  return json({
+    email: actor.email,
+    role: actor.role,
+    mustChangePassword: actor.mustChangePassword,
+    name: actor.name,
+    designation: actor.designation,
+  })
 }
 
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const secret = readEnv(context.env, 'CRM_SESSION_SECRET')
-  const email = await readDeskSession(context.request, secret)
-  if (!email) return json({ error: 'Sign in to open the desk.' }, 401)
+  const actor = await authorizeDesk(context.env, context.request, { allowPasswordChange: true })
+  if ('ok' in actor) return deskFailureResponse(actor)
+  const email = actor.email
 
   let body: { currentPassword?: unknown; newPassword?: unknown }
   try {

@@ -1,7 +1,7 @@
 /**
- * Desk sign-in. The email, password, and session secret are Cloudflare
- * Pages secrets (CRM_EMAIL, CRM_PASSWORD, CRM_SESSION_SECRET). The browser
- * never receives those values. A customer Google session does not satisfy this.
+ * Desk sign-in. CRM_SESSION_SECRET signs the cookie. CRM_EMAIL and CRM_PASSWORD
+ * belong to the admin. Other people are created in Supabase from the desk.
+ * The browser never receives those secrets. A customer Google session does not satisfy this.
  */
 
 const COOKIE = 'jc_desk'

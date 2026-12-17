@@ -23,7 +23,8 @@ import {
   shapeLead,
   withDesk,
 } from '../../shared/crm'
-import { hasDeskSession, readEnv } from '../../shared/deskGate'
+import { authorizeDesk, deskFailureResponse } from '../../shared/deskAccount'
+import { readEnv } from '../../shared/deskGate'
 
 type Env = Record<string, string | undefined>
 
@@ -66,9 +67,9 @@ async function readError(response: Response): Promise<string> {
 }
 
 async function signedIn(context: { request: Request; env: Env }): Promise<Response | null> {
-  const ok = await hasDeskSession(context.request, readEnv(context.env, 'CRM_SESSION_SECRET'))
-  if (ok) return null
-  return json({ error: 'Sign in to open the desk.' }, 401)
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
+  return null
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {

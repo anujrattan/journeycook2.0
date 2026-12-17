@@ -9,9 +9,19 @@ export type DeskPatch = {
   owner: string | null
 }
 
-async function readBody(response: Response): Promise<{ error?: string; missing?: string[] }> {
+export type DeskRole = 'admin' | 'desk'
+
+export type DeskSession = {
+  email: string
+  role: DeskRole
+  mustChangePassword: boolean
+  name: string
+  designation: string
+}
+
+async function readBody(response: Response): Promise<{ error?: string; missing?: string[]; code?: string }> {
   try {
-    return (await response.json()) as { error?: string; missing?: string[] }
+    return (await response.json()) as { error?: string; missing?: string[]; code?: string }
   } catch {
     return {}
   }
@@ -31,15 +41,35 @@ export class DeskSignedOut extends Error {
   }
 }
 
-function refuse(response: Response, body: { error?: string; missing?: string[] }, fallback: string): Error {
+export class DeskMustChangePassword extends Error {
+  constructor() {
+    super('Choose a new password before using the desk.')
+    this.name = 'DeskMustChangePassword'
+  }
+}
+
+function refuse(response: Response, body: { error?: string; missing?: string[]; code?: string }, fallback: string): Error {
   if (response.status === 401) return new DeskSignedOut()
+  if (body.code === 'must_change_password') return new DeskMustChangePassword()
   if (!body.error && response.status >= 500) {
     return new Error('The desk API is not responding. Start it, then try again.')
   }
   return new Error(failure(body, fallback))
 }
 
-export async function signIn(email: string, password: string): Promise<void> {
+function sessionFrom(body: { error?: string; missing?: string[]; code?: string }): DeskSession | null {
+  const record = body as Partial<DeskSession>
+  if ((record.role !== 'admin' && record.role !== 'desk') || typeof record.email !== 'string') return null
+  return {
+    email: record.email,
+    role: record.role,
+    mustChangePassword: record.mustChangePassword === true,
+    name: typeof record.name === 'string' ? record.name : '',
+    designation: typeof record.designation === 'string' ? record.designation : '',
+  }
+}
+
+export async function signIn(email: string, password: string): Promise<DeskSession> {
   const response = await fetch('/api/crm/session', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -47,6 +77,18 @@ export async function signIn(email: string, password: string): Promise<void> {
   })
   const body = await readBody(response)
   if (!response.ok) throw refuse(response, body, 'Those details do not match.')
+  const session = sessionFrom(body)
+  if (!session) throw new Error('The desk could not open the session.')
+  return session
+}
+
+export async function fetchSession(): Promise<DeskSession> {
+  const response = await fetch('/api/crm/session')
+  const body = await readBody(response)
+  if (!response.ok) throw refuse(response, body, 'Sign in to open the desk.')
+  const session = sessionFrom(body)
+  if (!session) throw new Error('The desk could not open the session.')
+  return session
 }
 
 export async function signOut(): Promise<void> {

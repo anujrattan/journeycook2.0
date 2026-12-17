@@ -1,7 +1,6 @@
 /** The signed-in desk employee's profile. */
 
-import { loadDeskProfile, saveDeskProfile, type DeskProfile } from '../../../shared/deskAccount'
-import { readDeskSession, readEnv } from '../../../shared/deskGate'
+import { authorizeDesk, deskFailureResponse, loadDeskProfile, saveDeskProfile, type DeskProfile } from '../../../shared/deskAccount'
 
 type Env = Record<string, string | undefined>
 
@@ -10,16 +9,16 @@ function json(body: unknown, status = 200): Response {
 }
 
 async function emailOf(context: { request: Request; env: Env }): Promise<string | Response> {
-  const email = await readDeskSession(context.request, readEnv(context.env, 'CRM_SESSION_SECRET'))
-  if (!email) return json({ error: 'Sign in to open the desk.' }, 401)
-  return email
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
+  return actor.email
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const email = await emailOf(context)
   if (email instanceof Response) return email
   const loaded = await loadDeskProfile(context.env, email)
-  if ('ok' in loaded) return json({ error: loaded.error, missing: loaded.missing }, loaded.status)
+  if (!('profile' in loaded)) return json({ error: loaded.error, missing: loaded.missing }, loaded.status)
   return json({ profile: loaded.profile })
 }
 
@@ -41,6 +40,6 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   })
   if (!saved.ok) return json({ error: saved.error, missing: saved.missing }, saved.status)
   const loaded = await loadDeskProfile(context.env, email)
-  if ('ok' in loaded) return json({ error: loaded.error }, loaded.status)
+  if (!('profile' in loaded)) return json({ error: loaded.error }, loaded.status)
   return json({ profile: loaded.profile })
 }
