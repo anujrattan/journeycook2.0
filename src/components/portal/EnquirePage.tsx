@@ -1,6 +1,6 @@
 import { Check, Clock3, FileText, PhoneCall, ShieldCheck } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { allTrips, findOffer, findPackage, formatInr, packages, priceNote } from '../../data/catalog'
+import { allTrips, findOffer, findPackage, formatInr, packages, priceNote, routeLine, type TravelPackage } from '../../data/catalog'
 import { isGroupPlan } from '../../data/itineraries'
 import { matchDestination } from '../../data/destinations'
 import { partySizes, upcomingMonths } from '../../lib/months'
@@ -35,13 +35,17 @@ export function EnquirePage({
   const offer = findOffer(offerId)
   const months = upcomingMonths()
   const knownParty = partySizes.find((size) => size === party)
+  const destination = place ? matchDestination(place) : undefined
+  const startingRegion = destination?.name ?? selected?.region ?? ''
 
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [whatsappSame, setWhatsappSame] = useState(true)
-  const [packageSlug, setPackageSlug] = useState(selected?.slug ?? '')
+  const [showAll, setShowAll] = useState(false)
+  const [region, setRegion] = useState(startingRegion)
+  const [packageSlug, setPackageSlug] = useState(selected && selected.region === startingRegion ? selected.slug : '')
   const [travelers, setTravelers] = useState<string>(knownParty ?? '2')
   const [month, setMonth] = useState(when && months.includes(when) ? when : (months[0] ?? ''))
   const [note, setNote] = useState(place ? `Looking at ${place}.` : '')
@@ -51,7 +55,10 @@ export function EnquirePage({
   const [sent, setSent] = useState(false)
 
   const chosen = findPackage(packageSlug)
-  const destination = place ? matchDestination(place) : undefined
+  const lockedPlace = destination && !showAll ? destination.name : ''
+  const activeRegion = lockedPlace || region
+  const listed = activeRegion ? allTrips().filter((item) => item.region === activeRegion) : []
+  const regions = tripRegions()
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -99,8 +106,8 @@ export function EnquirePage({
 
   return (
     <div className={`${wrap} py-12 lg:py-16`}>
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div className={`${chosen || destination ? 'order-2' : 'order-1'} min-w-0 lg:order-1`}>
+      <div className="grid min-w-0 gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="order-1 min-w-0">
           <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Plan my trip</p>
           <h1 className="mt-4 font-display text-5xl leading-[1.02] text-primary lg:text-6xl">
             {chosen ? (
@@ -142,7 +149,26 @@ export function EnquirePage({
               </Link>
             </div>
           ) : (
-            <form className="mt-10 grid max-w-2xl gap-6 rounded-[1.75rem] bg-white/70 p-6 ring-1 ring-primary/[0.05] sm:p-8" onSubmit={onSubmit} noValidate>
+            <form className="mt-10 grid w-full min-w-0 max-w-2xl gap-6 rounded-[1.75rem] bg-white/70 p-6 ring-1 ring-primary/[0.05] sm:p-8" onSubmit={onSubmit} noValidate>
+              <PlanPicker
+                placeName={lockedPlace || activeRegion}
+                trips={listed}
+                value={packageSlug}
+                onChange={setPackageSlug}
+                regions={lockedPlace ? undefined : regions}
+                region={activeRegion}
+                onRegion={(next) => {
+                  setRegion(next)
+                  setPackageSlug((current) => {
+                    const trip = findPackage(current)
+                    return trip && trip.region === next ? current : ''
+                  })
+                }}
+                onShowAll={lockedPlace ? () => setShowAll(true) : undefined}
+              />
+              {offer && chosen?.slug === offer.packageSlug && (
+                <p className="text-sm text-secondary">This note is about the {offer.season} offer.</p>
+              )}
               <div className="grid gap-6 sm:grid-cols-2">
                 <Field label="First name" htmlFor="first-name" error={errors.firstName}>
                   <input
@@ -196,24 +222,6 @@ export function EnquirePage({
                 />
                 WhatsApp is fine on this number
               </label>
-              <Field label="Package" htmlFor="package">
-                <select
-                  id="package"
-                  value={packageSlug}
-                  onChange={(event) => setPackageSlug(event.target.value)}
-                  className={fieldClass}
-                >
-                  <option value="">Not sure yet</option>
-                  {allTrips().map((item) => (
-                    <option key={item.slug} value={item.slug}>
-                      {isGroupPlan(item) ? `${item.title} (group)` : item.title}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {offer && chosen?.slug === offer.packageSlug && (
-                <p className="text-sm text-secondary">This note is about the {offer.season} offer.</p>
-              )}
               <div className="grid gap-6 sm:grid-cols-2">
                 <Field label="When" htmlFor="month">
                   <select
@@ -269,7 +277,7 @@ export function EnquirePage({
           )}
         </div>
 
-        <aside className={`${chosen || destination ? 'order-1' : 'order-2'} grid h-fit gap-5 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)] lg:order-2`}>
+        <aside className="order-2 grid h-fit gap-5 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)]">
           <div className="rounded-[1.75rem] bg-white p-6 shadow-[0_16px_40px_rgba(11,20,38,0.07)]">
           {chosen ? (
             <>
@@ -355,6 +363,150 @@ export function EnquirePage({
         </aside>
       </div>
     </div>
+  )
+}
+
+function tripRegions() {
+  const regions: string[] = []
+  for (const item of allTrips()) {
+    if (!regions.includes(item.region)) regions.push(item.region)
+  }
+  return regions
+}
+
+function tripKind(item: TravelPackage) {
+  if (isGroupPlan(item)) return 'Group'
+  if (item.includes.some((line) => /cruise fare/i.test(line))) return 'Cruise'
+  return 'Ready-made'
+}
+
+function PlanPicker({
+  placeName,
+  trips,
+  value,
+  onChange,
+  regions,
+  region,
+  onRegion,
+  onShowAll,
+}: {
+  placeName: string
+  trips: TravelPackage[]
+  value: string
+  onChange: (slug: string) => void
+  regions?: string[]
+  region: string
+  onRegion: (region: string) => void
+  onShowAll?: () => void
+}) {
+  return (
+    <fieldset className="m-0 grid w-full min-w-0 gap-3 border-0 p-0">
+      <legend className="text-sm font-semibold text-primary">
+        {placeName ? `Plans for ${placeName}` : 'Which plan?'}
+      </legend>
+      {regions && (
+        <label className="mt-1 grid gap-2">
+          <span className="sr-only">Place</span>
+          <select
+            value={region}
+            onChange={(event) => onRegion(event.target.value)}
+            className={fieldClass}
+          >
+            <option value="">Choose a place</option>
+            {regions.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="grid min-w-0 gap-3" role="radiogroup" aria-label={placeName ? `Plans for ${placeName}` : 'Plans'}>
+        <PlanOption
+          checked={value === ''}
+          onSelect={() => onChange('')}
+          title="Not sure yet"
+          detail={
+            placeName
+              ? `The desk will write a ${placeName} plan from the dates and who is travelling.`
+              : 'Choose a place above, or send this and the desk will write the plan.'
+          }
+        />
+        {trips.map((item) => (
+          <PlanOption
+            key={item.slug}
+            checked={value === item.slug}
+            onSelect={() => onChange(item.slug)}
+            title={item.title}
+            kind={tripKind(item)}
+            image={item.image}
+            imageAlt={item.imageAlt}
+            detail={item.summary}
+            meta={`${item.nights} nights. ${routeLine(item)}.`}
+            aside={isGroupPlan(item) ? item.groupDeparture : `From ${formatInr(item.fromPrice)} per person`}
+          />
+        ))}
+      </div>
+      {trips.length === 0 && placeName && (
+        <p className="text-sm text-secondary">Nothing is listed for {placeName} yet. The desk can still write one.</p>
+      )}
+      {onShowAll && (
+        <button type="button" onClick={onShowAll} className="justify-self-start text-sm font-semibold text-navy">
+          See plans for other places
+        </button>
+      )}
+    </fieldset>
+  )
+}
+
+function PlanOption({
+  checked,
+  onSelect,
+  title,
+  kind,
+  image,
+  imageAlt,
+  detail,
+  meta,
+  aside,
+}: {
+  checked: boolean
+  onSelect: () => void
+  title: string
+  kind?: string
+  image?: string
+  imageAlt?: string
+  detail: string
+  meta?: string
+  aside?: string
+}) {
+  return (
+    <label
+      className={`flex w-full min-w-0 cursor-pointer gap-3 rounded-2xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-navy ${
+        checked ? 'border-navy bg-white ring-1 ring-navy' : 'border-primary/10 bg-white hover:border-primary/20'
+      }`}
+    >
+      <input
+        type="radio"
+        name="plan"
+        checked={checked}
+        onChange={onSelect}
+        className="peer sr-only"
+      />
+      {image ? (
+        <img src={image.replace('w=1800', 'w=240')} alt={imageAlt ?? ''} className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />
+      ) : null}
+      <span className="min-w-0 flex-1">
+        {kind ? <span className="block text-[11px] font-semibold tracking-[0.16em] text-accent-dark uppercase">{kind}</span> : null}
+        <span className="mt-0.5 flex items-start justify-between gap-3">
+          <span className="min-w-0 font-display text-xl leading-tight break-words text-primary sm:text-2xl">{title}</span>
+          {checked ? <Check className="mt-1 size-4 shrink-0 text-navy" aria-hidden /> : null}
+        </span>
+        <span className="mt-1 block text-sm leading-snug break-words text-secondary">{detail}</span>
+        {meta ? <span className="mt-1 block text-sm break-words text-primary">{meta}</span> : null}
+        {aside ? <span className="mt-1 block text-sm font-semibold text-primary">{aside}</span> : null}
+      </span>
+    </label>
   )
 }
 
