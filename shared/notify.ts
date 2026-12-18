@@ -1,8 +1,11 @@
 /**
- * Desk email for a new enquiry. Resend sends it. The lead still saves if this is not configured.
+ * Desk email. Resend sends it. The form still saves, and WhatsApp still opens, if this is not configured.
+ *
+ * Form leads go to Sahil and Anuj. A WhatsApp click emails Anuj only, because the
+ * chat itself arrives on one phone.
  *
  * RESEND_API_KEY       Secret on the Pages project
- * LEAD_NOTIFY_EMAIL    Optional comma-separated override. Defaults to Sahil and Anuj.
+ * LEAD_NOTIFY_EMAIL    Optional comma-separated override for form leads.
  * LEAD_FROM_EMAIL      Verified sender. Defaults to JourneyCook <info@journeycook.com>
  */
 
@@ -18,6 +21,9 @@ export type DeskNote = {
 const DEFAULT_TO = ['sahil@journeycook.com', 'jc.anujrattan@gmail.com']
 const DEFAULT_FROM = 'JourneyCook <info@journeycook.com>'
 
+/** WhatsApp clicks email Anuj. The message itself goes to the business number. */
+export const WHATSAPP_NOTIFY = ['jc.anujrattan@gmail.com']
+
 function recipients(env: Env): string[] {
   const configured = readEnv(env, 'LEAD_NOTIFY_EMAIL')
   if (!configured) return DEFAULT_TO
@@ -28,10 +34,9 @@ function recipients(env: Env): string[] {
   return list.length > 0 ? list : DEFAULT_TO
 }
 
-export async function emailDesk(env: Env, note: DeskNote): Promise<boolean> {
+export async function emailDesk(env: Env, note: DeskNote, to = recipients(env)): Promise<boolean> {
   const key = readEnv(env, 'RESEND_API_KEY')
-  if (!key) return false
-  const to = recipients(env)
+  if (!key || to.length === 0) return false
   const from = readEnv(env, 'LEAD_FROM_EMAIL') ?? DEFAULT_FROM
   try {
     const response = await fetch('https://api.resend.com/emails', {

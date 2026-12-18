@@ -1,10 +1,10 @@
 /**
  * POST /api/interest
- * Someone opened WhatsApp with a drafted message. Mail the desk. The chat itself
- * still happens in their WhatsApp app, so this is the moment we can see.
+ * Someone opened WhatsApp with a drafted message. Email Anuj only. The chat
+ * itself still happens in their WhatsApp app, on the one business number.
  */
 
-import { clipText, emailDesk } from '../../shared/notify'
+import { clipText, emailDesk, WHATSAPP_NOTIFY } from '../../shared/notify'
 
 type Env = Record<string, string | undefined>
 
@@ -57,7 +57,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         'Message ready to send:',
         message || '—',
       ],
-    }),
+    }, WHATSAPP_NOTIFY),
   )
 
   return json({ ok: true })
