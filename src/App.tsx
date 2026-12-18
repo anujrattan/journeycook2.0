@@ -12,6 +12,7 @@ import { Link, wrap } from './components/portal/Link'
 import { OffersPage } from './components/portal/OffersPage'
 import { PackagePage } from './components/portal/PackagePage'
 import { PackagesPage } from './components/portal/PackagesPage'
+import { WhatsAppButton } from './components/portal/WhatsAppButton'
 import { findPackage } from './data/catalog'
 import { findDestination } from './data/destinations'
 import { useLocation } from './lib/navigate'
@@ -121,6 +122,7 @@ function App() {
         </div>
       </main>
       <Footer />
+      <WhatsAppButton />
     </div>
   )
 }

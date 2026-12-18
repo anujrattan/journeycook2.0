@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { allTrips, findOffer, findPackage, formatInr, packages, priceNote, routeLine, type TravelPackage } from '../../data/catalog'
 import { isGroupPlan } from '../../data/itineraries'
 import { matchDestination } from '../../data/destinations'
+import { usePublishInterest } from '../../lib/interest'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { submitEnquiry } from '../../lib/submitEnquiry'
 import { Link, wrap } from './Link'
@@ -55,6 +56,11 @@ export function EnquirePage({
   const [sent, setSent] = useState(false)
 
   const chosen = findPackage(packageSlug)
+  usePublishInterest({
+    place: (destination && !showAll ? destination.name : region) || '',
+    trip: chosen?.title ?? '',
+    kind: chosen && isGroupPlan(chosen) ? 'group' : 'trip',
+  })
   const lockedPlace = destination && !showAll ? destination.name : ''
   const activeRegion = lockedPlace || region
   const listed = activeRegion ? allTrips().filter((item) => item.region === activeRegion) : []

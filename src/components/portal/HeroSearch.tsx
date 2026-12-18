@@ -2,6 +2,7 @@ import { useReducedMotion } from 'framer-motion'
 import { ArrowRight, CalendarDays, ChevronDown, MapPin, Search, Users } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { destinations, findDestination, matchDestination } from '../../data/destinations'
+import { namedPlace, usePublishInterest } from '../../lib/interest'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { navigate } from '../../lib/navigate'
 import { Link } from './Link'
@@ -73,6 +74,9 @@ export function HeroSearch() {
     const timer = window.setInterval(() => setSlide((index) => (index + 1) % slides.length), 6000)
     return () => window.clearInterval(timer)
   }, [reduce])
+
+  const pickedPlace = namedPlace(where)
+  usePublishInterest(pickedPlace ? { place: pickedPlace, trip: '', kind: 'trip' } : null)
 
   const suggestions = useMemo(() => {
     const q = where.trim().toLowerCase()

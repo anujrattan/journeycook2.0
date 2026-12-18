@@ -1,13 +1,21 @@
 /**
  * Cloudflare Pages Function — POST /api/leads
  * Middleware: browser → this function → Supabase edge function.
- *
+ * A saved enquiry also emails the desk through Resend when RESEND_API_KEY is set.
+ */
+
+import { clipText, emailDesk, type DeskNote } from '../../shared/notify'
+
+/**
  * Cloudflare dashboard → Workers & Pages → your project →
  * Settings → Variables and Secrets → Production (and Preview):
  *
  *   SUPABASE_URL
  *   SUPABASE_ANON_KEY            (Secret recommended)
  *   SUPABASE_EDGE_FUNCTION_NAME  (optional, defaults to submit-lead)
+ *   RESEND_API_KEY               (Secret. Emails the desk when an enquiry is saved.)
+ *   LEAD_NOTIFY_EMAIL            (optional. Defaults to sahil@journeycook.com and jc.anujrattan@gmail.com)
+ *   LEAD_FROM_EMAIL              (optional, a sender verified in Resend)
  *
  * Redeploy after adding or changing variables.
  */
@@ -114,6 +122,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       return Response.json({ error: err }, { status: upstream.status, headers: corsHeaders })
     }
 
+    context.waitUntil(emailDesk(context.env as Record<string, string | undefined>, enquiryNote(body)))
     return Response.json(data, { status: upstream.status, headers: corsHeaders })
   } catch {
     return Response.json(
@@ -121,4 +130,33 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       { status: 502, headers: corsHeaders },
     )
   }
+}
+
+function field(body: Record<string, unknown>, extra: Record<string, unknown>, key: string): string {
+  return clipText(extra[key], 200) || clipText(body[key], 200)
+}
+
+function enquiryNote(body: Record<string, unknown>): DeskNote {
+  const extra =
+    body.additional_data && typeof body.additional_data === 'object' && !Array.isArray(body.additional_data)
+      ? (body.additional_data as Record<string, unknown>)
+      : {}
+  const name = [clipText(body.firstName, 80), clipText(body.lastName, 80)].filter(Boolean).join(' ')
+  const place = field(body, extra, 'destination') || field(body, extra, 'package_title') || 'a holiday'
+  const lines = [
+    'A form was submitted on the site.',
+    '',
+    `Name: ${name || '—'}`,
+    `Email: ${clipText(body.email, 200) || '—'}`,
+    `Phone: ${clipText(body.phone, 40) || '—'}`,
+    `Ask: ${clipText(body.service_need, 80) || '—'}`,
+    `Place: ${field(body, extra, 'destination') || '—'}`,
+    `Trip: ${field(body, extra, 'package_title') || '—'}`,
+    `When: ${field(body, extra, 'preferred_month') || '—'}`,
+    `Travellers: ${field(body, extra, 'travelers') || field(body, extra, 'group_size') || '—'}`,
+    `Group: ${field(body, extra, 'group_type') || '—'}`,
+    `Company: ${clipText(body.company, 120) || '—'}`,
+    `Note: ${clipText(body.message, 500) || '—'}`,
+  ]
+  return { subject: `New enquiry: ${name || 'Someone'} — ${place}`, lines }
 }

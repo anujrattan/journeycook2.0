@@ -26,7 +26,7 @@ export function StickyCta({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 transition-all duration-300 ${mobileOnly ? 'lg:hidden' : ''} ${
+      className={`pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 max-sm:pr-20 transition-all duration-300 ${mobileOnly ? 'lg:hidden' : ''} ${
         shown ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
       }`}
     >

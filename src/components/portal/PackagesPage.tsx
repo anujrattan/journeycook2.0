@@ -2,6 +2,7 @@ import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { filterPackages, packageRegions, travelStyles, type TravelPackage, type TravelStyle } from '../../data/catalog'
 import { groupItineraries } from '../../data/itineraries'
+import { namedPlace, usePublishInterest } from '../../lib/interest'
 import { navigate } from '../../lib/navigate'
 import { Link, wrap } from './Link'
 import { PackageCard } from './PackageCard'
@@ -21,6 +22,8 @@ export function PackagesPage({ q, region }: { q: string; region: string }) {
   const [sort, setSort] = useState<SortKey>('featured')
   const regions = packageRegions()
   const activeRegion = regions.includes(region) ? region : ''
+  const pickedPlace = namedPlace(activeRegion || draft)
+  usePublishInterest(pickedPlace ? { place: pickedPlace, trip: '', kind: 'trip' } : null)
   const results = sortTrips(
     filterPackages(q, activeRegion).filter((item) => !style || item.style === style),
     sort,

@@ -11,6 +11,11 @@ CRM_SESSION_SECRET=replace-with-a-long-random-string
 # Optional. New desk logins share this until the first sign-in. Defaults to JourneyCook-team.
 # CRM_STARTER_PASSWORD=
 
+# Lead alerts. Optional until the domain is verified in Resend.
+# RESEND_API_KEY=
+# LEAD_NOTIFY_EMAIL=sahil@journeycook.com,jc.anujrattan@gmail.com
+# LEAD_FROM_EMAIL=JourneyCook <info@journeycook.com>
+
 # Google reviews (/api/reviews): a key with "Places API (New)" enabled
 GOOGLE_PLACES_API_KEY=YOUR_GOOGLE_PLACES_API_KEY
 # Optional: skips the lookup by name

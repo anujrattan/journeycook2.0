@@ -18,6 +18,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { destinations } from '../../data/destinations'
 import { groupItineraries } from '../../data/itineraries'
 import { useGoogleReviews } from '../../hooks/useGoogleReviews'
+import { namedPlace, usePublishInterest } from '../../lib/interest'
 import { upcomingMonths } from '../../lib/months'
 import { submitGroupEnquiry } from '../../lib/submitEnquiry'
 import { FadeIn } from '../ui/FadeIn'
@@ -296,6 +297,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [sent, setSent] = useState(false)
+  usePublishInterest({ place: namedPlace(destination), trip: '', kind: 'group' })
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
