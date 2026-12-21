@@ -1,5 +1,6 @@
 import { Plus, Trash2, Users } from 'lucide-react'
 import { useState } from 'react'
+import type { DeskContact } from '../../../shared/contacts'
 import type { PartyMember, PartyRole } from '../../../shared/journey'
 import { Button, EmptyState, IconButton, Input, Panel, PanelHead, Select } from './ui'
 
@@ -7,18 +8,24 @@ const MAX_PARTY = 30
 
 export function TripPartyPanel({
   members,
+  contacts = [],
   dirty,
   busy,
   onChange,
   onSave,
 }: {
   members: PartyMember[]
+  contacts?: DeskContact[]
   dirty: boolean
   busy: boolean
   onChange: (next: PartyMember[]) => void
   onSave: () => void
 }) {
   const [newRole, setNewRole] = useState<PartyRole>('traveler')
+
+  const availableContacts = contacts.filter(
+    (contact) => !members.some((member) => (member.email ?? '').trim().toLowerCase() === contact.email.toLowerCase()),
+  )
 
   function addMember() {
     onChange([
@@ -35,6 +42,24 @@ export function TripPartyPanel({
     ])
   }
 
+  function addFromContact(email: string) {
+    if (!email) return
+    const contact = contacts.find((item) => item.email === email)
+    if (!contact) return
+    onChange([
+      ...members,
+      {
+        id: crypto.randomUUID(),
+        name: contact.name,
+        email: contact.email,
+        phone: contact.phone || null,
+        role: newRole,
+        meal: contact.meal || null,
+        room: null,
+      },
+    ])
+  }
+
   function patchMember(id: string, patch: Partial<PartyMember>) {
     onChange(members.map((item) => (item.id === id ? { ...item, ...patch } : item)))
   }
@@ -45,8 +70,24 @@ export function TripPartyPanel({
 
   return (
     <Panel aria-label="Travelers">
-      <PanelHead title={`Travelers (${members.length})`} hint="Co-travelers with an email can sign in to /trips.">
-        <div className="flex items-center gap-2">
+      <PanelHead title={`Travelers (${members.length})`} hint="Anyone added with an email sees this trip live on /dashboard.">
+        <div className="flex flex-wrap items-center gap-2">
+          {availableContacts.length > 0 && members.length < MAX_PARTY ? (
+            <Select
+              aria-label="Add traveler from contacts"
+              value=""
+              onChange={(event) => addFromContact(event.target.value)}
+              className="w-auto! min-h-9! max-w-[14rem]"
+            >
+              <option value="">Add from contacts…</option>
+              {availableContacts.map((contact) => (
+                <option key={contact.email} value={contact.email}>
+                  {contact.name}
+                  {contact.hasAccount ? ' (Portal)' : ''}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           <Select aria-label="Default role for new traveler" value={newRole} onChange={(event) => setNewRole(event.target.value as PartyRole)} className="w-auto! min-h-9!">
             <option value="traveler">Traveler</option>
             <option value="organizer">Organizer</option>

@@ -477,6 +477,50 @@ function companionsFromUser(user: AuthUser | null): SavedCompanion[] {
   return list.slice(0, 20)
 }
 
+export type PortalContact = {
+  email: string
+  name: string
+  phone: string
+  meal: string
+  verified: boolean
+  isDemo: boolean
+  createdAt: string
+}
+
+/** List non-desk Supabase Auth traveler accounts so /crm Contacts stays in sync with portal sign-ups. */
+export async function listTravelerAccounts(env: Env): Promise<PortalContact[]> {
+  const resolved = config(env)
+  if (!resolved) return []
+  const users = await listUsers(resolved.url, resolved.serviceKey)
+  if (!users) return []
+  return users
+    .filter((user) => !isDeskOnly(user) && Boolean(user.email))
+    .map((user) => {
+      const email = normalizeEmail(user.email)
+      const profile = profileFromUser(user, email)
+      return {
+        email,
+        name: profile.name || email.split('@')[0] || email,
+        phone: profile.phone,
+        meal: profile.meal,
+        verified: isConfirmed(user),
+        isDemo: profile.isDemo,
+        createdAt: typeof (user as { created_at?: unknown }).created_at === 'string'
+          ? String((user as { created_at?: unknown }).created_at)
+          : '',
+      }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Look up a single non-desk traveler account by email. */
+export async function findTravelerAccount(env: Env, email: string): Promise<PortalContact | null> {
+  const target = normalizeEmail(email)
+  if (!target.includes('@')) return null
+  const all = await listTravelerAccounts(env)
+  return all.find((item) => item.email === target) ?? null
+}
+
 export async function loadTravelerAccount(env: Env, email: string): Promise<TravelerAccountData> {
   const resolved = config(env)
   const fallback: TravelerAccountData = {

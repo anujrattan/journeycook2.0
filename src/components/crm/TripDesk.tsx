@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Download, Eye, EyeOff, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2, Upload } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import type { DeskContact } from '../../../shared/contacts'
 import type { CrmLead } from '../../../shared/crm'
 import type { DayDraft, QuoteDraft } from '../../../shared/itinerary'
 import { DOCUMENT_KINDS, TRIP_STATUSES, type DocumentKind, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripStatus } from '../../../shared/journey'
@@ -44,6 +45,7 @@ const STEPS: { id: Step; label: string }[] = [
 
 export function TripDesk({
   leadId,
+  contacts = [],
   onBack,
   onLead,
   onLocked,
@@ -51,6 +53,7 @@ export function TripDesk({
   onOpenLead,
 }: {
   leadId: string
+  contacts?: DeskContact[]
   onBack: () => void
   onLead: (lead: CrmLead) => void
   onLocked: (kind: 'signed-out' | 'password') => void
@@ -490,6 +493,7 @@ export function TripDesk({
 
         <TripPartyPanel
           members={party}
+          contacts={contacts}
           dirty={partyDirty}
           busy={pending === 'party'}
           onChange={setParty}

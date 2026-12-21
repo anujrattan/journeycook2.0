@@ -35,6 +35,7 @@ import {
   type PaymentMode,
 } from '../../../shared/journey'
 import { emailDesk } from '../../../shared/notify'
+import { findTravelerAccount } from '../../../shared/travelerAccount'
 import { travelerLink } from '../../../shared/travelerGate'
 
 type Env = Record<string, string | undefined>
@@ -144,16 +145,25 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!contactEmail.includes('@')) return json({ error: 'Assign a contact before opening a trip.' }, 400)
 
   try {
-    const matches = await contactRowsFor(resolved.url, resolved.key, contactEmail)
+    const [matches, portalAccount] = await Promise.all([
+      contactRowsFor(resolved.url, resolved.key, contactEmail),
+      findTravelerAccount(context.env, contactEmail).catch(() => null),
+    ])
     if (matches instanceof Response) return matches
     const contactRow = isRealContact(matches)
-    if (!contactRow) return json({ error: 'That contact needs a name, a phone number, and an email.' }, 400)
+    if (!contactRow && !portalAccount) {
+      return json({ error: 'That contact needs a portal account, or a name, phone number, and email.' }, 400)
+    }
 
     const now = new Date().toISOString()
 
-    // Repeat trip for an existing contact when no unused lead id is provided.
+    // Repeat trip or direct trip for a registered portal traveler when no unused lead id is provided.
     if (!rawId) {
-      const name = `${contactRow.first_name ?? ''} ${contactRow.last_name ?? ''}`.trim() || contactEmail
+      const fallbackParts = (portalAccount?.name ?? '').trim().split(/\s+/).filter(Boolean)
+      const firstName = contactRow?.first_name ?? (fallbackParts[0] || contactEmail.split('@')[0] || 'Traveler')
+      const lastName = contactRow?.last_name ?? fallbackParts.slice(1).join(' ')
+      const phone = contactRow?.phone ?? (portalAccount?.phone || null)
+      const name = `${firstName} ${lastName}`.trim() || contactEmail
       const opened = openJourney(
         readJourney(null),
         {
@@ -161,7 +171,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           title: title || `${name}'s trip`,
           destination: destination || null,
           name,
-          phone: contactRow.phone,
+          phone,
           days: [],
         },
         now,
@@ -178,10 +188,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           followUpOn: null,
           priority: 'routine',
           owner: creator,
-          note: `Repeat trip created for ${contactEmail}`,
+          note: contactRow ? `Repeat trip created for ${contactEmail}` : `Trip created for portal user ${contactEmail}`,
         },
       ]
-      const extra = withDesk(withJourney({ form_version: 'crm_repeat_trip_v1', destination: destination || null }, opened), desk)
+      const extra = withDesk(
+        withJourney({ form_version: contactRow ? 'crm_repeat_trip_v1' : 'crm_portal_trip_v1', destination: destination || null }, opened),
+        desk,
+      )
       const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
       endpoint.searchParams.set('select', SELECT)
       const insert = await fetch(endpoint, {
@@ -189,16 +202,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         headers: headers(resolved.key, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
         body: JSON.stringify({
           client_id: CLIENT_ID,
-          source: 'crm_repeat_trip',
+          source: contactRow ? 'crm_repeat_trip' : 'crm_portal_trip',
           status: 'Contacted',
-          first_name: contactRow.first_name ?? '',
-          last_name: contactRow.last_name ?? '',
+          first_name: firstName,
+          last_name: lastName,
           email: contactEmail,
-          phone: contactRow.phone,
-          whatsapp_same: contactRow.whatsapp_same === true,
-          company: contactRow.company,
-          company_name: contactRow.company_name ?? contactRow.company,
-          service_need: 'Repeat trip',
+          phone,
+          whatsapp_same: contactRow?.whatsapp_same === true,
+          company: contactRow?.company ?? null,
+          company_name: contactRow?.company_name ?? contactRow?.company ?? null,
+          service_need: contactRow ? 'Repeat trip' : 'Portal trip',
           additional_data: extra,
           created_at: now,
           updated_at: now,

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import { buildContacts, leadForNewTrip, tripsFor, type DeskContact } from '../../../shared/contacts'
 import { TRIP_STATUSES } from '../../../shared/journey'
-import { DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
+import { DeskMustChangePassword, DeskSignedOut, type PortalContact } from '../../lib/crmClient'
 import { downloadContactsCsv } from '../../lib/crmCsv'
 import { todayYmd, whatsappHref } from '../../lib/crmFormat'
 import type { CrmQuery } from '../../lib/crmQuery'
@@ -16,6 +16,7 @@ const PAGE = 50
 
 export function ContactsDesk({
   leads,
+  portalAccounts = [],
   query,
   loading,
   onQuery,
@@ -27,6 +28,7 @@ export function ContactsDesk({
   onLocked,
 }: {
   leads: CrmLead[]
+  portalAccounts?: PortalContact[]
   query: CrmQuery
   loading: boolean
   onQuery: (patch: Partial<CrmQuery>) => void
@@ -38,7 +40,7 @@ export function ContactsDesk({
   onLocked: (kind: 'signed-out' | 'password') => void
 }) {
   const [limit, setLimit] = useState(PAGE)
-  const contacts = buildContacts(leads)
+  const contacts = buildContacts(leads, portalAccounts)
   const needle = query.q.trim().toLowerCase()
   const visible = contacts.filter(
     (contact) => !needle || `${contact.name} ${contact.email} ${contact.phone} ${contact.company ?? ''}`.toLowerCase().includes(needle),
@@ -47,7 +49,7 @@ export function ContactsDesk({
 
   return (
     <>
-      <PageHead title="Contacts" hint="Customers who have left a name, phone and email.">
+      <PageHead title="Contacts" hint="Customers from enquiries and website portal sign-ups.">
         <FilterBar query={query} placeholder="Search name, email or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
         {visible.length > 0 ? (
           <Button onClick={() => downloadContactsCsv(visible, leads, `contacts-${todayYmd()}.csv`)}>
@@ -86,18 +88,21 @@ export function ContactsDesk({
                       <div className="flex items-center gap-3">
                         <Avatar name={contact.name} />
                         <div className="min-w-0">
-                          <button type="button" className="block max-w-full cursor-pointer truncate font-semibold hover:text-crm-accent" onClick={(event) => {
-                            event.stopPropagation()
-                            onSelect(contact.email)
-                          }}>
-                            {contact.name}
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button type="button" className="block max-w-full cursor-pointer truncate font-semibold hover:text-crm-accent" onClick={(event) => {
+                              event.stopPropagation()
+                              onSelect(contact.email)
+                            }}>
+                              {contact.name}
+                            </button>
+                            {contact.hasAccount ? <Badge tone="accent">{contact.isDemo ? 'Demo' : 'Portal'}</Badge> : null}
+                          </div>
                           {contact.company ? <p className="truncate text-[13px] text-crm-faint">{contact.company}</p> : null}
                         </div>
                       </div>
                     </td>
                     <td className="truncate px-3 py-3 text-crm-soft">{contact.email}</td>
-                    <td className="truncate px-3 py-3 text-crm-soft">{contact.phone}</td>
+                    <td className="truncate px-3 py-3 text-crm-soft">{contact.phone || '—'}</td>
                     <td className="px-3 py-3 tabular-nums">{contact.leadIds.length}</td>
                     <td className="px-3 py-3 tabular-nums">{tripsFor(leads, contact.email).length}</td>
                   </tr>
@@ -110,8 +115,11 @@ export function ContactsDesk({
                   <button type="button" onClick={() => onSelect(contact.email)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left active:bg-crm-sunken">
                     <Avatar name={contact.name} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-bold">{contact.name}</span>
-                      <span className="block truncate text-sm text-crm-soft">{contact.phone}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="block truncate text-[15px] font-bold">{contact.name}</span>
+                        {contact.hasAccount ? <Badge tone="accent">{contact.isDemo ? 'Demo' : 'Portal'}</Badge> : null}
+                      </span>
+                      <span className="block truncate text-sm text-crm-soft">{contact.phone || contact.email}</span>
                     </span>
                     <ChevronRight className="size-4 text-crm-faint" aria-hidden />
                   </button>
@@ -172,7 +180,7 @@ function ContactDrawer({
   const enquiries = leads.filter((lead) => (lead.email ?? '').trim().toLowerCase() === contact.email)
   const target = leadForNewTrip(leads, contact.email)
   const firstWord = contact.name.split(' ')[0] || contact.name
-  const whatsapp = whatsappHref(contact.phone, `Hi ${firstWord}, reaching out from JourneyCook regarding your trip.`)
+  const whatsapp = contact.phone ? whatsappHref(contact.phone, `Hi ${firstWord}, reaching out from JourneyCook regarding your trip.`) : null
 
   async function createTrip() {
     if (!target) {
@@ -223,7 +231,18 @@ function ContactDrawer({
   }
 
   return (
-    <Drawer title={contact.name} subtitle={contact.company ?? undefined} onClose={onClose}>
+    <Drawer
+      title={contact.name}
+      subtitle={
+        contact.hasAccount || contact.company ? (
+          <span className="flex flex-wrap items-center gap-2">
+            {contact.company ? <span>{contact.company}</span> : null}
+            {contact.hasAccount ? <Badge tone="accent">{contact.isDemo ? 'Demo portal account' : 'Portal account'}</Badge> : null}
+          </span>
+        ) : undefined
+      }
+      onClose={onClose}
+    >
       <div className="flex flex-wrap gap-2">
         {whatsapp ? (
           <ButtonLink href={whatsapp} target="_blank" rel="noreferrer">
@@ -231,17 +250,19 @@ function ContactDrawer({
             WhatsApp
           </ButtonLink>
         ) : null}
-        <ButtonLink href={`tel:${contact.phone}`}>
-          <Phone className="size-4" aria-hidden />
-          Call
-        </ButtonLink>
+        {contact.phone ? (
+          <ButtonLink href={`tel:${contact.phone}`}>
+            <Phone className="size-4" aria-hidden />
+            Call
+          </ButtonLink>
+        ) : null}
         <ButtonLink href={`mailto:${contact.email}`}>
           <Mail className="size-4" aria-hidden />
           Email
         </ButtonLink>
       </div>
       <p className="mt-4 text-sm break-words text-crm-soft">
-        {contact.phone} · {contact.email}
+        {[contact.phone, contact.email].filter(Boolean).join(' · ')}
       </p>
 
       <section className="mt-7 border-t border-crm-line pt-6">
@@ -278,16 +299,20 @@ function ContactDrawer({
 
       <section className="mt-7 border-t border-crm-line pt-6">
         <h3 className="text-[15px] font-bold">Enquiries</h3>
-        <ul className="mt-3 grid gap-2">
-          {enquiries.map((lead) => (
-            <li key={lead.id}>
-              <button type="button" onClick={() => onOpenEnquiry(lead.id)} className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-crm-line px-4 py-2 text-left text-sm font-semibold transition-colors duration-150 hover:border-crm-control">
-                <span className="truncate">{lead.trip.title || lead.trip.ask || 'General enquiry'}</span>
-                <StageBadge status={lead.status} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        {enquiries.length === 0 ? (
+          <p className="mt-3 text-sm text-crm-soft">No website enquiries yet. Trips created here appear live in their /dashboard.</p>
+        ) : (
+          <ul className="mt-3 grid gap-2">
+            {enquiries.map((lead) => (
+              <li key={lead.id}>
+                <button type="button" onClick={() => onOpenEnquiry(lead.id)} className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-crm-line px-4 py-2 text-left text-sm font-semibold transition-colors duration-150 hover:border-crm-control">
+                  <span className="truncate">{lead.trip.title || lead.trip.ask || 'General enquiry'}</span>
+                  <StageBadge status={lead.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       {repeatOpen ? (
         <Modal

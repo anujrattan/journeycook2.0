@@ -1,4 +1,7 @@
 import type { CrmLead, PriorityId, StageId, TripBriefPatch } from '../../shared/crm'
+import type { PortalContact } from '../../shared/travelerAccount'
+
+export type { PortalContact }
 
 export type DeskAssignee = {
   email: string
@@ -148,14 +151,15 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (!response.ok) throw refuse(response, body, 'The password did not change.')
 }
 
-export async function fetchLeadsPage(): Promise<{ leads: CrmLead[]; truncated: boolean }> {
+export async function fetchLeadsPage(): Promise<{ leads: CrmLead[]; truncated: boolean; accounts: PortalContact[] }> {
   const response = await fetch('/api/crm')
   const body = await readBody(response)
   if (!response.ok) throw refuse(response, body, 'Your enquiries could not be loaded.')
-  const typed = body as { leads?: CrmLead[]; truncated?: boolean }
+  const typed = body as { leads?: CrmLead[]; truncated?: boolean; accounts?: PortalContact[] }
   return {
     leads: Array.isArray(typed.leads) ? typed.leads : [],
     truncated: typed.truncated === true,
+    accounts: Array.isArray(typed.accounts) ? typed.accounts : [],
   }
 }
 

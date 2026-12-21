@@ -1,41 +1,68 @@
 import type { CrmLead, LeadBooking } from './crm'
 import { normalizeEmail } from './journey'
+import type { PortalContact } from './travelerAccount'
 
-/** A customer the desk can book for: a name, a phone number, and an email. */
+/** A customer the desk can book for: from enquiries, portal sign-ups, or both. */
 export type DeskContact = {
   email: string
   name: string
   phone: string
+  meal: string | null
   company: string | null
   leadIds: string[]
-  latestLeadId: string
+  latestLeadId: string | null
+  /** True when the customer has a registered traveler account on /login. */
+  hasAccount: boolean
+  verified: boolean
+  isDemo: boolean
 }
 
-export function buildContacts(leads: CrmLead[]): DeskContact[] {
+export function buildContacts(leads: CrmLead[], portalAccounts: PortalContact[] = []): DeskContact[] {
   const groups = new Map<string, CrmLead[]>()
   for (const lead of leads) {
     const email = normalizeEmail(lead.email)
     const name = `${lead.firstName} ${lead.lastName}`.trim()
-    if (!email.includes('@') || !name || !lead.phone?.trim()) continue
+    if (!email.includes('@') || !name) continue
     const rows = groups.get(email) ?? []
     rows.push(lead)
     groups.set(email, rows)
   }
 
-  return [...groups.values()]
-    .map((rows) => {
-      const sorted = [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      const latest = sorted[0]!
-      return {
-        email: normalizeEmail(latest.email),
-        name: `${latest.firstName} ${latest.lastName}`.trim(),
-        phone: latest.phone!.trim(),
-        company: sorted.find((row) => row.company)?.company ?? null,
-        leadIds: sorted.map((row) => row.id),
-        latestLeadId: latest.id,
-      }
+  const accountMap = new Map<string, PortalContact>()
+  for (const account of portalAccounts) {
+    const email = normalizeEmail(account.email)
+    if (email.includes('@')) accountMap.set(email, { ...account, email })
+  }
+
+  const allEmails = new Set<string>([...groups.keys(), ...accountMap.keys()])
+  const contacts: DeskContact[] = []
+
+  for (const email of allEmails) {
+    const rows = groups.get(email) ?? []
+    const account = accountMap.get(email)
+    // Keep existing rule for enquiry-only contacts (require phone unless they signed up on the portal).
+    if (!account && !rows.some((row) => Boolean(row.phone?.trim()))) continue
+
+    const sorted = [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    const latest = sorted[0]
+    const leadName = latest ? `${latest.firstName} ${latest.lastName}`.trim() : ''
+    const leadPhone = sorted.find((row) => row.phone?.trim())?.phone?.trim() ?? ''
+
+    contacts.push({
+      email,
+      name: account?.name || leadName || email,
+      phone: account?.phone || leadPhone,
+      meal: account?.meal || null,
+      company: sorted.find((row) => row.company)?.company ?? null,
+      leadIds: sorted.map((row) => row.id),
+      latestLeadId: latest?.id ?? null,
+      hasAccount: Boolean(account),
+      verified: Boolean(account?.verified),
+      isDemo: Boolean(account?.isDemo),
     })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  return contacts.sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export function tripsFor(leads: CrmLead[], email: string): { lead: CrmLead; booking: LeadBooking }[] {

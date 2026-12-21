@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { buildContacts } from '../../../shared/contacts'
 import { isEnquiryStage, type CrmLead, type StageId } from '../../../shared/crm'
 import { brand } from '../../config/brand'
-import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchLeadsPage, fetchSession, fetchTeamOptions, openLead, saveLead, signOut, type DeskAssignee, type DeskSession } from '../../lib/crmClient'
+import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchLeadsPage, fetchSession, fetchTeamOptions, openLead, saveLead, signOut, type DeskAssignee, type DeskSession, type PortalContact } from '../../lib/crmClient'
 import { fullName, isUnread, todayYmd } from '../../lib/crmFormat'
 import { readQuery, writeQuery, type CrmQuery, type NavSection } from '../../lib/crmQuery'
 import { navigate, useLocation } from '../../lib/navigate'
@@ -45,6 +46,7 @@ function CrmApp() {
   const [gate, setGate] = useState<Gate>('checking')
   const [session, setSession] = useState<DeskSession | null>(null)
   const [leads, setLeads] = useState<CrmLead[] | null>(null)
+  const [portalAccounts, setPortalAccounts] = useState<PortalContact[]>([])
   const [truncated, setTruncated] = useState(false)
   const [team, setTeam] = useState<DeskAssignee[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -92,6 +94,7 @@ function CrmApp() {
       const [page, members] = await Promise.all([fetchLeadsPage(), fetchTeamOptions().catch(() => [])])
       if (!cancelled) {
         setLeads(page.leads)
+        setPortalAccounts(page.accounts)
         setTruncated(page.truncated)
         setTeam(members)
       }
@@ -126,6 +129,7 @@ function CrmApp() {
     Promise.all([fetchLeadsPage(), fetchTeamOptions().catch(() => null)])
       .then(([page, members]) => {
         setLeads(page.leads)
+        setPortalAccounts(page.accounts)
         setTruncated(page.truncated)
         if (members) setTeam(members)
       })
@@ -201,6 +205,7 @@ function CrmApp() {
 
   const admin = session?.role === 'admin'
   const section = query.section === 'people' && !admin ? 'dashboard' : query.section
+  const contacts = useMemo(() => buildContacts(leads ?? [], portalAccounts), [leads, portalAccounts])
   const selected = leads?.find((lead) => lead.id === query.id) ?? null
   const selectedId = selected?.id
   const selectedStatus = selected?.status
@@ -337,6 +342,7 @@ function CrmApp() {
         <TripDesk
           key={query.trip}
           leadId={query.trip}
+          contacts={contacts}
           onBack={() => leave(tripFrom.current ?? writeQuery({ section: 'bookings' }))}
           onLead={putLead}
           onLocked={lock}
@@ -383,6 +389,7 @@ function CrmApp() {
       ) : section === 'contacts' ? (
         <ContactsDesk
           leads={rows}
+          portalAccounts={portalAccounts}
           query={query}
           loading={loading}
           onQuery={patch}

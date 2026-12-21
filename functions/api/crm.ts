@@ -27,6 +27,7 @@ import {
 } from '../../shared/crm'
 import { authorizeDesk, deskFailureResponse } from '../../shared/deskAccount'
 import { readEnv } from '../../shared/deskGate'
+import { listTravelerAccounts } from '../../shared/travelerAccount'
 
 type Env = Record<string, string | undefined>
 
@@ -93,6 +94,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   try {
+    const accountsPromise = listTravelerAccounts(context.env).catch(() => [])
     const all: LeadRow[] = []
     let truncated = false
     for (let page = 0; page < MAX_PAGES; page++) {
@@ -112,7 +114,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (rows.length < PAGE_SIZE) break
       if (page === MAX_PAGES - 1) truncated = true
     }
-    return json({ leads: all.map(shapeLead), truncated })
+    const accounts = await accountsPromise
+    return json({ leads: all.map(shapeLead), truncated, accounts })
   } catch {
     return json({ error: 'The database could not be reached. Try again.' }, 502)
   }
