@@ -79,6 +79,14 @@ function App() {
 
   if (view.page === 'crm') return <CrmDesk />
 
+  if (view.page === 'login') {
+    return <LoginPage verified={view.verified} next={view.next} />
+  }
+
+  if (view.page === 'dashboard' || view.page === 'trips') {
+    return <DashboardPage token={view.token} initialTab={view.page === 'dashboard' ? view.tab : 'trips'} />
+  }
+
   return (
     <div className="relative min-h-screen bg-background">
       <a
@@ -100,10 +108,6 @@ function App() {
           {view.page === 'groups' && <GroupsPage />}
           {view.page === 'destinations' && <DestinationsPage key={view.entry} entry={view.entry} />}
           {view.page === 'destination' && <DestinationPage key={view.slug} slug={view.slug} />}
-          {view.page === 'login' && <LoginPage verified={view.verified} next={view.next} />}
-          {(view.page === 'dashboard' || view.page === 'trips') && (
-            <DashboardPage token={view.token} initialTab={view.page === 'dashboard' ? view.tab : 'trips'} />
-          )}
           {view.page === 'enquire' && (
             <EnquirePage
               key={`${view.slug ?? ''}-${view.offer ?? ''}-${view.month ?? ''}-${view.where ?? ''}`}

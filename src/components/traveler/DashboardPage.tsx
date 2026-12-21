@@ -6,7 +6,6 @@ import {
   Clock3,
   Download,
   FileText,
-  LogOut,
   MessageCircle,
   PlaneTakeoff,
   Printer,
@@ -35,20 +34,23 @@ import { longDate, rupees } from '../../lib/tripFormat'
 import { passportExpiryStatus } from '../../lib/passport'
 import { openTravelerPrintView } from '../../lib/travelerPrint'
 import { interestMessage, whatsappHref } from '../../lib/whatsapp'
-import { Link, wrap } from '../portal/Link'
+import { Link } from '../portal/Link'
 import { TravelersRosterTab, TripChecklistPanel, TripMessagesPanel } from './DashboardV2Panels'
 import { DayPlan } from './DayPlan'
+import { TravelerShell, type DashboardTab } from './TravelerShell'
 
-type Tab = 'overview' | 'trips' | 'enquiries' | 'saved' | 'travelers' | 'profile'
+type Tab = DashboardTab
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'trips', label: 'My trips' },
-  { id: 'enquiries', label: 'Enquiries' },
-  { id: 'saved', label: 'Saved & compare' },
-  { id: 'travelers', label: 'Travelers' },
-  { id: 'profile', label: 'Profile' },
-]
+const TAB_LABELS: Record<Tab, string> = {
+  overview: 'Overview',
+  trips: 'My trips',
+  enquiries: 'Enquiries',
+  saved: 'Saved & compare',
+  travelers: 'Travelers',
+  profile: 'Profile',
+}
+
+const VALID_TABS: readonly Tab[] = ['overview', 'trips', 'enquiries', 'saved', 'travelers', 'profile']
 
 const panel = 'rounded-[1.75rem] bg-white shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05]'
 const field =
@@ -67,7 +69,7 @@ function daysUntil(ymd: string): number {
 
 export function DashboardPage({ token, initialTab }: { token: string; initialTab: string }) {
   const auth = useTravelerAuth()
-  const validTab = TABS.some((item) => item.id === initialTab) ? (initialTab as Tab) : 'overview'
+  const validTab = VALID_TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'overview'
   const [tab, setTab] = useState<Tab>(validTab)
   const [tokenHandled, setTokenHandled] = useState(!token)
   const [trips, setTrips] = useState<TravelerTrip[] | null>(null)
@@ -208,80 +210,60 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
 
   if (!tokenHandled || !auth.ready || !auth.email) {
     return (
-      <div className={`${wrap} py-20`}>
+      <div className="flex min-h-dvh items-center justify-center bg-background px-5">
         <p className="text-sm text-secondary">Opening your dashboard…</p>
       </div>
     )
   }
 
   const displayName = auth.profile?.firstName || auth.profile?.name || auth.email.split('@')[0]
+  const fullDisplayName = auth.profile?.name || displayName
 
   return (
-    <div className={`${wrap} py-10 lg:py-14`}>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">
-            {auth.profile?.isDemo ? 'Demo traveler account' : 'Your travel dashboard'}
-          </p>
-          <h1 className="mt-2 font-display text-5xl leading-[1.02] text-primary">
+    <TravelerShell
+      tab={tab}
+      title={TAB_LABELS[tab]}
+      name={fullDisplayName}
+      email={auth.email}
+      isDemo={Boolean(auth.profile?.isDemo)}
+      counts={{
+        actions: actionsNeeded.length,
+        trips: allTrips.length,
+        enquiries: openEnquiries,
+        saved: auth.saved.length,
+        travelers: auth.companions.length,
+      }}
+      onTab={switchTab}
+      onSignOut={() => {
+        void travelerSignOut().finally(() => navigate('/', { replace: true }))
+      }}
+    >
+      {tab === 'overview' ? (
+        <header className="mb-6">
+          <h1 className="font-display text-4xl leading-tight text-primary sm:text-5xl">
             Hello, {displayName}.
           </h1>
-          <p className="mt-2 text-sm text-secondary">{auth.email}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href="/enquire" className={cta}>
-            Plan a new trip
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              void travelerSignOut().finally(() => navigate('/', { replace: true }))
-            }}
-            className={quiet}
-          >
-            <LogOut className="size-4" aria-hidden />
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      <nav aria-label="Dashboard sections" className="no-scrollbar mt-8 flex gap-2 overflow-x-auto pb-1">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={tab === item.id ? 'page' : undefined}
-            onClick={() => switchTab(item.id)}
-            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors ${
-              tab === item.id
-                ? 'bg-ink text-white'
-                : 'border border-primary/12 bg-white text-primary hover:border-primary/35'
-            }`}
-          >
-            {item.label}
-            {item.id === 'overview' && actionsNeeded.length > 0 ? <span className="rounded-full bg-[#F3D3B8] px-2 py-0.5 text-[11px] font-bold text-ink tabular-nums">{actionsNeeded.length}</span> : null}
-            {item.id === 'trips' && allTrips.length > 0 ? <span className="opacity-70 tabular-nums">{allTrips.length}</span> : null}
-            {item.id === 'enquiries' && openEnquiries > 0 ? <span className="opacity-70 tabular-nums">{openEnquiries}</span> : null}
-            {item.id === 'saved' && auth.saved.length > 0 ? <span className="opacity-70 tabular-nums">{auth.saved.length}</span> : null}
-            {item.id === 'travelers' && auth.companions.length > 0 ? <span className="opacity-70 tabular-nums">{auth.companions.length}</span> : null}
-          </button>
-        ))}
-      </nav>
+          <p className="mt-1 text-sm text-secondary">
+            {actionsNeeded.length > 0
+              ? `You have ${actionsNeeded.length} ${actionsNeeded.length === 1 ? 'item' : 'items'} needing attention.`
+              : 'Everything is up to date.'}
+          </p>
+        </header>
+      ) : null}
 
       {error ? (
-        <p role="alert" className="mt-5 rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent-dark">
+        <p role="alert" className="mb-5 rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent-dark">
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p role="status" className="mt-5 flex items-center gap-2 rounded-2xl bg-sand/80 px-4 py-3 text-sm text-primary">
+        <p role="status" className="mb-5 flex items-center gap-2 rounded-2xl bg-sand/80 px-4 py-3 text-sm text-primary">
           <CheckCircle2 className="size-4 shrink-0 text-navy" aria-hidden />
           {notice}
         </p>
       ) : null}
 
-      <div className="mt-7">
+      <div>
         {tab === 'overview' ? (
           <div className="grid gap-6">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
@@ -649,7 +631,7 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
           />
         ) : null}
       </div>
-    </div>
+    </TravelerShell>
   )
 }
 

@@ -93,9 +93,18 @@ export function LoginPage({ verified, next }: { verified: boolean; next: string 
   }
 
   return (
-    <div className="grid min-h-[calc(100vh-var(--nav-height))] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <div className="flex items-center justify-center px-5 py-12 sm:px-10">
-        <div className="w-full max-w-md rounded-[2rem] bg-white p-7 shadow-[0_24px_60px_rgba(11,20,38,0.08)] ring-1 ring-primary/[0.06] sm:p-10">
+    <div className="grid min-h-dvh bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <div className="flex flex-col px-5 py-6 sm:px-10 sm:py-8">
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center" aria-label="JourneyCook, home">
+            <img src="/assets/logos/JC - No bg.png" alt="JourneyCook" width={801} height={311} className="h-10 w-auto object-contain sm:h-11" />
+          </Link>
+          <Link href="/" className="text-sm font-medium text-secondary hover:text-primary">
+            Back to website
+          </Link>
+        </div>
+        <div className="m-auto w-full max-w-md py-10">
+          <div className="w-full rounded-[2rem] bg-white p-7 shadow-[0_24px_60px_rgba(11,20,38,0.08)] ring-1 ring-primary/[0.06] sm:p-10">
           <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Traveler account</p>
           <h1 className="mt-3 font-display text-4xl leading-tight text-primary sm:text-5xl">
             {mode === 'login' ? 'Welcome back.' : mode === 'signup' ? 'Create your account.' : 'Reset your password.'}
@@ -259,7 +268,9 @@ export function LoginPage({ verified, next }: { verified: boolean; next: string 
               Open the Travel CRM
             </Link>
           </p>
+          </div>
         </div>
+        <p className="text-xs text-muted">© {new Date().getFullYear()} JourneyCook</p>
       </div>
 
       <div className="relative hidden overflow-hidden bg-ink lg:block" aria-hidden>
