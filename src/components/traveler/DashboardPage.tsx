@@ -11,7 +11,7 @@ import {
   useTravelerAuth,
   type TravelerEnquiry,
 } from '../../lib/travelerClient'
-import { TravelersRosterTab } from './DashboardV2Panels'
+import { TravelersTab } from './dashboard/TravelersTab'
 import { DocumentsVaultTab } from './DocumentsVault'
 import { TravelerShell, TravelerShellSkeleton, type DashboardTab } from './TravelerShell'
 import { buildAttention, type AttentionItem } from './dashboard/attention'
@@ -57,7 +57,10 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
   const location = useLocation()
   // The URL is the source of truth, so links, refresh and the back button all work.
   const tab: Tab = VALID_TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'overview'
-  const selectedTripId = new URLSearchParams(location.split('?')[1] ?? '').get('trip') ?? ''
+  const params = new URLSearchParams(location.split('?')[1] ?? '')
+  const selectedTripId = params.get('trip') ?? ''
+  // The Travelers page links straight to one person's documents.
+  const holderParam = params.get('holder') ?? 'self'
 
   const [tokenHandled, setTokenHandled] = useState(!token)
   const [trips, setTrips] = useState<TravelerTrip[] | null>(null)
@@ -292,16 +295,19 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
       {tab === 'saved' ? <SavedTab saved={auth.saved} recent={auth.recent} onRemove={removeSaved} /> : null}
 
       {tab === 'documents' ? (
-        <DocumentsVaultTab documents={auth.documents} profile={auth.profile} companions={auth.companions} onNotice={notify} onError={fail} />
+        <DocumentsVaultTab
+          key={holderParam}
+          initialHolder={holderParam}
+          documents={auth.documents}
+          profile={auth.profile}
+          companions={auth.companions}
+          onNotice={notify}
+          onError={fail}
+        />
       ) : null}
 
       {tab === 'travelers' ? (
-        <TravelersRosterTab
-          key={auth.companions.map((c) => c.id).join(',')}
-          initialCompanions={auth.companions}
-          onSaved={notify}
-          onError={fail}
-        />
+        <TravelersTab profile={auth.profile} companions={auth.companions} documents={auth.documents} onSaved={notify} onError={fail} />
       ) : null}
 
       {tab === 'profile' ? (

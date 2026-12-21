@@ -35,6 +35,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     room: typeof body.room === 'string' ? body.room : undefined,
     emergencyName: typeof body.emergencyName === 'string' ? body.emergencyName : undefined,
     emergencyPhone: typeof body.emergencyPhone === 'string' ? body.emergencyPhone : undefined,
+    passport: body.passport && typeof body.passport === 'object' ? body.passport : undefined,
   })
   if ('ok' in saved) return json({ error: saved.error }, saved.status)
   return json(saved)

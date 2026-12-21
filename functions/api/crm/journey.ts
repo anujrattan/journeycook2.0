@@ -511,6 +511,7 @@ function readParty(value: unknown): PartyMember[] | null {
       role: raw.role === 'organizer' ? 'organizer' : 'traveler',
       meal: typeof raw.meal === 'string' ? raw.meal : null,
       room: typeof raw.room === 'string' ? raw.room : null,
+      ref: typeof raw.ref === 'string' ? raw.ref : null,
     }
   })
 }

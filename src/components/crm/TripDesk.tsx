@@ -510,6 +510,7 @@ export function TripDesk({
 
         <TripPartyPanel
           members={party}
+          contactEmail={trip.contactEmail}
           contacts={contacts}
           dirty={partyDirty}
           busy={pending === 'party'}

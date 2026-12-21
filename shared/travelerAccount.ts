@@ -9,7 +9,7 @@
 
 import type { LeadRow } from './crm'
 import { readEnv } from './deskGate'
-import { normalizeEmail, readJourney } from './journey'
+import { cleanMember, normalizeEmail, readJourney, type Journey, type PartyMember } from './journey'
 
 type Env = Record<string, string | undefined>
 
@@ -34,8 +34,28 @@ export type TravelerProfile = {
   room: string
   emergencyName: string
   emergencyPhone: string
+  /** The account holder's own passport details, used when they are the lead traveler. */
+  passport: PassportDetails
   verified: boolean
   isDemo: boolean
+}
+
+export const GENDERS = [
+  { id: 'female', label: 'Female' },
+  { id: 'male', label: 'Male' },
+  { id: 'other', label: 'Other' },
+] as const
+export type Gender = (typeof GENDERS)[number]['id'] | ''
+
+/** What airlines and visa forms ask for. Stored on the traveler's own account, never in the browser's storage. */
+export type PassportDetails = {
+  gender: Gender
+  dob: string
+  nationality: string
+  passportNumber: string
+  passportIssuePlace: string
+  passportIssueDate: string
+  passportExpiry: string
 }
 
 export type SavedItem = {
@@ -59,10 +79,14 @@ export type SavedCompanion = {
   dob: string
   meal: string
   nationality: string
-  /** YYYY-MM-DD expiry date for 6-month travel readiness reminders (no full passport number stored). */
+  /** YYYY-MM-DD expiry date for 6-month travel readiness reminders. */
   passportExpiry: string
-  /** Optional last 4 characters only, for quick reference. */
+  /** Last 4 characters, kept in step with the full number when one is given. */
   passportLast4: string
+  gender: Gender
+  passportNumber: string
+  passportIssuePlace: string
+  passportIssueDate: string
 }
 
 export const CUSTOMER_DOC_KINDS = [
@@ -260,6 +284,48 @@ async function userById(url: string, serviceKey: string, id: string): Promise<Au
   return user.id ? user : null
 }
 
+function ymdOrEmpty(value: unknown): string {
+  const date = clip(value, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
+}
+
+function passportNumberOf(value: unknown): string {
+  return clip(value, 20).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+}
+
+export function readPassport(value: unknown): PassportDetails {
+  const obj = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+  const gender = GENDERS.some((item) => item.id === obj.gender) ? (obj.gender as Gender) : ''
+  return {
+    gender,
+    dob: ymdOrEmpty(obj.dob),
+    nationality: clip(obj.nationality, 60),
+    passportNumber: passportNumberOf(obj.passportNumber),
+    passportIssuePlace: clip(obj.passportIssuePlace, 80),
+    passportIssueDate: ymdOrEmpty(obj.passportIssueDate),
+    passportExpiry: ymdOrEmpty(obj.passportExpiry),
+  }
+}
+
+function readCompanion(value: unknown): SavedCompanion | null {
+  if (!value || typeof value !== 'object') return null
+  const obj = value as Record<string, unknown>
+  const name = clip(obj.name, 80)
+  if (!name) return null
+  const passport = readPassport(obj)
+  const typedLast4 = clip(obj.passportLast4, 4).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+  return {
+    id: clip(obj.id, 60) || crypto.randomUUID(),
+    name,
+    relation: clip(obj.relation, 40),
+    email: clip(obj.email, 180),
+    phone: clip(obj.phone, 40),
+    meal: clip(obj.meal, 80),
+    ...passport,
+    passportLast4: passport.passportNumber ? passport.passportNumber.slice(-4) : typedLast4.slice(-4),
+  }
+}
+
 function profileFromUser(user: AuthUser | null, email: string): TravelerProfile {
   const raw = user?.user_metadata?.traveler_profile
   const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
@@ -276,6 +342,7 @@ function profileFromUser(user: AuthUser | null, email: string): TravelerProfile 
     room: clip(obj.room, 80),
     emergencyName: clip(obj.emergencyName, 80),
     emergencyPhone: clip(obj.emergencyPhone, 40),
+    passport: readPassport(obj.passport),
     verified: user ? isConfirmed(user) : true,
     isDemo: user?.app_metadata?.demo_account === true,
   }
@@ -482,29 +549,7 @@ export async function requestTravelerReset(env: Env, email: string, redirectTo: 
 function companionsFromUser(user: AuthUser | null): SavedCompanion[] {
   const raw = user?.user_metadata?.traveler_companions
   if (!Array.isArray(raw)) return []
-  const list: SavedCompanion[] = []
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') continue
-    const obj = entry as Record<string, unknown>
-    const name = clip(obj.name, 80)
-    if (!name) continue
-    const expiry = clip(obj.passportExpiry, 10)
-    const dob = clip(obj.dob, 10)
-    const rawLast4 = clip(obj.passportLast4, 4).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
-    list.push({
-      id: clip(obj.id, 60) || crypto.randomUUID(),
-      name,
-      relation: clip(obj.relation, 40),
-      email: clip(obj.email, 180),
-      phone: clip(obj.phone, 40),
-      dob: /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : '',
-      meal: clip(obj.meal, 80),
-      nationality: clip(obj.nationality, 60),
-      passportExpiry: /^\d{4}-\d{2}-\d{2}$/.test(expiry) ? expiry : '',
-      passportLast4: rawLast4.slice(-4),
-    })
-  }
-  return list.slice(0, 20)
+  return raw.flatMap((entry) => readCompanion(entry) ?? []).slice(0, 20)
 }
 
 export type PortalContact = {
@@ -680,7 +725,7 @@ async function saveUserMetadata(
 export async function saveTravelerProfile(
   env: Env,
   email: string,
-  input: Partial<Omit<TravelerProfile, 'email' | 'verified' | 'isDemo'>>,
+  input: Partial<Omit<TravelerProfile, 'email' | 'verified' | 'isDemo' | 'passport'>> & { passport?: unknown },
 ): Promise<TravelerAccountData | TravelerFailure> {
   const resolved = config(env)
   if (!resolved) return { ok: false, status: 503, error: 'Profile updates are not available yet.' }
@@ -705,6 +750,7 @@ export async function saveTravelerProfile(
     room: input.room !== undefined ? clip(input.room, 80) : current.room,
     emergencyName: input.emergencyName !== undefined ? clip(input.emergencyName, 80) : current.emergencyName,
     emergencyPhone: input.emergencyPhone !== undefined ? clip(input.emergencyPhone, 40) : current.emergencyPhone,
+    passport: input.passport !== undefined ? readPassport(input.passport) : current.passport,
   }
   const metadata = { ...(user.user_metadata ?? {}), traveler_profile: nextProfile }
   const updated = await saveUserMetadata(resolved, user, metadata)
@@ -732,28 +778,7 @@ export async function saveTravelerCompanions(
   if (!Array.isArray(input)) {
     return { ok: false, status: 400, error: 'Travelers list could not be read.' }
   }
-  const companions: SavedCompanion[] = []
-  for (const entry of input.slice(0, 20)) {
-    if (!entry || typeof entry !== 'object') continue
-    const obj = entry as Record<string, unknown>
-    const name = clip(obj.name, 80)
-    if (!name) continue
-    const expiry = clip(obj.passportExpiry, 10)
-    const dob = clip(obj.dob, 10)
-    const rawLast4 = clip(obj.passportLast4, 4).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
-    companions.push({
-      id: clip(obj.id, 60) || crypto.randomUUID(),
-      name,
-      relation: clip(obj.relation, 40),
-      email: clip(obj.email, 180),
-      phone: clip(obj.phone, 40),
-      dob: /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : '',
-      meal: clip(obj.meal, 80),
-      nationality: clip(obj.nationality, 60),
-      passportExpiry: /^\d{4}-\d{2}-\d{2}$/.test(expiry) ? expiry : '',
-      passportLast4: rawLast4.slice(-4),
-    })
-  }
+  const companions = input.slice(0, 20).flatMap((entry) => readCompanion(entry) ?? [])
   const metadata = { ...(user.user_metadata ?? {}), traveler_companions: companions }
   const updated = await saveUserMetadata(resolved, user, metadata)
   if (!updated) return { ok: false, status: 502, error: 'Your saved travelers did not save.' }
@@ -867,4 +892,83 @@ export function toTravelerEnquiry(row: LeadRow): TravelerEnquiry {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
+}
+
+/** Everyone on a customer's account who can be picked for a trip: the account holder first, then saved companions. */
+export type AccountTraveler = {
+  ref: string
+  name: string
+  relation: string
+  email: string
+  phone: string
+  meal: string
+  passport: PassportDetails
+  passportLast4: string
+}
+
+export function accountTravelers(account: { email: string; profile: TravelerProfile; companions: SavedCompanion[] }): AccountTraveler[] {
+  const self = account.profile
+  return [
+    {
+      ref: 'self',
+      name: self.name || [self.firstName, self.lastName].filter(Boolean).join(' ') || account.email,
+      relation: 'Account holder',
+      email: account.email,
+      phone: self.phone,
+      meal: self.meal,
+      passport: self.passport,
+      passportLast4: self.passport.passportNumber.slice(-4),
+    },
+    ...account.companions.map((person) => ({
+      ref: person.id,
+      name: person.name,
+      relation: person.relation,
+      email: person.email,
+      phone: person.phone,
+      meal: person.meal,
+      passport: readPassport(person),
+      passportLast4: person.passportLast4,
+    })),
+  ]
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, ' ') === b.trim().toLowerCase().replace(/\s+/g, ' ')
+
+/**
+ * The traveler picks who is on a trip from their saved list. Room choices and ids the desk set are kept,
+ * and anyone the desk added by hand (not from the saved list) stays on the trip.
+ */
+export function choosePartyFromAccount(
+  journey: Journey,
+  travelers: AccountTraveler[],
+  refs: string[],
+  leadRef: string,
+): { journey: Journey } | { error: string } {
+  const picked = [...new Set(refs)].slice(0, 30)
+  if (picked.length === 0) return { error: 'Choose at least one traveler.' }
+  if (!picked.includes(leadRef)) return { error: 'The lead traveler must be one of the people travelling.' }
+  const people = picked.map((ref) => travelers.find((item) => item.ref === ref))
+  if (people.some((person) => !person)) return { error: 'One of those travelers is no longer saved on your account.' }
+
+  const used = new Set<string>()
+  const chosen: PartyMember[] = (people as AccountTraveler[]).map((person) => {
+    const existing =
+      journey.party.find((member) => member.ref === person.ref) ??
+      journey.party.find((member) => !member.ref && !used.has(member.id) && sameName(member.name, person.name))
+    if (existing) used.add(existing.id)
+    return cleanMember({
+      id: existing?.id ?? crypto.randomUUID(),
+      name: person.name,
+      email: person.email || existing?.email || null,
+      phone: person.phone || existing?.phone || null,
+      role: person.ref === leadRef ? 'organizer' : 'traveler',
+      meal: person.meal || existing?.meal || null,
+      room: existing?.room ?? null,
+      ref: person.ref,
+    })
+  })
+  const handAdded = journey.party
+    .filter((member) => !member.ref && !used.has(member.id))
+    .map((member) => ({ ...member, role: 'traveler' as const }))
+  return { journey: { ...journey, party: [...chosen, ...handAdded].slice(0, 30) } }
 }

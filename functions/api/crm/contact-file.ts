@@ -10,7 +10,7 @@ import { authorizeDesk, deskFailureResponse } from '../../../shared/deskAccount'
 import { readEnv } from '../../../shared/deskGate'
 import { addVoucher } from '../../../shared/itinerary'
 import { DOCUMENT_KINDS, leadStatusForJourney, readJourney, withJourney, type DocumentKind } from '../../../shared/journey'
-import { loadTravelerVault, type CustomerDocKind } from '../../../shared/travelerAccount'
+import { accountTravelers, loadTravelerVault, type CustomerDocKind } from '../../../shared/travelerAccount'
 
 type Env = Record<string, string | undefined>
 
@@ -54,10 +54,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!email.includes('@')) return json({ error: 'A contact email is required.' }, 400)
 
   const vault = await loadTravelerVault(context.env, email)
-  if (!vault) return json({ documents: [] })
+  if (!vault) return json({ documents: [], travelers: [] })
 
   const docId = params.get('doc')?.trim() ?? ''
-  if (!docId) return json({ documents: vault.documents })
+  // The customer's saved travelers come with their passport details, so the desk can fill in bookings.
+  if (!docId) return json({ documents: vault.documents, travelers: accountTravelers({ email, profile: vault.profile, companions: vault.companions }) })
 
   if (!isUuid(docId)) return json({ error: 'That file was not found.' }, 400)
   const doc = vault.documents.find((item) => item.id === docId)

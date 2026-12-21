@@ -39,20 +39,19 @@ function initialsOf(name: string, email: string): string {
 
 export function TravelerShell({
   tab,
-  title,
   name,
   email,
-  isDemo,
   counts,
   onTab,
   onSignOut,
   children,
 }: {
   tab: DashboardTab
-  title: string
+  /** Kept for callers. The page heading names the page, so the top bar no longer repeats it. */
+  title?: string
   name: string
   email: string
-  isDemo: boolean
+  isDemo?: boolean
   counts: { actions: number; trips: number; enquiries: number; saved: number; documents: number; travelers: number }
   onTab: (next: DashboardTab) => void
   onSignOut: () => void
@@ -180,10 +179,10 @@ export function TravelerShell({
       </aside>
 
       {/* Main column */}
-      <div className="flex min-h-dvh min-w-0 flex-col">
-        {/* Minimal app header — no marketing nav links */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-primary/[0.07] bg-white/95 px-4 backdrop-blur lg:h-[4.5rem] lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+      <div className="relative flex min-h-dvh min-w-0 flex-col">
+        {/* No bar: on phones the logo and account menu sit above the page, on larger screens the menu floats top right. */}
+        <header className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:absolute lg:top-5 lg:right-8 lg:z-20 lg:h-auto lg:p-0">
+          <div className="flex min-w-0 items-center gap-3 lg:hidden">
             <Link href="/" className="shrink-0 lg:hidden" aria-label="JourneyCook, home">
               <img
                 src="/assets/logos/JC - No bg.png"
@@ -193,12 +192,6 @@ export function TravelerShell({
                 className="h-9 w-auto object-contain"
               />
             </Link>
-            <span className="hidden truncate text-sm font-semibold text-primary lg:block">{title}</span>
-            {isDemo ? (
-              <span className="hidden rounded-full bg-sand px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-accent-dark uppercase sm:inline-flex">
-                Demo account
-              </span>
-            ) : null}
           </div>
 
           <div className="relative" ref={menuRef}>
@@ -208,7 +201,7 @@ export function TravelerShell({
               aria-expanded={menuOpen}
               aria-label={`Account menu, ${name}`}
               onClick={() => setMenuOpen((value) => !value)}
-              className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 transition-colors hover:bg-background"
+              className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 transition-colors hover:bg-white/80"
             >
               <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">
                 {avatarText}
@@ -302,7 +295,7 @@ export function TravelerShell({
         </header>
 
         {/* Page body */}
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-10 outline-none sm:px-6 lg:px-8 lg:pt-8">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pt-2 pb-10 outline-none sm:px-6 lg:px-8 lg:pt-10">
           {children}
         </main>
 
@@ -382,12 +375,12 @@ export function TravelerShellSkeleton() {
           ))}
         </div>
       </aside>
-      <div className="min-w-0">
-        <div className="flex h-16 items-center justify-between border-b border-primary/[0.07] bg-white px-4 lg:h-[4.5rem] lg:px-8">
+      <div className="relative min-w-0">
+        <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:absolute lg:top-5 lg:right-8 lg:h-auto lg:p-0">
           <img src="/assets/logos/JC - No bg.png" alt="" width={801} height={311} className="h-9 w-auto object-contain lg:hidden" />
           <span className="ml-auto size-9 animate-pulse rounded-full bg-primary/[0.06] motion-reduce:animate-none" />
         </div>
-        <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 pt-2 sm:px-6 lg:px-8 lg:pt-10">
           <div className="h-3 w-40 animate-pulse rounded bg-primary/[0.06] motion-reduce:animate-none" />
           <div className="mt-3 h-12 w-72 max-w-full animate-pulse rounded-xl bg-primary/[0.06] motion-reduce:animate-none" />
           <div className="mt-8 h-72 animate-pulse rounded-[1.75rem] bg-primary/[0.06] motion-reduce:animate-none" />

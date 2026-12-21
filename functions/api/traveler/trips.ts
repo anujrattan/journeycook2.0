@@ -5,7 +5,7 @@ import { readEnv } from '../../../shared/deskGate'
 import { applyTravelerAction } from '../../../shared/itinerary'
 import { appendMessage, applyProfile, leadStatusForJourney, normalizeEmail, readJourney, toTravelerTrip, travelerCanSee, withJourney, type Journey } from '../../../shared/journey'
 import { emailDesk } from '../../../shared/notify'
-import { toTravelerEnquiry } from '../../../shared/travelerAccount'
+import { accountTravelers, choosePartyFromAccount, loadTravelerAccount, toTravelerEnquiry } from '../../../shared/travelerAccount'
 import { readTravelerSession } from '../../../shared/travelerGate'
 
 type Env = Record<string, string | undefined>
@@ -69,7 +69,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (email instanceof Response) return email
   const resolved = config(context.env)
   if (!resolved) return json({ error: 'Your trips are not available yet.' }, 503)
-  let body: { id?: unknown; action?: unknown; note?: unknown; phone?: unknown; meal?: unknown; text?: unknown }
+  let body: { id?: unknown; action?: unknown; note?: unknown; phone?: unknown; meal?: unknown; text?: unknown; travelers?: unknown; lead?: unknown }
   try {
     body = (await context.request.json()) as typeof body
   } catch {
@@ -93,6 +93,26 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       const updatedJourney = applyProfile(journey, email, phone, meal)
       const saved = await persist(resolved, current, readJourney(withJourney(current.additional_data, updatedJourney)), 'Traveler updated phone or meal preference')
       if (saved instanceof Response) return saved
+      return json({ trip: toTravelerTrip(saved.row.id, saved.journey, email) })
+    }
+
+    if (action === 'set_travelers') {
+      const today = new Date().toISOString().slice(0, 10)
+      if (journey.trip.end && journey.trip.end < today) return json({ error: 'This trip is over, so its travelers can no longer change.' }, 400)
+      const refs = Array.isArray(body.travelers) ? body.travelers.filter((item): item is string => typeof item === 'string') : []
+      const lead = typeof body.lead === 'string' ? body.lead : ''
+      const account = await loadTravelerAccount(context.env, email)
+      const chosen = choosePartyFromAccount(journey, accountTravelers({ email, profile: account.profile, companions: account.companions }), refs, lead)
+      if ('error' in chosen) return json({ error: chosen.error }, 400)
+      const names = chosen.journey.party.map((member) => `${member.name}${member.role === 'organizer' ? ' (lead)' : ''}`)
+      const saved = await persist(resolved, current, readJourney(withJourney(current.additional_data, chosen.journey)), `Traveler set who is travelling: ${names.join(', ').slice(0, 160)}`)
+      if (saved instanceof Response) return saved
+      context.waitUntil(
+        emailDesk(context.env, {
+          subject: `Travelers updated: ${journey.trip.title}`,
+          lines: [`${email} updated who is travelling on ${journey.trip.title}:`, '', ...names.map((name) => `• ${name}`)],
+        }).catch(() => undefined),
+      )
       return json({ trip: toTravelerTrip(saved.row.id, saved.journey, email) })
     }
 

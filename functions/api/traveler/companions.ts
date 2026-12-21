@@ -1,4 +1,4 @@
-/** Save the signed-in traveler's family / co-travelers roster (passport expiry + last 4 only, no full passport numbers). */
+/** Save the signed-in traveler's accompanying travelers, with the passport details needed for international bookings. */
 
 import { readEnv } from '../../../shared/deskGate'
 import { saveTravelerCompanions } from '../../../shared/travelerAccount'

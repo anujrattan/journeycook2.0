@@ -96,6 +96,8 @@ export type PartyMember = {
   role: PartyRole
   meal: string | null
   room: string | null
+  /** Which saved traveler on the customer's account this is: 'self' or a saved companion id. */
+  ref: string | null
 }
 
 export type JourneyActivity = {
@@ -192,7 +194,7 @@ export type TravelerTrip = {
     validUntil: string | null
     responseNote: string | null
   } | null
-  party: { name: string; role: PartyRole }[]
+  party: { name: string; role: PartyRole; ref: string | null }[]
   days: { title: string; date: string | null; activities: { time: string | null; title: string; note: string }[] }[]
   documents: { id: string; name: string; kind: DocumentKind }[]
   total: number | null
@@ -293,6 +295,8 @@ export function openJourney(
           role: 'organizer',
           meal: null,
           room: null,
+          // The contact the trip is opened for is the account holder.
+          ref: 'self',
         }),
       ].filter((member) => member.name)
   return {
@@ -381,7 +385,7 @@ export function toTravelerTrip(id: string, journey: Journey, viewerEmail?: strin
     phase,
     statusLabel: phaseLabel(phase),
     quote,
-    party: journey.party.map((member) => ({ name: member.name, role: member.role })),
+    party: journey.party.map((member) => ({ name: member.name, role: member.role, ref: member.ref })),
     days: showDays
       ? journey.days.map((day) => ({
           title: day.title,
@@ -491,6 +495,7 @@ export function cleanMember(value: PartyMember): PartyMember {
     role: value.role === 'organizer' ? 'organizer' : 'traveler',
     meal: clip(value.meal, 80),
     room: clip(value.room, 80),
+    ref: clip(value.ref, 60),
   }
 }
 
@@ -597,6 +602,7 @@ function readMember(value: unknown): PartyMember[] {
     role: text(raw.role) === 'organizer' ? 'organizer' : 'traveler',
     meal: text(raw.meal),
     room: text(raw.room),
+    ref: text(raw.ref),
   })
   return member.name ? [member] : []
 }

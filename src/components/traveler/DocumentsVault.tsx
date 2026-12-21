@@ -61,19 +61,21 @@ type ModalState =
   | { mode: 'edit'; doc: CustomerDocument }
 
 export function DocumentsVaultTab({
+  initialHolder = 'self',
   documents,
   profile,
   companions,
   onNotice,
   onError,
 }: {
+  initialHolder?: string
   documents: CustomerDocument[]
   profile: TravelerProfile | null
   companions: SavedCompanion[]
   onNotice: (message: string) => void
   onError: (message: string | null) => void
 }) {
-  const [holderId, setHolderId] = useState('self')
+  const [holderId, setHolderId] = useState(initialHolder)
   const [modal, setModal] = useState<ModalState | null>(null)
   const [preview, setPreview] = useState<CustomerDocument | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)

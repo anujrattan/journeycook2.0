@@ -32,6 +32,7 @@ import { Link } from '../../portal/Link'
 import { TripChecklistPanel, TripMessagesPanel } from '../DashboardV2Panels'
 import { DayPlan } from '../DayPlan'
 import { PackingList } from './PackingList'
+import { TripTravelers } from './TripTravelers'
 import { MealOptions } from './ProfileTab'
 import {
   BUCKET_LABELS,
@@ -262,6 +263,7 @@ function TripCard({ trip, onOpen }: { trip: TravelerTrip; onOpen: () => void }) 
 
 const SECTIONS = [
   { id: 'itinerary', label: 'Itinerary' },
+  { id: 'travelers', label: 'Travelers' },
   { id: 'payments', label: 'Payments' },
   { id: 'documents', label: 'Documents' },
   { id: 'checklist', label: 'Checklist' },
@@ -496,7 +498,7 @@ function TripDetail({
 
       <nav
         aria-label="Trip sections"
-        className="sticky top-16 z-10 -mx-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-y border-primary/[0.06] bg-background/90 px-4 py-2 backdrop-blur lg:top-[4.5rem] lg:mx-0 lg:rounded-full lg:border lg:bg-white/90 lg:px-2"
+        className="sticky top-0 z-10 -mx-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-y border-primary/[0.06] bg-background/90 px-4 py-2 backdrop-blur lg:top-4 lg:mx-0 lg:rounded-full lg:border lg:bg-white/90 lg:px-2"
       >
         <ul className="flex w-max gap-1">
           {SECTIONS.filter((item) => item.id !== 'documents' || showDocsSection).map((item) => (
@@ -632,6 +634,16 @@ function TripDetail({
         </div>
 
         <div className="grid min-w-0 gap-6">
+          <TripTravelers
+            trip={trip}
+            email={auth.email ?? ''}
+            profile={auth.profile}
+            companions={auth.companions}
+            documents={auth.documents}
+            locked={bucket === 'past'}
+            onUpdated={onUpdated}
+            onError={onError}
+          />
           <section id="payments" aria-label="Payments" className={`${panel} scroll-mt-36 p-5 sm:p-6`}>
             <p className={eyebrow}>Payments</p>
             {trip.total !== null || trip.payments.length > 0 ? (

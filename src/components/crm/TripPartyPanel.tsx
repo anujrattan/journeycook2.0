@@ -1,13 +1,18 @@
-import { Plus, Trash2, Users } from 'lucide-react'
-import { useState } from 'react'
+import { CheckCircle2, FileText, Plus, Trash2, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import type { DeskContact } from '../../../shared/contacts'
 import type { PartyMember, PartyRole } from '../../../shared/journey'
-import { Button, EmptyState, IconButton, Input, Panel, PanelHead, Select } from './ui'
+import { CUSTOMER_DOC_KINDS, GENDERS, type AccountTraveler, type CustomerDocument } from '../../../shared/travelerAccount'
+import { fetchContactFile } from '../../lib/crmClient'
+import { formatDay } from '../../lib/crmFormat'
+import { travelReadiness } from '../../lib/travelReady'
+import { Badge, Button, EmptyState, IconButton, Input, Panel, PanelHead, Select } from './ui'
 
 const MAX_PARTY = 30
 
 export function TripPartyPanel({
   members,
+  contactEmail,
   contacts = [],
   dirty,
   busy,
@@ -15,6 +20,8 @@ export function TripPartyPanel({
   onSave,
 }: {
   members: PartyMember[]
+  /** The customer the trip is booked under. Their saved travelers and documents are offered here. */
+  contactEmail?: string | null
   contacts?: DeskContact[]
   dirty: boolean
   busy: boolean
@@ -22,6 +29,41 @@ export function TripPartyPanel({
   onSave: () => void
 }) {
   const [newRole, setNewRole] = useState<PartyRole>('traveler')
+  const [account, setAccount] = useState<{ email: string; documents: CustomerDocument[]; travelers: AccountTraveler[] } | null>(null)
+
+  useEffect(() => {
+    if (!contactEmail) return
+    let gone = false
+    fetchContactFile(contactEmail)
+      .then((file) => {
+        if (!gone) setAccount({ email: contactEmail, ...file })
+      })
+      .catch(() => undefined)
+    return () => {
+      gone = true
+    }
+  }, [contactEmail])
+
+  const saved = account?.travelers ?? []
+  const unpicked = saved.filter((person) => !members.some((member) => member.ref === person.ref))
+
+  function addSaved(ref: string) {
+    const person = saved.find((item) => item.ref === ref)
+    if (!person) return
+    onChange([
+      ...members,
+      {
+        id: crypto.randomUUID(),
+        name: person.name,
+        email: person.email || null,
+        phone: person.phone || null,
+        role: members.length === 0 ? 'organizer' : newRole,
+        meal: person.meal || null,
+        room: null,
+        ref: person.ref,
+      },
+    ])
+  }
 
   const availableContacts = contacts.filter(
     (contact) => !members.some((member) => (member.email ?? '').trim().toLowerCase() === contact.email.toLowerCase()),
@@ -38,6 +80,7 @@ export function TripPartyPanel({
         role: newRole,
         meal: null,
         room: null,
+        ref: null,
       },
     ])
   }
@@ -56,6 +99,7 @@ export function TripPartyPanel({
         role: newRole,
         meal: contact.meal || null,
         room: null,
+        ref: null,
       },
     ])
   }
@@ -70,8 +114,22 @@ export function TripPartyPanel({
 
   return (
     <Panel aria-label="Travelers">
-      <PanelHead title={`Travelers (${members.length})`} hint="Anyone added with an email sees this trip live on /dashboard.">
+      <PanelHead
+        title={`Travelers (${members.length})`}
+        hint="One lead traveler and the people coming along. Pick from the customer's saved travelers to bring in their passport details and documents. Anyone with an email sees this trip on /dashboard."
+      >
         <div className="flex flex-wrap items-center gap-2">
+          {unpicked.length > 0 && members.length < MAX_PARTY ? (
+            <Select aria-label="Add from the customer's saved travelers" value="" onChange={(event) => addSaved(event.target.value)} className="w-auto! min-h-9! max-w-[16rem]">
+              <option value="">Add from saved travelers…</option>
+              {unpicked.map((person) => (
+                <option key={person.ref} value={person.ref}>
+                  {person.name}
+                  {person.relation ? ` (${person.relation})` : ''}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           {availableContacts.length > 0 && members.length < MAX_PARTY ? (
             <Select
               aria-label="Add traveler from contacts"
@@ -90,7 +148,7 @@ export function TripPartyPanel({
           ) : null}
           <Select aria-label="Default role for new traveler" value={newRole} onChange={(event) => setNewRole(event.target.value as PartyRole)} className="w-auto! min-h-9!">
             <option value="traveler">Traveler</option>
-            <option value="organizer">Organizer</option>
+            <option value="organizer">Lead traveler</option>
           </Select>
           <Button disabled={members.length >= MAX_PARTY} onClick={addMember}>
             <Plus className="size-4" aria-hidden />
@@ -103,7 +161,7 @@ export function TripPartyPanel({
       ) : (
         <ul className="divide-y divide-crm-line">
           {members.map((member, index) => (
-            <li key={member.id} className="grid gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_7.5rem_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] lg:items-center">
+            <li key={member.id} className="grid gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_9.5rem_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] lg:items-center">
               <Input
                 aria-label={`Traveler ${index + 1} name`}
                 placeholder="Full name"
@@ -133,7 +191,7 @@ export function TripPartyPanel({
                 onChange={(event) => patchMember(member.id, { role: event.target.value === 'organizer' ? 'organizer' : 'traveler' })}
               >
                 <option value="traveler">Traveler</option>
-                <option value="organizer">Organizer</option>
+                <option value="organizer">Lead traveler</option>
               </Select>
               <Input
                 aria-label={`Traveler ${index + 1} meal preference`}
@@ -152,6 +210,7 @@ export function TripPartyPanel({
               <IconButton label={`Remove traveler ${index + 1}`} className="justify-self-end hover:text-crm-bad!" onClick={() => removeMember(member.id)}>
                 <Trash2 className="size-4" aria-hidden />
               </IconButton>
+              {account && member.ref ? <SavedDetails member={member} account={account} /> : null}
             </li>
           ))}
         </ul>
@@ -165,5 +224,69 @@ export function TripPartyPanel({
         </div>
       ) : null}
     </Panel>
+  )
+}
+
+/** Passport details and documents for a traveler who was picked from the customer's saved list. */
+function SavedDetails({
+  member,
+  account,
+}: {
+  member: PartyMember
+  account: { email: string; documents: CustomerDocument[]; travelers: AccountTraveler[] }
+}) {
+  const person = account.travelers.find((item) => item.ref === member.ref)
+  if (!person) {
+    return <p className="text-[13px] text-crm-faint lg:col-span-full">No longer on the customer's saved travelers.</p>
+  }
+  const passport = person.passport
+  const readiness = travelReadiness(passport, account.documents, person.ref)
+  const docs = account.documents.filter((doc) => (doc.holderId || 'self') === person.ref)
+  const gender = GENDERS.find((item) => item.id === passport.gender)?.label
+  const facts = [
+    ['Passport', passport.passportNumber],
+    ['Issued', [passport.passportIssuePlace, passport.passportIssueDate ? formatDay(passport.passportIssueDate, true) : ''].filter(Boolean).join(', ')],
+    ['Expires', passport.passportExpiry ? formatDay(passport.passportExpiry, true) : ''],
+    ['Born', passport.dob ? formatDay(passport.dob, true) : ''],
+    ['Nationality', passport.nationality],
+    ['Gender', gender ?? ''],
+  ] as const
+  return (
+    <div className="rounded-lg bg-crm-canvas px-3.5 py-3 lg:col-span-full">
+      <div className="flex flex-wrap items-center gap-2">
+        {readiness.ready ? (
+          <Badge tone="ok">
+            <CheckCircle2 className="size-3" aria-hidden />
+            Ready for international travel
+          </Badge>
+        ) : (
+          <Badge tone="warn">Missing: {readiness.missing.join(', ')}</Badge>
+        )}
+        <span className="text-[13px] text-crm-faint">{member.ref === 'self' ? 'Account holder' : person.relation || 'Saved traveler'}</span>
+      </div>
+      <dl className="mt-2.5 grid grid-cols-2 gap-x-5 gap-y-2 text-[13px] sm:grid-cols-3 lg:grid-cols-6">
+        {facts.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-crm-faint">{label}</dt>
+            <dd className={value ? 'truncate font-semibold text-crm-ink' : 'text-crm-faint'}>{value || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      {docs.length > 0 ? (
+        <ul className="mt-2.5 flex flex-wrap gap-1.5">
+          {docs.map((doc) => (
+            <li key={doc.id}>
+              <a
+                href={`/api/crm/contact-file?email=${encodeURIComponent(account.email)}&doc=${encodeURIComponent(doc.id)}`}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-crm-line bg-crm-panel px-2.5 text-xs font-semibold text-crm-ink hover:bg-crm-sunken"
+              >
+                <FileText className="size-3.5 text-crm-soft" aria-hidden />
+                {CUSTOMER_DOC_KINDS.find((item) => item.id === doc.kind)?.label ?? doc.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   )
 }

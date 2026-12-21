@@ -256,6 +256,19 @@ export async function updateTripSelfProfile(id: string, phone: string, meal: str
   return body.trip as TravelerTrip
 }
 
+/** Sets who is on a trip from the saved travelers. `lead` is one of `travelers`: 'self' or a saved companion id. */
+export async function setTripTravelers(id: string, travelers: string[], lead: string): Promise<TravelerTrip> {
+  const response = await fetch('/api/traveler/trips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, action: 'set_travelers', travelers, lead }),
+  })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok || !body.trip) throw new Error(typeof body.error === 'string' ? body.error : 'The travelers did not save.')
+  return body.trip as TravelerTrip
+}
+
 export async function sendTravelerTripMessage(id: string, text: string): Promise<TravelerTrip> {
   const response = await fetch('/api/traveler/trips', {
     method: 'POST',
@@ -333,7 +346,7 @@ export async function deleteCustomerDocument(docId: string): Promise<TravelerAcc
 }
 
 export async function saveTravelerProfile(
-  patch: Partial<Pick<TravelerProfile, 'name' | 'phone' | 'departureCity' | 'meal' | 'room' | 'emergencyName' | 'emergencyPhone'>>,
+  patch: Partial<Pick<TravelerProfile, 'name' | 'phone' | 'departureCity' | 'meal' | 'room' | 'emergencyName' | 'emergencyPhone' | 'passport'>>,
 ): Promise<TravelerAccountState> {
   const response = await fetch('/api/traveler/account', {
     method: 'PATCH',

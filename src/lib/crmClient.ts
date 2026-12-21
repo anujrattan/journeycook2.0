@@ -1,5 +1,5 @@
 import type { CrmLead, PriorityId, StageId, TripBriefPatch } from '../../shared/crm'
-import type { CustomerDocument, PortalContact } from '../../shared/travelerAccount'
+import type { AccountTraveler, CustomerDocument, PortalContact } from '../../shared/travelerAccount'
 
 export type { CustomerDocument, PortalContact }
 
@@ -234,6 +234,15 @@ export async function fetchContactDocuments(email: string): Promise<CustomerDocu
   if (!response.ok) throw refuse(response, body, 'Customer documents could not be loaded.')
   const docs = (body as { documents?: CustomerDocument[] }).documents
   return Array.isArray(docs) ? docs : []
+}
+
+/** A customer's vault documents and saved travelers (with passport details), for the trip page. */
+export async function fetchContactFile(email: string): Promise<{ documents: CustomerDocument[]; travelers: AccountTraveler[] }> {
+  const response = await fetch(`/api/crm/contact-file?email=${encodeURIComponent(email)}`)
+  const body = await readBody(response)
+  if (!response.ok) throw refuse(response, body, 'Customer details could not be loaded.')
+  const typed = body as { documents?: CustomerDocument[]; travelers?: AccountTraveler[] }
+  return { documents: Array.isArray(typed.documents) ? typed.documents : [], travelers: Array.isArray(typed.travelers) ? typed.travelers : [] }
 }
 
 export async function copyContactDocumentToTrip(email: string, docId: string, leadId: string): Promise<CrmLead> {
