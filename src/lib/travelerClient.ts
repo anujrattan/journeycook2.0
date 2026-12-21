@@ -1,13 +1,56 @@
+import { useEffect, useSyncExternalStore } from 'react'
 import type { TravelerTrip } from '../../shared/journey'
+import type { RecentItem, SavedCompanion, SavedItem, TravelerEnquiry, TravelerProfile } from '../../shared/travelerAccount'
+
+export type { RecentItem, SavedCompanion, SavedItem, TravelerEnquiry, TravelerProfile }
 
 export class TravelerSignedOut extends Error {
   constructor() {
-    super('Sign in to see your trips.')
+    super('Sign in to continue.')
     this.name = 'TravelerSignedOut'
   }
 }
 
-async function read(response: Response): Promise<Record<string, unknown>> {
+export class TravelerAuthError extends Error {
+  code?: string
+  constructor(message: string, code?: string) {
+    super(message)
+    this.name = 'TravelerAuthError'
+    this.code = code
+  }
+}
+
+export type TravelerAccountState = {
+  ready: boolean
+  email: string | null
+  profile: TravelerProfile | null
+  saved: SavedItem[]
+  recent: RecentItem[]
+  companions: SavedCompanion[]
+}
+
+let state: TravelerAccountState = {
+  ready: false,
+  email: null,
+  profile: null,
+  saved: [],
+  recent: [],
+  companions: [],
+}
+let initPromise: Promise<unknown> | null = null
+const listeners = new Set<() => void>()
+
+function emit(next: TravelerAccountState) {
+  state = next
+  listeners.forEach((listener) => listener())
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+async function readJson(response: Response): Promise<Record<string, unknown>> {
   try {
     return (await response.json()) as Record<string, unknown>
   } catch {
@@ -15,27 +58,53 @@ async function read(response: Response): Promise<Record<string, unknown>> {
   }
 }
 
-function message(body: Record<string, unknown>, fallback: string): string {
-  return typeof body.error === 'string' && body.error ? body.error : fallback
+function applyAccountPayload(body: Record<string, unknown>) {
+  const email = typeof body.email === 'string' ? body.email : null
+  const profile = (body.profile as TravelerProfile | null | undefined) ?? null
+  const saved = Array.isArray(body.saved) ? (body.saved as SavedItem[]) : []
+  const recent = Array.isArray(body.recent) ? (body.recent as RecentItem[]) : []
+  const companions = Array.isArray(body.companions) ? (body.companions as SavedCompanion[]) : []
+  emit({ ready: true, email, profile, saved, recent, companions })
+  return { email, profile, saved, recent, companions }
 }
 
-export async function travelerSession(): Promise<string | null> {
+export function clearTravelerState() {
+  emit({ ready: true, email: null, profile: null, saved: [], recent: [], companions: [] })
+}
+
+export async function refreshTravelerSession(): Promise<TravelerAccountState> {
+  try {
+    const response = await fetch('/api/traveler/session')
+    if (!response.ok) {
+      clearTravelerState()
+      return state
+    }
+    const body = await readJson(response)
+    applyAccountPayload(body)
+    return state
+  } catch {
+    clearTravelerState()
+    return state
+  }
+}
+
+export function useTravelerAuth(): TravelerAccountState {
+  useEffect(() => {
+    if (!state.ready && !initPromise) {
+      initPromise = refreshTravelerSession().finally(() => {
+        initPromise = null
+      })
+    }
+  }, [])
+  return useSyncExternalStore(subscribe, () => state, () => state)
+}
+
+export async function travelerSession(): Promise<string> {
   const response = await fetch('/api/traveler/session')
-  if (response.status === 401) return null
-  const body = await read(response)
-  if (!response.ok || typeof body.email !== 'string') throw new Error(message(body, 'Your trips could not be opened.'))
+  const body = await readJson(response)
+  if (!response.ok || typeof body.email !== 'string') throw new TravelerSignedOut()
+  applyAccountPayload(body)
   return body.email
-}
-
-export async function requestTripLink(email: string): Promise<string> {
-  const response = await fetch('/api/traveler/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  })
-  const body = await read(response)
-  if (!response.ok) throw new Error(message(body, 'The link could not be sent.'))
-  return typeof body.message === 'string' ? body.message : 'If that email has a trip with us, the link is on its way.'
 }
 
 export async function openTripLink(token: string): Promise<string> {
@@ -44,32 +113,204 @@ export async function openTripLink(token: string): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token }),
   })
-  const body = await read(response)
-  if (response.status === 401) throw new TravelerSignedOut()
-  if (!response.ok || typeof body.email !== 'string') throw new Error(message(body, 'That link has expired. Ask for another.'))
+  const body = await readJson(response)
+  if (!response.ok || typeof body.email !== 'string') {
+    throw new TravelerAuthError(
+      typeof body.error === 'string' ? body.error : 'That link has expired. Sign in or ask for another.',
+    )
+  }
+  applyAccountPayload(body)
   return body.email
 }
 
+export async function signInTraveler(email: string, password: string): Promise<TravelerAccountState> {
+  const response = await fetch('/api/traveler/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'login', email, password }),
+  })
+  const body = await readJson(response)
+  if (!response.ok || typeof body.email !== 'string') {
+    throw new TravelerAuthError(
+      typeof body.error === 'string' ? body.error : 'Those details do not match.',
+      typeof body.code === 'string' ? body.code : undefined,
+    )
+  }
+  applyAccountPayload(body)
+  return state
+}
+
+export async function signUpTraveler(
+  name: string,
+  email: string,
+  password: string,
+): Promise<{ needsVerification: boolean; message?: string; email: string }> {
+  const response = await fetch('/api/traveler/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'signup', name, email, password }),
+  })
+  const body = await readJson(response)
+  if (!response.ok) {
+    throw new TravelerAuthError(
+      typeof body.error === 'string' ? body.error : 'Could not create your account.',
+      typeof body.code === 'string' ? body.code : undefined,
+    )
+  }
+  const needsVerification = body.needsVerification !== false
+  if (!needsVerification && typeof body.email === 'string') {
+    applyAccountPayload(body)
+  }
+  return {
+    needsVerification,
+    message: typeof body.message === 'string' ? body.message : undefined,
+    email: typeof body.email === 'string' ? body.email : email,
+  }
+}
+
+export async function resendTravelerVerification(email: string): Promise<string> {
+  const response = await fetch('/api/traveler/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'resend', email }),
+  })
+  const body = await readJson(response)
+  return typeof body.message === 'string' ? body.message : 'If that account needs verification, a link has been sent.'
+}
+
+export async function requestTravelerPasswordReset(email: string): Promise<string> {
+  const response = await fetch('/api/traveler/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'reset', email }),
+  })
+  const body = await readJson(response)
+  return typeof body.message === 'string' ? body.message : 'If an account exists for that email, a reset link is on its way.'
+}
+
+export async function requestTripLink(email: string): Promise<string> {
+  const response = await fetch('/api/traveler/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  const body = await readJson(response)
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'The link could not be sent.')
+  return typeof body.message === 'string' ? body.message : 'If that email has a trip with us, the link is on its way.'
+}
+
 export async function travelerSignOut(): Promise<void> {
-  await fetch('/api/traveler/session', { method: 'DELETE' })
+  await fetch('/api/traveler/session', { method: 'DELETE' }).catch(() => undefined)
+  clearTravelerState()
+}
+
+export async function loadDashboardData(): Promise<{ trips: TravelerTrip[]; enquiries: TravelerEnquiry[] }> {
+  const response = await fetch('/api/traveler/trips')
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Your trips could not be loaded.')
+  return {
+    trips: Array.isArray(body.trips) ? (body.trips as TravelerTrip[]) : [],
+    enquiries: Array.isArray(body.enquiries) ? (body.enquiries as TravelerEnquiry[]) : [],
+  }
 }
 
 export async function loadTrips(): Promise<TravelerTrip[]> {
-  const response = await fetch('/api/traveler/trips')
-  const body = await read(response)
-  if (response.status === 401) throw new TravelerSignedOut()
-  if (!response.ok || !Array.isArray(body.trips)) throw new Error(message(body, 'Your trips could not be loaded.'))
-  return body.trips as TravelerTrip[]
+  return (await loadDashboardData()).trips
 }
 
 export async function actOnTrip(id: string, action: string, note?: string): Promise<TravelerTrip> {
   const response = await fetch('/api/traveler/trips', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, action, note: note ?? '' }),
+    body: JSON.stringify({ id, action, note }),
   })
-  const body = await read(response)
+  const body = await readJson(response)
   if (response.status === 401) throw new TravelerSignedOut()
-  if (!response.ok || !body.trip || typeof body.trip !== 'object') throw new Error(message(body, 'That did not save.'))
+  if (!response.ok || !body.trip) throw new Error(typeof body.error === 'string' ? body.error : 'That did not save.')
   return body.trip as TravelerTrip
+}
+
+export async function updateTripSelfProfile(id: string, phone: string, meal: string): Promise<TravelerTrip> {
+  const response = await fetch('/api/traveler/trips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, action: 'update_profile', phone, meal }),
+  })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok || !body.trip) throw new Error(typeof body.error === 'string' ? body.error : 'That did not save.')
+  return body.trip as TravelerTrip
+}
+
+export async function sendTravelerTripMessage(id: string, text: string): Promise<TravelerTrip> {
+  const response = await fetch('/api/traveler/trips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, action: 'send_message', text }),
+  })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok || !body.trip) throw new Error(typeof body.error === 'string' ? body.error : 'Your message could not be sent.')
+  return body.trip as TravelerTrip
+}
+
+export async function saveTravelerCompanions(companions: SavedCompanion[]): Promise<TravelerAccountState> {
+  const response = await fetch('/api/traveler/companions', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ companions }),
+  })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not save travelers.')
+  applyAccountPayload({ ...body, email: state.email })
+  return state
+}
+
+export async function saveTravelerProfile(
+  patch: Partial<Pick<TravelerProfile, 'name' | 'phone' | 'departureCity' | 'meal' | 'room' | 'emergencyName' | 'emergencyPhone'>>,
+): Promise<TravelerAccountState> {
+  const response = await fetch('/api/traveler/account', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Your profile did not save.')
+  applyAccountPayload({ ...body, email: state.email })
+  return state
+}
+
+export async function toggleSavedItem(kind: 'package' | 'destination', slug: string): Promise<boolean> {
+  const response = await fetch('/api/traveler/saved', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, slug }),
+  })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not update saved items.')
+  const saved = Array.isArray(body.saved) ? (body.saved as SavedItem[]) : state.saved
+  emit({ ...state, saved })
+  return body.active === true
+}
+
+export function trackRecentView(kind: 'package' | 'destination', slug: string): void {
+  if (!state.email) return
+  void fetch('/api/traveler/recent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, slug }),
+    keepalive: true,
+  })
+    .then(async (response) => {
+      if (!response.ok) return
+      const body = await readJson(response)
+      if (Array.isArray(body.recent)) {
+        emit({ ...state, recent: body.recent as RecentItem[] })
+      }
+    })
+    .catch(() => undefined)
 }

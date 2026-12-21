@@ -122,8 +122,8 @@ export async function readDeskSession(request: Request, secret: string | undefin
   const signature = fromBase64Url(token.slice(dot + 1))
   const raw = payload ? fromBase64Url(payload) : null
   if (!signature || !raw) return null
-  let email = ''
-  let exp = 0
+  let email: string
+  let exp: number
   try {
     const parsed = JSON.parse(new TextDecoder().decode(raw)) as { email?: unknown; exp?: unknown }
     if (typeof parsed.email !== 'string' || typeof parsed.exp !== 'number') return null

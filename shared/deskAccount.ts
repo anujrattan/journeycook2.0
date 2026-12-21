@@ -356,9 +356,14 @@ export async function saveDeskProfile(
   if ('ok' in current) return current
   const user = await userById(resolved.url, resolved.serviceKey, current.userId)
   const metadata = { ...(user?.user_metadata ?? {}) }
+  const nextName = clip(input.name, 80)
+  const parts = nextName ? nextName.split(/\s+/) : []
+  const nextFirst = clip(parts[0] ?? '', 40)
+  const nextLast = clip(parts.slice(1).join(' '), 40)
   metadata.desk_profile = {
     ...(typeof metadata.desk_profile === 'object' && metadata.desk_profile ? metadata.desk_profile : {}),
-    name: clip(input.name, 80),
+    name: nextName,
+    ...(nextName ? { firstName: nextFirst, lastName: nextLast } : {}),
     designation: clip(input.designation, 80),
     phone: clip(input.phone, 40),
     emergencyName: clip(input.emergencyName, 80),
@@ -527,11 +532,44 @@ function sortPeople(people: DeskPerson[]): DeskPerson[] {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code >= 0 && code <= 0x1f) return true
+  }
+  return false
+}
+
 function personName(value: unknown): string {
   if (typeof value !== 'string') return ''
   const name = value.trim().replace(/\s+/g, ' ')
-  if (!name || name.length > 40 || /[\u0000-\u001f]/.test(name)) return ''
+  if (!name || name.length > 40 || hasControlChar(name)) return ''
   return name
+}
+
+export type DeskAssignee = {
+  email: string
+  name: string
+  designation: string
+}
+
+/** Active desk members for assignment dropdowns (safe for non-admin agents). */
+export async function listDeskAssignees(env: Env): Promise<{ team: DeskAssignee[] } | DeskFailure> {
+  const resolved = config(env)
+  if ('missing' in resolved) {
+    return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
+  }
+  const users = await listUsers(resolved.url, resolved.serviceKey)
+  if (!users) return { ok: false, status: 502, error: 'The team could not be loaded.' }
+  const team = users
+    .filter((user) => isDesk(user) && user.email && !(isDisabled(user) && !isOwner(env, user.email)))
+    .map((user) => {
+      const names = namesFrom(user)
+      const email = normalize(user.email ?? '')
+      return { email, name: names.name || email, designation: names.designation }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return { team }
 }
 
 export async function listDeskStaff(env: Env): Promise<{ starterPassword: string; people: DeskPerson[] } | DeskFailure> {

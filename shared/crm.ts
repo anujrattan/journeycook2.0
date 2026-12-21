@@ -51,6 +51,8 @@ export type DeskState = {
   owner: string | null
   /** Set the first time someone opens the enquiry. Until then the queue shows New. */
   openedAt: string | null
+  /** Optional reason recorded when moved to Lost or Cancelled. */
+  outcomeReason: string | null
   touches: Touch[]
 }
 
@@ -72,6 +74,11 @@ export type LeadBooking = {
   destination: string | null
   start: string | null
   end: string | null
+  total: number | null
+  paid: number | null
+  quoteAmount: number | null
+  dmcAmount: number | null
+  quoteStatus: string | null
 }
 
 export type CrmLead = {
@@ -134,7 +141,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 export function emptyDesk(): DeskState {
-  return { followUpOn: null, priority: 'routine', owner: null, openedAt: null, touches: [] }
+  return { followUpOn: null, priority: 'routine', owner: null, openedAt: null, outcomeReason: null, touches: [] }
 }
 
 export function readDesk(additional: unknown): DeskState {
@@ -149,6 +156,7 @@ export function readDesk(additional: unknown): DeskState {
     priority: priority && isPriority(priority) ? priority : 'routine',
     owner: text(desk.owner),
     openedAt: instantOrNull(text(desk.openedAt)),
+    outcomeReason: text(desk.outcomeReason),
     touches,
   }
 }
@@ -189,8 +197,35 @@ export function withDesk(additional: unknown, desk: DeskState): Record<string, u
     priority: desk.priority,
     owner: desk.owner,
     openedAt: desk.openedAt,
+    outcomeReason: desk.outcomeReason,
     touches: desk.touches.slice(-30),
   }
+  return base
+}
+
+export type TripBriefPatch = {
+  title?: string | null
+  destination?: string | null
+  month?: string | null
+  party?: string | null
+  budget?: string | null
+  offer?: string | null
+  groupType?: string | null
+}
+
+/** Merge editable trip brief fields into additional_data without disturbing desk/journey keys. */
+export function withTripBrief(additional: unknown, patch: TripBriefPatch): Record<string, unknown> {
+  const base = record(additional) ? { ...record(additional)! } : {}
+  if (patch.title !== undefined) base.package_title = text(patch.title)
+  if (patch.destination !== undefined) base.destination = text(patch.destination)
+  if (patch.month !== undefined) base.preferred_month = text(patch.month)
+  if (patch.party !== undefined) {
+    base.travelers = text(patch.party)
+    if ('group_size' in base) base.group_size = text(patch.party)
+  }
+  if (patch.budget !== undefined) base.budget_per_head = text(patch.budget)
+  if (patch.offer !== undefined) base.offer_title = text(patch.offer)
+  if (patch.groupType !== undefined) base.group_type = text(patch.groupType)
   return base
 }
 
@@ -228,8 +263,10 @@ export function shapeLead(row: LeadRow): CrmLead {
 }
 
 function readBooking(additional: unknown): LeadBooking | null {
-  const trip = readJourney(additional).trip
+  const journey = readJourney(additional)
+  const trip = journey.trip
   if (!trip) return null
+  const quote = journey.quote
   return {
     contactEmail: trip.contactEmail,
     title: trip.title,
@@ -237,6 +274,11 @@ function readBooking(additional: unknown): LeadBooking | null {
     destination: trip.destination,
     start: trip.start,
     end: trip.end,
+    total: trip.total,
+    paid: trip.paid,
+    quoteAmount: quote?.amount ?? null,
+    dmcAmount: quote?.dmcAmount ?? null,
+    quoteStatus: quote?.status ?? null,
   }
 }
 

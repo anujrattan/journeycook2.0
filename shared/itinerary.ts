@@ -1,11 +1,15 @@
 import {
   cleanDay,
+  cleanMember,
+  cleanPayment,
   type DocumentKind,
   type Journey,
   type JourneyActivity,
   type JourneyDay,
   type JourneyDocument,
+  type JourneyPayment,
   type JourneyQuote,
+  type PartyMember,
   sharedByDefault,
 } from './journey'
 
@@ -212,14 +216,12 @@ export function applyTravelerAction(
 
 export function addVoucher(
   journey: Journey,
-  document: { leadId: string; name: string; kind: DocumentKind; now: string },
+  document: { leadId: string; name: string; kind: DocumentKind; now: string; shared?: boolean },
 ): { journey: Journey; document: JourneyDocument } | { error: string } {
   if (!journey.trip) return { error: 'Open a trip before adding a voucher.' }
   if (journey.quote?.status !== 'accepted' || journey.plan.status !== 'dated') {
     return { error: 'Vouchers are added after the itinerary is dated.' }
   }
-  const allowed: DocumentKind[] = ['flight', 'hotel', 'activity', 'visa']
-  if (!allowed.includes(document.kind)) return { error: 'Choose flight, hotel, activity, or visa.' }
   const name = document.name.trim().slice(0, 180)
   if (!name) return { error: 'Name the file.' }
   const id = crypto.randomUUID()
@@ -227,11 +229,135 @@ export function addVoucher(
     id,
     name,
     kind: document.kind,
-    shared: sharedByDefault(document.kind),
+    shared: document.shared ?? sharedByDefault(document.kind),
     path: `trips/${document.leadId}/${id}`,
     uploadedAt: document.now,
   }
   return { journey: { ...journey, documents: [...journey.documents, created].slice(0, 40) }, document: created }
+}
+
+/** Reopen a sent or approved itinerary for revision while preserving all existing days. */
+export function reviseItinerary(journey: Journey): { journey: Journey } | { error: string } {
+  if (!journey.trip) return { error: 'Open a trip before revising the itinerary.' }
+  if (journey.plan.status === 'draft' || journey.plan.status === 'changes_requested') {
+    return { error: 'This itinerary is already open for editing.' }
+  }
+  return {
+    journey: {
+      ...journey,
+      plan: {
+        status: 'draft',
+        changeNote: journey.plan.changeNote,
+        proposedAt: null,
+        approvedAt: null,
+      },
+    },
+  }
+}
+
+/** Reopen a sent or accepted quote for revision while preserving all figures and notes. */
+export function reviseQuote(journey: Journey): { journey: Journey } | { error: string } {
+  if (!journey.quote) return { error: 'There is no quote to revise.' }
+  if (journey.quote.status === 'draft' || journey.quote.status === 'declined') {
+    return { error: 'This quote is already open for editing.' }
+  }
+  return {
+    journey: {
+      ...journey,
+      quote: { ...journey.quote, status: 'draft' },
+    },
+  }
+}
+
+/** Update top-level trip metadata (status, title, destination) without resetting dates or payments. */
+export function updateTripDetails(
+  journey: Journey,
+  patch: { status?: string; title?: string; destination?: string | null },
+): { journey: Journey } | { error: string } {
+  if (!journey.trip) return { error: 'Open a trip before updating it.' }
+  const allowedStatuses = new Set(['preparing', 'ready', 'traveling', 'completed', 'cancelled'])
+  const nextStatus = patch.status !== undefined ? patch.status : journey.trip.status
+  if (!allowedStatuses.has(nextStatus)) return { error: 'Choose a valid trip status.' }
+  const nextTitle = patch.title !== undefined ? patch.title.trim().slice(0, 160) : journey.trip.title
+  if (!nextTitle) return { error: 'Enter a trip title.' }
+  const nextDestination =
+    patch.destination !== undefined ? (patch.destination?.trim().slice(0, 120) || null) : journey.trip.destination
+  return {
+    journey: {
+      ...journey,
+      trip: {
+        ...journey.trip,
+        status: nextStatus as Journey['trip'] extends infer T ? (T extends { status: infer S } ? S : never) : never,
+        title: nextTitle,
+        destination: nextDestination,
+      },
+    },
+  }
+}
+
+/** Toggle whether a document is visible to the traveler. */
+export function setDocumentShared(
+  journey: Journey,
+  docId: string,
+  shared: boolean,
+): { journey: Journey; document: JourneyDocument } | { error: string } {
+  const index = journey.documents.findIndex((item) => item.id === docId)
+  if (index === -1) return { error: 'That file is not on this trip.' }
+  const updated = { ...journey.documents[index]!, shared }
+  const documents = [...journey.documents]
+  documents[index] = updated
+  return { journey: { ...journey, documents }, document: updated }
+}
+
+/** Remove a document record from a journey. */
+export function removeDocument(
+  journey: Journey,
+  docId: string,
+): { journey: Journey; document: JourneyDocument } | { error: string } {
+  const found = journey.documents.find((item) => item.id === docId)
+  if (!found) return { error: 'That file is not on this trip.' }
+  return {
+    journey: { ...journey, documents: journey.documents.filter((item) => item.id !== docId) },
+    document: found,
+  }
+}
+
+/** Save the trip's traveler party list (names, emails, phones, meals, rooms, roles). */
+export function saveParty(
+  journey: Journey,
+  members: PartyMember[],
+): { journey: Journey } | { error: string } {
+  if (!journey.trip) return { error: 'Open a trip before updating travelers.' }
+  if (!Array.isArray(members)) return { error: 'Travelers could not be read.' }
+  const party = members
+    .map(cleanMember)
+    .filter((member) => member.name.trim().length > 0)
+    .slice(0, 30)
+  return { journey: { ...journey, party } }
+}
+
+/** Save total price and payment ledger; paid auto-sums recorded payments when present. */
+export function savePayments(
+  journey: Journey,
+  input: { total: number | null; paid: number | null; payments: JourneyPayment[] },
+): { journey: Journey } | { error: string } {
+  if (!journey.trip) return { error: 'Open a trip before updating payments.' }
+  if (!Array.isArray(input.payments)) return { error: 'Payments could not be read.' }
+  const payments = input.payments
+    .map(cleanPayment)
+    .filter((item): item is JourneyPayment => item !== null)
+    .slice(0, 40)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const total = input.total !== null && Number.isFinite(input.total) && input.total >= 0 ? Math.round(input.total) : null
+  const manualPaid = input.paid !== null && Number.isFinite(input.paid) && input.paid >= 0 ? Math.round(input.paid) : null
+  const paid = payments.length > 0 ? payments.reduce((sum, item) => sum + item.amount, 0) : manualPaid
+  return {
+    journey: {
+      ...journey,
+      trip: { ...journey.trip, total, paid },
+      payments,
+    },
+  }
 }
 
 function daysLocked(journey: Journey): string | null {

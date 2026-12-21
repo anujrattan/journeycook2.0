@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, Flag, Inbox, SearchX } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, Flag, Inbox, Plus, SearchX } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { STAGES, isEnquiryStage, stageHint, type CrmLead } from '../../../shared/crm'
-import { ago, cx, dueLabel, formatDay, fullName, isClosed, isDue, matchesOwner, matchesSearch, tripName, type Tone } from '../../lib/crmFormat'
+import { downloadLeadsCsv } from '../../lib/crmCsv'
+import { ago, cx, dueLabel, formatDay, fullName, isClosed, isDepartingSoon, isDue, isUnread, matchesOwner, matchesSearch, todayYmd, tripName, type Tone } from '../../lib/crmFormat'
 import { writeQuery, type CrmQuery } from '../../lib/crmQuery'
 import { FilterBar } from './FilterBar'
 import { Avatar, Button, ButtonLink, EmptyState, PageHead, Panel, StageBadge } from './ui'
@@ -29,6 +30,7 @@ export function LeadsView({
   onReload,
   onSelect,
   onOpenTrip,
+  onNewEnquiry,
 }: {
   kind: 'enquiries' | 'bookings'
   leads: CrmLead[]
@@ -39,10 +41,14 @@ export function LeadsView({
   onReload: () => void
   onSelect: (id: string) => void
   onOpenTrip: (id: string) => void
+  onNewEnquiry?: () => void
 }) {
   const bookings = kind === 'bookings'
   const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: 'received', down: true })
-  const [limit, setLimit] = useState(PAGE)
+  const filterKey = `${kind}|${query.stage}|${query.due}|${query.unread}|${query.soon}|${query.owner}|${query.q}`
+  const [paging, setPaging] = useState<{ key: string; limit: number }>({ key: filterKey, limit: PAGE })
+  const limit = paging.key === filterKey ? paging.limit : PAGE
+  const setLimit = (next: number) => setPaging({ key: filterKey, limit: next })
   const needle = query.q.trim().toLowerCase()
 
   const queue = useMemo(() => leads.filter((lead) => bookings !== isEnquiryStage(lead.status)), [bookings, leads])
@@ -51,14 +57,19 @@ export function LeadsView({
   const visible = useMemo(() => {
     const value = SORT[sort.key]
     return scoped
-      .filter((lead) => (query.due ? isDue(lead, today) : !query.stage || lead.status === query.stage))
+      .filter((lead) => {
+        if (query.due) return isDue(lead, today)
+        if (!bookings && query.unread) return isUnread(lead)
+        if (bookings && query.soon) return isDepartingSoon(lead, today)
+        return !query.stage || lead.status === query.stage
+      })
       .sort((a, b) => value(a).localeCompare(value(b)) * (sort.down ? -1 : 1))
-  }, [query.due, query.stage, scoped, sort, today])
+  }, [bookings, query.due, query.soon, query.stage, query.unread, scoped, sort, today])
 
   const elsewhere = needle ? leads.filter((lead) => bookings === isEnquiryStage(lead.status) && matchesSearch(lead, needle)).length : 0
-  const filtered = Boolean(query.stage || needle || query.due || query.owner)
+  const filtered = Boolean(query.stage || needle || query.due || query.unread || query.soon || query.owner)
   const stages = STAGES.filter((stage) => bookings !== isEnquiryStage(stage.id))
-  const hint = query.stage && !query.due ? stageHint(query.stage) : null
+  const hint = query.stage && !query.due && !query.unread && !query.soon ? stageHint(query.stage) : null
 
   function header(key: SortKey, label: string, className?: string) {
     const active = sort.key === key
@@ -84,23 +95,45 @@ export function LeadsView({
         hint={bookings ? 'Trips that have been quoted, held or confirmed.' : 'New requests. They move to Bookings once you send a quote.'}
       >
         <FilterBar query={query} leads={queue} placeholder="Search name, trip or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
+        {visible.length > 0 ? (
+          <Button onClick={() => downloadLeadsCsv(visible, `${kind}-${todayYmd()}.csv`)}>
+            <Download className="size-4" aria-hidden />
+            Export CSV
+          </Button>
+        ) : null}
+        {!bookings && onNewEnquiry ? (
+          <Button variant="primary" onClick={onNewEnquiry}>
+            <Plus className="size-4" aria-hidden />
+            New enquiry
+          </Button>
+        ) : null}
       </PageHead>
 
       <div className="mt-6 flex flex-wrap gap-1.5" role="group" aria-label="Filter by stage">
-        <Tab pressed={!query.stage && !query.due} count={scoped.length} onClick={() => onQuery({ stage: '', due: false })}>
+        <Tab pressed={!query.stage && !query.due && !query.unread && !query.soon} count={scoped.length} onClick={() => onQuery({ stage: '', due: false, unread: false, soon: false })}>
           All
         </Tab>
+        {!bookings ? (
+          <Tab pressed={query.unread && !query.due} count={scoped.filter(isUnread).length} onClick={() => onQuery({ unread: !query.unread, stage: '', due: false, soon: false })}>
+            Unread
+          </Tab>
+        ) : null}
         {stages.map((stage) => (
           <Tab
             key={stage.id}
-            pressed={query.stage === stage.id && !query.due}
+            pressed={query.stage === stage.id && !query.due && !query.unread && !query.soon}
             count={scoped.filter((lead) => lead.status === stage.id).length}
-            onClick={() => onQuery({ stage: stage.id, due: false })}
+            onClick={() => onQuery({ stage: stage.id, due: false, unread: false, soon: false })}
           >
             {stage.id}
           </Tab>
         ))}
-        <Tab pressed={query.due} tone="bad" count={scoped.filter((lead) => isDue(lead, today)).length} onClick={() => onQuery({ due: !query.due, stage: '' })}>
+        {bookings ? (
+          <Tab pressed={query.soon && !query.due} count={scoped.filter((lead) => isDepartingSoon(lead, today)).length} onClick={() => onQuery({ soon: !query.soon, stage: '', due: false, unread: false })}>
+            Departing soon
+          </Tab>
+        ) : null}
+        <Tab pressed={query.due} tone="bad" count={scoped.filter((lead) => isDue(lead, today)).length} onClick={() => onQuery({ due: !query.due, stage: '', unread: false, soon: false })}>
           Follow-up due
         </Tab>
       </div>
@@ -119,11 +152,11 @@ export function LeadsView({
               }
             >
               {elsewhere > 0 ? (
-                <Button variant="primary" onClick={() => onQuery({ section: bookings ? 'enquiries' : 'bookings', stage: '', due: false, owner: '' })}>
+                <Button variant="primary" onClick={() => onQuery({ section: bookings ? 'enquiries' : 'bookings', stage: '', due: false, unread: false, soon: false, owner: '' })}>
                   Show in {bookings ? 'Enquiries' : 'Bookings'}
                 </Button>
               ) : null}
-              <Button onClick={() => onQuery({ stage: '', q: '', due: false, owner: '' })}>Clear filters</Button>
+              <Button onClick={() => onQuery({ stage: '', q: '', due: false, unread: false, soon: false, owner: '' })}>Clear filters</Button>
             </EmptyState>
           ) : (
             <EmptyState

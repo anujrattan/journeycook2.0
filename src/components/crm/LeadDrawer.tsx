@@ -1,7 +1,7 @@
-import { Mail, MessageCircle, Phone, Route } from 'lucide-react'
+import { Mail, MessageCircle, Pencil, Phone, Route } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { PRIORITIES, STAGES, isStage, stageHint, type CrmLead, type PriorityId } from '../../../shared/crm'
-import { DeskMustChangePassword, DeskSignedOut, saveLead } from '../../lib/crmClient'
+import { DeskConflict, DeskMustChangePassword, DeskSignedOut, saveLead } from '../../lib/crmClient'
 import { openTrip } from '../../lib/journeyClient'
 import { cx, dueLabel, formatStamp, fullName, shiftYmd, whatsappHref } from '../../lib/crmFormat'
 import { ConfirmDialog, Drawer } from './DeskModal'
@@ -32,21 +32,60 @@ export function LeadDrawer({
   const [followUpOn, setFollowUpOn] = useState(lead.desk.followUpOn ?? '')
   const [priority, setPriority] = useState<PriorityId>(lead.desk.priority)
   const [owner, setOwner] = useState(lead.desk.owner ?? '')
+  const [outcomeReason, setOutcomeReason] = useState(lead.desk.outcomeReason ?? '')
+  const [editing, setEditing] = useState(false)
+  const [firstName, setFirstName] = useState(lead.firstName)
+  const [lastName, setLastName] = useState(lead.lastName)
+  const [phone, setPhone] = useState(lead.phone ?? '')
+  const [email, setEmail] = useState(lead.email ?? '')
+  const [whatsappSame, setWhatsappSame] = useState(lead.whatsappSame)
+  const [company, setCompany] = useState(lead.company ?? '')
+  const [tripTitle, setTripTitle] = useState(lead.trip.title ?? '')
+  const [destination, setDestination] = useState(lead.trip.destination ?? '')
+  const [month, setMonth] = useState(lead.trip.month ?? '')
+  const [party, setParty] = useState(lead.trip.party ?? '')
+  const [budget, setBudget] = useState(lead.trip.budget ?? '')
+  const [groupType, setGroupType] = useState(lead.trip.groupType ?? '')
+  const [ask, setAsk] = useState(lead.trip.ask ?? '')
+  const [message, setMessage] = useState(lead.message ?? '')
   const [saving, setSaving] = useState(false)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
 
+  const outcomeStage = status === 'Lost' || status === 'Cancelled'
+  const detailsDirty =
+    firstName.trim() !== lead.firstName ||
+    lastName.trim() !== lead.lastName ||
+    (phone.trim() || null) !== lead.phone ||
+    (email.trim().toLowerCase() || null) !== (lead.email?.trim().toLowerCase() ?? null) ||
+    whatsappSame !== lead.whatsappSame ||
+    (company.trim() || null) !== lead.company ||
+    (tripTitle.trim() || null) !== lead.trip.title ||
+    (destination.trim() || null) !== lead.trip.destination ||
+    (month.trim() || null) !== lead.trip.month ||
+    (party.trim() || null) !== lead.trip.party ||
+    (budget.trim() || null) !== lead.trip.budget ||
+    (groupType.trim() || null) !== lead.trip.groupType ||
+    (ask.trim() || null) !== lead.trip.ask ||
+    (message.trim() || null) !== lead.message
+
   const dirty =
     status !== lead.status ||
     (notes.trim() || null) !== lead.notes ||
     (followUpOn || null) !== lead.desk.followUpOn ||
     priority !== lead.desk.priority ||
-    (owner.trim() || null) !== lead.desk.owner
+    (owner.trim() || null) !== lead.desk.owner ||
+    (outcomeStage && (outcomeReason.trim() || null) !== lead.desk.outcomeReason) ||
+    detailsDirty
 
   const name = fullName(lead)
-  const whatsapp = lead.phone ? whatsappHref(lead.phone) : null
+  const tripLabel = lead.booking?.title || lead.trip.title || lead.trip.destination || ''
+  const waText = tripLabel
+    ? `Hi ${lead.firstName || name}, following up from JourneyCook regarding your ${tripLabel} enquiry.`
+    : `Hi ${lead.firstName || name}, reaching out from JourneyCook regarding your holiday enquiry.`
+  const whatsapp = lead.phone ? whatsappHref(lead.phone, waText) : null
   const statusOptions = isStage(lead.status) ? STAGES : [{ id: lead.status, hint: '' }, ...STAGES]
   // The server needs all three before it will open a trip.
   const canOpenTrip = Boolean(lead.email && lead.phone && `${lead.firstName}${lead.lastName}`.trim())
@@ -61,25 +100,52 @@ export function LeadDrawer({
   function caught(reason: unknown, fallback: string) {
     if (reason instanceof DeskSignedOut) onLocked('signed-out')
     else if (reason instanceof DeskMustChangePassword) onLocked('password')
+    else if (reason instanceof DeskConflict) setError(reason.message)
     else setError(reason instanceof Error ? reason.message : fallback)
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (detailsDirty && !firstName.trim()) {
+      setError('Enter a first name.')
+      return
+    }
     setSaving(true)
     setError(null)
     setSaved(false)
     try {
-      onLead(
-        await saveLead({
-          id: lead.id,
-          status,
-          notes: notes.trim() || null,
-          followUpOn: followUpOn || null,
-          priority,
-          owner: owner.trim() || null,
-        }),
-      )
+      const updated = await saveLead({
+        id: lead.id,
+        status,
+        notes: notes.trim() || null,
+        followUpOn: followUpOn || null,
+        priority,
+        owner: owner.trim() || null,
+        ...(outcomeStage ? { outcomeReason: outcomeReason.trim() || null } : {}),
+        expectedUpdatedAt: lead.updatedAt,
+        ...(detailsDirty
+          ? {
+              firstName: firstName.trim(),
+              lastName: lastName.trim(),
+              phone: phone.trim() || null,
+              email: email.trim() || null,
+              whatsappSame: Boolean(phone.trim()) && whatsappSame,
+              company: company.trim() || null,
+              message: message.trim() || null,
+              ask: ask.trim() || null,
+              trip: {
+                title: tripTitle.trim() || null,
+                destination: destination.trim() || null,
+                month: month.trim() || null,
+                party: party.trim() || null,
+                budget: budget.trim() || null,
+                groupType: groupType.trim() || null,
+              },
+            }
+          : {}),
+      })
+      onLead(updated)
+      setEditing(false)
       setSaved(true)
     } catch (reason: unknown) {
       caught(reason, 'The changes did not save.')
@@ -164,22 +230,85 @@ export function LeadDrawer({
         <p className="mt-2 text-[13px] text-crm-faint">An itinerary needs the customer’s name, phone and email.</p>
       ) : null}
 
-      <Block title="Request">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
-          <Fact label="Trip">{lead.trip.title}</Fact>
-          <Fact label="Asked for">{lead.trip.ask}</Fact>
-          <Fact label="Travel month">{lead.trip.month}</Fact>
-          <Fact label="Travelers">{lead.trip.party}</Fact>
-          <Fact label="Budget per person">{lead.trip.budget}</Fact>
-          <Fact label="Group type">{lead.trip.groupType}</Fact>
-          <Fact label="Offer">{lead.trip.offer}</Fact>
-          <Fact label="Phone">{lead.phone}</Fact>
-          <Fact label="Email">{lead.email}</Fact>
-        </dl>
-        {lead.message ? (
-          <blockquote className="mt-5 rounded-lg bg-crm-sunken px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap text-crm-ink">{lead.message}</blockquote>
-        ) : null}
-      </Block>
+      <section className="mt-7 border-t border-crm-line pt-6">
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h3 className="text-[15px] font-bold">Request</h3>
+          <Button variant="ghost" onClick={() => setEditing((value) => !value)} className="-mr-2">
+            <Pencil className="size-3.5" aria-hidden />
+            {editing ? 'Done' : 'Edit'}
+          </Button>
+        </div>
+        {editing ? (
+          <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="First name" htmlFor="edit-first">
+                <Input id="edit-first" value={firstName} maxLength={80} required onChange={(event) => setFirstName(event.target.value)} />
+              </Field>
+              <Field label="Last name" htmlFor="edit-last">
+                <Input id="edit-last" value={lastName} maxLength={80} onChange={(event) => setLastName(event.target.value)} />
+              </Field>
+              <Field label="Phone" htmlFor="edit-phone">
+                <Input id="edit-phone" type="tel" value={phone} maxLength={40} onChange={(event) => setPhone(event.target.value)} />
+              </Field>
+              <Field label="Email" htmlFor="edit-email">
+                <Input id="edit-email" type="email" value={email} maxLength={180} onChange={(event) => setEmail(event.target.value)} />
+              </Field>
+            </div>
+            <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium text-crm-soft">
+              <input type="checkbox" className="size-4 accent-crm-accent" checked={whatsappSame} onChange={(event) => setWhatsappSame(event.target.checked)} />
+              WhatsApp on this phone number
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Company" htmlFor="edit-company">
+                <Input id="edit-company" value={company} maxLength={120} onChange={(event) => setCompany(event.target.value)} />
+              </Field>
+              <Field label="Asked for" htmlFor="edit-ask">
+                <Input id="edit-ask" value={ask} maxLength={120} onChange={(event) => setAsk(event.target.value)} />
+              </Field>
+              <Field label="Trip title" htmlFor="edit-trip-title">
+                <Input id="edit-trip-title" value={tripTitle} maxLength={160} onChange={(event) => setTripTitle(event.target.value)} />
+              </Field>
+              <Field label="Destination" htmlFor="edit-destination">
+                <Input id="edit-destination" value={destination} maxLength={120} onChange={(event) => setDestination(event.target.value)} />
+              </Field>
+              <Field label="Travel month" htmlFor="edit-month">
+                <Input id="edit-month" value={month} maxLength={60} onChange={(event) => setMonth(event.target.value)} />
+              </Field>
+              <Field label="Travelers" htmlFor="edit-party">
+                <Input id="edit-party" value={party} maxLength={60} onChange={(event) => setParty(event.target.value)} />
+              </Field>
+              <Field label="Budget per person" htmlFor="edit-budget">
+                <Input id="edit-budget" value={budget} maxLength={80} onChange={(event) => setBudget(event.target.value)} />
+              </Field>
+              <Field label="Group type" htmlFor="edit-group">
+                <Input id="edit-group" value={groupType} maxLength={80} onChange={(event) => setGroupType(event.target.value)} />
+              </Field>
+            </div>
+            <Field label="Customer note" htmlFor="edit-message">
+              <Textarea id="edit-message" rows={3} value={message} maxLength={4000} onChange={(event) => setMessage(event.target.value)} />
+            </Field>
+          </div>
+        ) : (
+          <>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+              <Fact label="Trip">{lead.trip.title}</Fact>
+              <Fact label="Destination">{lead.trip.destination}</Fact>
+              <Fact label="Asked for">{lead.trip.ask}</Fact>
+              <Fact label="Travel month">{lead.trip.month}</Fact>
+              <Fact label="Travelers">{lead.trip.party}</Fact>
+              <Fact label="Budget per person">{lead.trip.budget}</Fact>
+              <Fact label="Group type">{lead.trip.groupType}</Fact>
+              <Fact label="Offer">{lead.trip.offer}</Fact>
+              <Fact label="Phone">{lead.phone}</Fact>
+              <Fact label="Email">{lead.email}</Fact>
+              <Fact label={lead.status === 'Cancelled' ? 'Cancel reason' : 'Lost reason'}>{lead.desk.outcomeReason}</Fact>
+            </dl>
+            {lead.message ? (
+              <blockquote className="mt-5 rounded-lg bg-crm-sunken px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap text-crm-ink">{lead.message}</blockquote>
+            ) : null}
+          </>
+        )}
+      </section>
 
       <Block title="Manage">
         <form id="lead-form" onSubmit={onSubmit} className="grid gap-5">
@@ -207,6 +336,19 @@ export function LeadDrawer({
               ) : null}
             </div>
           </div>
+
+          {outcomeStage ? (
+            <Field label={status === 'Cancelled' ? 'Cancel reason' : 'Lost reason'} htmlFor="lead-outcome-reason" hint="Optional. Only your team sees this.">
+              <Textarea
+                id="lead-outcome-reason"
+                rows={2}
+                maxLength={500}
+                value={outcomeReason}
+                placeholder={status === 'Lost' ? 'e.g. Price too high, chose another agency' : 'e.g. Change of plans, visa refused'}
+                onChange={(event) => setOutcomeReason(event.target.value)}
+              />
+            </Field>
+          ) : null}
 
           <div>
             <Field label="Follow-up" htmlFor="lead-follow">

@@ -49,6 +49,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     headers: {
       'Content-Type': upstream.headers.get('Content-Type') || 'application/octet-stream',
       'Content-Disposition': `attachment; filename="${safe}"`,
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
     },
   })

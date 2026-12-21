@@ -16,6 +16,8 @@ export type PortalView =
       where: string | null
     }
   | { page: 'crm'; stage: string; q: string; id: string; due: boolean }
+  | { page: 'login'; verified: boolean; next: string }
+  | { page: 'dashboard'; token: string; tab: string }
   | { page: 'trips'; token: string }
   | { page: 'not-found' }
 
@@ -49,6 +51,22 @@ export function parseLocation(pathname: string, search: string): PortalView {
 
   if (parts[0] === 'destinations' && parts.length === 1) {
     return { page: 'destinations', entry: params.get('entry') ?? '' }
+  }
+
+  if (parts[0] === 'login' && parts.length === 1) {
+    return {
+      page: 'login',
+      verified: params.get('verified') === '1',
+      next: params.get('next') ?? '',
+    }
+  }
+
+  if (parts[0] === 'dashboard' && parts.length === 1) {
+    return {
+      page: 'dashboard',
+      token: params.get('token') ?? '',
+      tab: params.get('tab') ?? '',
+    }
   }
 
   if (parts[0] === 'trips' && parts.length === 1) {

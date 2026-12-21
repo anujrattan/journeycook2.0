@@ -1,4 +1,26 @@
-import type { CrmLead, PriorityId, StageId } from '../../shared/crm'
+import type { CrmLead, PriorityId, StageId, TripBriefPatch } from '../../shared/crm'
+
+export type DeskAssignee = {
+  email: string
+  name: string
+  designation: string
+}
+
+export type DeskCreate = {
+  firstName: string
+  lastName: string
+  email: string | null
+  phone: string | null
+  whatsappSame: boolean
+  company: string | null
+  message: string | null
+  ask: string | null
+  notes: string | null
+  followUpOn: string | null
+  priority: PriorityId
+  owner: string | null
+  trip: TripBriefPatch
+}
 
 export type DeskPatch = {
   id: string
@@ -7,6 +29,17 @@ export type DeskPatch = {
   followUpOn: string | null
   priority: PriorityId
   owner: string | null
+  outcomeReason?: string | null
+  expectedUpdatedAt?: string
+  firstName?: string
+  lastName?: string
+  email?: string | null
+  phone?: string | null
+  whatsappSame?: boolean
+  company?: string | null
+  message?: string | null
+  ask?: string | null
+  trip?: TripBriefPatch
 }
 
 export type DeskRole = 'admin' | 'desk'
@@ -48,9 +81,19 @@ export class DeskMustChangePassword extends Error {
   }
 }
 
+export class DeskConflict extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'DeskConflict'
+  }
+}
+
 function refuse(response: Response, body: { error?: string; missing?: string[]; code?: string }, fallback: string): Error {
   if (response.status === 401) return new DeskSignedOut()
   if (body.code === 'must_change_password') return new DeskMustChangePassword()
+  if (response.status === 409 && body.code === 'conflict') {
+    return new DeskConflict(body.error || 'Someone else updated this record. Refresh to see the latest changes.')
+  }
   if (!body.error && response.status >= 500) {
     return new Error('The server is not responding. Try again in a moment.')
   }
@@ -105,12 +148,19 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (!response.ok) throw refuse(response, body, 'The password did not change.')
 }
 
-export async function fetchLeads(): Promise<CrmLead[]> {
+export async function fetchLeadsPage(): Promise<{ leads: CrmLead[]; truncated: boolean }> {
   const response = await fetch('/api/crm')
   const body = await readBody(response)
   if (!response.ok) throw refuse(response, body, 'Your enquiries could not be loaded.')
-  const leads = (body as { leads?: CrmLead[] }).leads
-  return Array.isArray(leads) ? leads : []
+  const typed = body as { leads?: CrmLead[]; truncated?: boolean }
+  return {
+    leads: Array.isArray(typed.leads) ? typed.leads : [],
+    truncated: typed.truncated === true,
+  }
+}
+
+export async function fetchLeads(): Promise<CrmLead[]> {
+  return (await fetchLeadsPage()).leads
 }
 
 export async function openLead(id: string): Promise<CrmLead> {
@@ -126,6 +176,19 @@ export async function openLead(id: string): Promise<CrmLead> {
   return lead
 }
 
+export async function createLead(input: DeskCreate): Promise<CrmLead> {
+  const response = await fetch('/api/crm', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const body = await readBody(response)
+  if (!response.ok) throw refuse(response, body, 'The enquiry could not be created.')
+  const lead = (body as { lead?: CrmLead }).lead
+  if (!lead) throw new Error('The enquiry could not be created.')
+  return lead
+}
+
 export async function saveLead(patch: DeskPatch): Promise<CrmLead> {
   const response = await fetch('/api/crm', {
     method: 'PATCH',
@@ -137,4 +200,12 @@ export async function saveLead(patch: DeskPatch): Promise<CrmLead> {
   const lead = (body as { lead?: CrmLead }).lead
   if (!lead) throw new Error('The enquiry did not save.')
   return lead
+}
+
+export async function fetchTeamOptions(): Promise<DeskAssignee[]> {
+  const response = await fetch('/api/crm/team')
+  const body = await readBody(response)
+  if (!response.ok) throw refuse(response, body, 'The team could not be loaded.')
+  const team = (body as { team?: DeskAssignee[] }).team
+  return Array.isArray(team) ? team : []
 }

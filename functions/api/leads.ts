@@ -122,7 +122,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       return Response.json({ error: err }, { status: upstream.status, headers: corsHeaders })
     }
 
-    context.waitUntil(emailDesk(context.env as Record<string, string | undefined>, enquiryNote(body)))
+    context.waitUntil(emailDesk(context.env as unknown as Record<string, string | undefined>, enquiryNote(body)))
     return Response.json(data, { status: upstream.status, headers: corsHeaders })
   } catch {
     return Response.json(

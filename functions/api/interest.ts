@@ -15,7 +15,7 @@ function json(body: unknown, status = 200): Response {
 function allowedOrigin(request: Request): boolean {
   const origin = request.headers.get('Origin')
   if (!origin) return false
-  let host = ''
+  let host: string
   try {
     host = new URL(origin).hostname
   } catch {

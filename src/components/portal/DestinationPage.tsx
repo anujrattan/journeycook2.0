@@ -1,4 +1,5 @@
 import { ArrowRight, CalendarDays, Clock, MapPin, Plane, Plus, Stamp } from 'lucide-react'
+import { useEffect } from 'react'
 import { formatInr, packagesFor } from '../../data/catalog'
 import { cruisesFor } from '../../data/cruises'
 import { itinerariesFor } from '../../data/itineraries'
@@ -10,15 +11,24 @@ import {
   monthRange,
   type Destination,
 } from '../../data/destinations'
+import { trackRecentView, useTravelerAuth } from '../../lib/travelerClient'
 import { Carousel, shelfItem } from './Carousel'
 import { DestinationCard } from './DestinationCard'
 import { Faq } from './Faq'
 import { Link, wrap } from './Link'
 import { PackageCard } from './PackageCard'
+import { SaveButton } from './SaveButton'
 import { StickyCta } from './StickyCta'
 
 export function DestinationPage({ slug }: { slug: string }) {
+  const auth = useTravelerAuth()
   const place = findDestination(slug)
+
+  useEffect(() => {
+    if (place && auth.email) {
+      trackRecentView('destination', place.slug)
+    }
+  }, [place, auth.email])
 
   if (!place) {
     return (
@@ -64,13 +74,16 @@ export function DestinationPage({ slug }: { slug: string }) {
           </nav>
           <h1 className="mt-4 font-display text-6xl leading-[0.95] text-white sm:text-7xl lg:text-[8.5rem]">{place.name}</h1>
           <p className="mt-4 max-w-xl text-lg text-white/85 sm:text-xl">{place.tagline}</p>
-          <Link
-            href={planHref}
-            className="mt-8 inline-flex min-h-14 items-center gap-2 rounded-full bg-white px-7 text-sm font-semibold text-ink shadow-[0_16px_40px_rgba(0,0,0,0.25)] transition-colors duration-200 hover:bg-sand"
-          >
-            Plan my {place.name} trip
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link
+              href={planHref}
+              className="inline-flex min-h-14 items-center gap-2 rounded-full bg-white px-7 text-sm font-semibold text-ink shadow-[0_16px_40px_rgba(0,0,0,0.25)] transition-colors duration-200 hover:bg-sand"
+            >
+              Plan my {place.name} trip
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+            <SaveButton kind="destination" slug={place.slug} label={place.name} variant="pill" className="min-h-14! px-6!" />
+          </div>
         </div>
       </section>
 

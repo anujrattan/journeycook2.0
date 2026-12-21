@@ -1,5 +1,5 @@
 import { brand } from '../config/brand'
-import { CLOSED_STAGES, type CrmLead } from '../../shared/crm'
+import { CLOSED_STAGES, isEnquiryStage, type CrmLead } from '../../shared/crm'
 
 const { locale, timeZone, currency, dialCode } = brand.region
 
@@ -94,10 +94,13 @@ export function initials(value: string): string {
   return letters.toUpperCase()
 }
 
-export function whatsappHref(phone: string): string | null {
+export function whatsappHref(phone: string, text?: string): string | null {
   let digits = phone.replace(/\D/g, '')
   if (digits.length === 10) digits = `${dialCode}${digits}`
   if (digits.length < 11 || digits.length > 15) return null
+  if (text && text.trim()) {
+    return `https://wa.me/${digits}?text=${encodeURIComponent(text.trim())}`
+  }
   return `https://wa.me/${digits}`
 }
 
@@ -108,6 +111,18 @@ export function isClosed(status: string): boolean {
 /** A follow-up that is due today or already late, on work that is still open. */
 export function isDue(lead: CrmLead, today: string): boolean {
   return Boolean(lead.desk.followUpOn && lead.desk.followUpOn <= today && !isClosed(lead.status))
+}
+
+/** Shared unread definition used by CrmShell, Dashboard, and Enquiries filters. */
+export function isUnread(lead: CrmLead): boolean {
+  return isEnquiryStage(lead.status) && !lead.desk.openedAt
+}
+
+/** Open trips with a departure date in the next 30 days. */
+export function isDepartingSoon(lead: CrmLead, today: string): boolean {
+  if (isClosed(lead.status)) return false
+  const start = lead.booking?.start
+  return Boolean(start && start >= today && start <= shiftYmd(today, 30))
 }
 
 export function stageTone(status: string): Tone {

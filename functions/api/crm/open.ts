@@ -54,15 +54,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const now = new Date().toISOString()
     desk.openedAt = now
-    desk.owner = owner
     desk.touches = desk.touches.slice(-29)
     desk.touches.push({
       at: now,
       status: current.status ?? 'New',
       followUpOn: desk.followUpOn,
       priority: desk.priority,
-      owner,
-      note: `Opened by ${owner}`,
+      owner: desk.owner,
+      note: `Read by ${owner}`,
     })
 
     const update = await fetch(endpoint, {

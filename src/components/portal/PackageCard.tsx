@@ -2,6 +2,7 @@ import { ChevronRight, Moon } from 'lucide-react'
 import { formatInr, nightsLabel, offers, type TravelPackage } from '../../data/catalog'
 import { isGroupPlan } from '../../data/itineraries'
 import { Link } from './Link'
+import { SaveButton } from './SaveButton'
 
 /** A ready-made trip, with the nights at each stop written out. */
 export function PackageCard({
@@ -43,6 +44,7 @@ export function PackageCard({
             <Moon className="size-3" aria-hidden />
             {item.nights} nights
           </span>
+          <SaveButton kind="package" slug={item.slug} label={item.title} className="absolute right-3 bottom-3 z-10" />
           {badgeText && (
             <span className="absolute top-3 right-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-accent-dark">
               {badgeText}

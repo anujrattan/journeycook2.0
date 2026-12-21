@@ -1,13 +1,33 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, FileText, Lock, Plus, Send, Trash2, Upload } from 'lucide-react'
-import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Download, Eye, EyeOff, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2, Upload } from 'lucide-react'
+import { useEffect, useEffectEvent, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import type { DayDraft, QuoteDraft } from '../../../shared/itinerary'
-import { DOCUMENT_KINDS, type Journey, type JourneyDay } from '../../../shared/journey'
-import { DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
-import { currencySymbol, cx, formatDay, fullName, money, type Tone } from '../../lib/crmFormat'
-import { dateTrip, loadTrip, saveItinerary, saveTripQuote, uploadVoucher } from '../../lib/journeyClient'
-import { ConfirmDialog } from './DeskModal'
-import { Badge, Button, EmptyState, Fact, Field, IconButton, Input, Notice, Panel, PanelHead, Select, Skeleton, Textarea } from './ui'
+import { DOCUMENT_KINDS, TRIP_STATUSES, type DocumentKind, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripStatus } from '../../../shared/journey'
+import { DeskConflict, DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
+import { currencySymbol, cx, formatDay, fullName, money, whatsappHref, type Tone } from '../../lib/crmFormat'
+import {
+  createTripPortalLink,
+  dateTrip,
+  deleteDocument,
+  loadTrip,
+  reviseTripItinerary,
+  reviseTripQuote,
+  saveItinerary,
+  saveTripParty,
+  saveTripPayments,
+  saveTripQuote,
+  sendDeskTripMessage,
+  toggleDocumentShare,
+  updateTripMeta,
+  uploadVoucher,
+  type DeskTrip,
+} from '../../lib/journeyClient'
+import { openTripPrintView } from '../../lib/tripPrint'
+import { daysFromTemplate, listTripTemplates } from '../../lib/tripTemplates'
+import { ConfirmDialog, Modal } from './DeskModal'
+import { TripPartyPanel } from './TripPartyPanel'
+import { TripPaymentsPanel } from './TripPaymentsPanel'
+import { Badge, Button, ButtonLink, EmptyState, Fact, Field, IconButton, Input, Notice, Panel, PanelHead, Select, Skeleton, Textarea } from './ui'
 
 type EditorActivity = { id: string; time: string; title: string; note: string }
 type EditorDay = { id: string; title: string; activities: EditorActivity[] }
@@ -15,7 +35,6 @@ type Step = 'itinerary' | 'quote' | 'dates' | 'documents'
 
 const MAX_DAYS = 21
 const MAX_ACTIVITIES = 16
-const VOUCHER_KINDS = ['flight', 'hotel', 'activity', 'visa'] as const
 const STEPS: { id: Step; label: string }[] = [
   { id: 'itinerary', label: 'Itinerary' },
   { id: 'quote', label: 'Quote' },
@@ -44,21 +63,39 @@ export function TripDesk({
   const [step, setStep] = useState<Step>('itinerary')
   const [days, setDays] = useState<EditorDay[]>([])
   const [quote, setQuote] = useState<QuoteDraft>(() => quoteFrom(null))
+  const [party, setParty] = useState<PartyMember[]>([])
+  const [payTotal, setPayTotal] = useState<number | null>(null)
+  const [payPaid, setPayPaid] = useState<number | null>(null)
+  const [payments, setPayments] = useState<JourneyPayment[]>([])
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null)
   const [sending, setSending] = useState<'itinerary' | 'quote' | null>(null)
+  const [revising, setRevising] = useState<'itinerary' | 'quote' | null>(null)
+  const [editingTrip, setEditingTrip] = useState(false)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [replyText, setReplyText] = useState('')
 
   const daysDirty = journey !== null && !daysLocked(journey) && JSON.stringify(days) !== JSON.stringify(journey.days.map(toEditor))
   const quoteDirty = journey !== null && quoteOpen(journey) && JSON.stringify(quote) !== JSON.stringify(quoteFrom(journey))
-  const dirty = daysDirty || quoteDirty
+  const partyDirty = journey !== null && JSON.stringify(party) !== JSON.stringify(journey.party)
+  const paymentsDirty =
+    journey !== null &&
+    (payTotal !== (journey.trip?.total ?? null) ||
+      payPaid !== (journey.trip?.paid ?? null) ||
+      JSON.stringify(payments) !== JSON.stringify(journey.payments))
+  const dirty = daysDirty || quoteDirty || partyDirty || paymentsDirty
 
   const adopt = useEffectEvent((next: { journey: Journey; lead: CrmLead }) => {
     setJourney(next.journey)
     setLead(next.lead)
     setDays(next.journey.days.map(toEditor))
     setQuote(quoteFrom(next.journey))
+    setParty(next.journey.party)
+    setPayTotal(next.journey.trip?.total ?? null)
+    setPayPaid(next.journey.trip?.paid ?? null)
+    setPayments(next.journey.payments)
     setStep(currentStep(next.journey))
     onLead(next.lead)
   })
@@ -96,11 +133,12 @@ export function TripDesk({
   function fail(reason: unknown, fallback: string) {
     if (reason instanceof DeskSignedOut) onLocked('signed-out')
     else if (reason instanceof DeskMustChangePassword) onLocked('password')
+    else if (reason instanceof DeskConflict) setError(reason.message)
     else setError(reason instanceof Error ? reason.message : fallback)
   }
 
   /** Runs one save. Returns true when it worked. */
-  async function run(key: string, work: () => Promise<{ journey: Journey; lead: CrmLead }>, done: string): Promise<boolean> {
+  async function run(key: string, work: () => Promise<DeskTrip>, done: string): Promise<boolean> {
     setPending(key)
     setError(null)
     setNotice(null)
@@ -110,12 +148,39 @@ export function TripDesk({
       setLead(result.lead)
       setDays(result.journey.days.map(toEditor))
       setQuote(quoteFrom(result.journey))
+      setParty(result.journey.party)
+      setPayTotal(result.journey.trip?.total ?? null)
+      setPayPaid(result.journey.trip?.paid ?? null)
+      setPayments(result.journey.payments)
       onLead(result.lead)
-      setNotice(done)
+      if (result.mailSent === false) {
+        setNotice({
+          text: `${done} Email was not sent (${result.mailError ?? 'unknown error'}). Use Copy link to share it manually.`,
+          tone: 'warn',
+        })
+      } else {
+        setNotice({ text: done, tone: 'ok' })
+      }
       return true
     } catch (reason: unknown) {
       fail(reason, 'The changes did not save.')
       return false
+    } finally {
+      setPending(null)
+    }
+  }
+
+  async function copyLink() {
+    setPending('link')
+    setError(null)
+    try {
+      const { url } = await createTripPortalLink(leadId)
+      await navigator.clipboard.writeText(url)
+      setLinkCopied(true)
+      setNotice({ text: 'Traveler portal link copied (valid for 30 minutes).', tone: 'ok' })
+      window.setTimeout(() => setLinkCopied(false), 3000)
+    } catch (reason: unknown) {
+      fail(reason, 'The link could not be copied.')
     } finally {
       setPending(null)
     }
@@ -153,6 +218,8 @@ export function TripDesk({
   const customer = fullName(lead)
   const reached = STEPS.findIndex((item) => item.id === currentStep(journey))
   const margin = quote.amount !== null && quote.dmcAmount !== null ? quote.amount - quote.dmcAmount : null
+  const waMessage = `Hi ${lead.firstName || customer}, here is an update on your JourneyCook trip: ${trip.title}.`
+  const whatsapp = lead.phone ? whatsappHref(lead.phone, waMessage) : null
 
   return (
     <>
@@ -173,7 +240,34 @@ export function TripDesk({
             ) : null}
           </p>
         </div>
-        <Badge tone={status.tone}>{status.label}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={status.tone}>{status.label}</Badge>
+          {whatsapp ? (
+            <ButtonLink href={whatsapp} target="_blank" rel="noreferrer">
+              <MessageCircle className="size-4" aria-hidden />
+              WhatsApp
+            </ButtonLink>
+          ) : null}
+          <Button
+            disabled={pending !== null}
+            onClick={() => {
+              if (!openTripPrintView(lead, journey)) {
+                setError('Allow pop-ups to open the printable PDF view.')
+              }
+            }}
+          >
+            <Printer className="size-4" aria-hidden />
+            Print / PDF
+          </Button>
+          <Button disabled={pending !== null} busy={pending === 'link'} onClick={() => void copyLink()}>
+            {linkCopied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+            {linkCopied ? 'Copied' : 'Copy link'}
+          </Button>
+          <Button disabled={pending !== null} onClick={() => setEditingTrip(true)}>
+            <Pencil className="size-4" aria-hidden />
+            Edit trip
+          </Button>
+        </div>
       </div>
 
       <nav aria-label="Trip steps" className="mt-6 grid grid-cols-4 overflow-hidden rounded-xl border border-crm-line bg-crm-panel">
@@ -209,7 +303,7 @@ export function TripDesk({
 
       <div className="mt-4 grid gap-4">
         {error ? <Notice tone="bad">{error}</Notice> : null}
-        {notice ? <Notice tone="ok">{notice}</Notice> : null}
+        {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
         {journey.plan.changeNote ? (
           <Notice tone="warn">
             <span className="font-bold">{customer} asked for changes:</span> {journey.plan.changeNote}
@@ -225,10 +319,16 @@ export function TripDesk({
           daysLocked(journey) ? (
             <Panel>
               <PanelHead title="Itinerary" hint={journey.plan.status === 'proposed' ? `Waiting for ${customer} to approve it.` : 'Approved by the customer.'}>
-                <Badge>
-                  <Lock className="size-3" aria-hidden />
-                  Read only
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge>
+                    <Lock className="size-3" aria-hidden />
+                    Read only
+                  </Badge>
+                  <Button disabled={pending !== null} onClick={() => setRevising('itinerary')}>
+                    <RotateCcw className="size-3.5" aria-hidden />
+                    Revise
+                  </Button>
+                </div>
               </PanelHead>
               <DayList days={journey.days} />
             </Panel>
@@ -238,7 +338,7 @@ export function TripDesk({
               dirty={daysDirty}
               pending={pending}
               onDays={setDays}
-              onSave={() => void run('days', () => saveItinerary(leadId, days.map(toDraft), false), 'Itinerary saved.')}
+              onSave={() => void run('days', () => saveItinerary(leadId, days.map(toDraft), false, lead.updatedAt), 'Itinerary saved.')}
               onSend={() => setSending('itinerary')}
             />
           )
@@ -248,7 +348,13 @@ export function TripDesk({
           journey.quote?.status === 'accepted' ? (
             <Panel>
               <PanelHead title="Quote" hint="Accepted by the customer.">
-                <Badge tone="ok">Accepted</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge tone="ok">Accepted</Badge>
+                  <Button disabled={pending !== null} onClick={() => setRevising('quote')}>
+                    <RotateCcw className="size-3.5" aria-hidden />
+                    Revise
+                  </Button>
+                </div>
               </PanelHead>
               <dl className="grid grid-cols-2 gap-6 p-5 sm:grid-cols-4">
                 <Fact label="Customer price">{money(journey.quote.amount)}</Fact>
@@ -256,7 +362,30 @@ export function TripDesk({
                 <Fact label="Margin">{margin === null ? null : money(margin)}</Fact>
                 <Fact label="Supplier">{journey.quote.dmcName}</Fact>
                 <Fact label="Quote title">{journey.quote.title}</Fact>
+                <Fact label="Valid until">{journey.quote.validUntil ? formatDay(journey.quote.validUntil, true) : null}</Fact>
               </dl>
+              {journey.quote.summary || journey.quote.includes || journey.quote.dmcNote ? (
+                <div className="grid gap-4 border-t border-crm-line p-5 text-sm">
+                  {journey.quote.summary ? (
+                    <div>
+                      <p className="text-[13px] font-semibold text-crm-faint">Summary</p>
+                      <p className="mt-1 whitespace-pre-wrap text-crm-ink">{journey.quote.summary}</p>
+                    </div>
+                  ) : null}
+                  {journey.quote.includes ? (
+                    <div>
+                      <p className="text-[13px] font-semibold text-crm-faint">What’s included</p>
+                      <p className="mt-1 whitespace-pre-wrap text-crm-ink">{journey.quote.includes}</p>
+                    </div>
+                  ) : null}
+                  {journey.quote.dmcNote ? (
+                    <div>
+                      <p className="text-[13px] font-semibold text-crm-faint">Internal supplier note</p>
+                      <p className="mt-1 whitespace-pre-wrap text-crm-soft">{journey.quote.dmcNote}</p>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </Panel>
           ) : quoteOpen(journey) ? (
             <form
@@ -319,7 +448,7 @@ export function TripDesk({
                 </div>
               </Panel>
               <SaveBar dirty={quoteDirty} className="lg:col-span-2">
-                <Button busy={pending === 'quote'} disabled={pending !== null || !quoteDirty} onClick={() => void run('quote', () => saveTripQuote(leadId, quote, false), 'Quote saved.')}>
+                <Button busy={pending === 'quote'} disabled={pending !== null || !quoteDirty} onClick={() => void run('quote', () => saveTripQuote(leadId, quote, false, lead.updatedAt), 'Quote saved.')}>
                   Save
                 </Button>
                 <Button type="submit" variant="primary" disabled={pending !== null}>
@@ -335,7 +464,7 @@ export function TripDesk({
 
         {step === 'dates' ? (
           journey.quote?.status === 'accepted' ? (
-            <DatesForm key={trip.start ?? ''} journey={journey} pending={pending === 'dates'} onSave={(start) => void run('dates', () => dateTrip(leadId, start), 'Dates added to every day.')} />
+            <DatesForm key={trip.start ?? ''} journey={journey} pending={pending === 'dates'} onSave={(start) => void run('dates', () => dateTrip(leadId, start, lead.updatedAt), 'Dates added to every day.')} />
           ) : (
             <Locked title="Dates come after the quote" body="Set the start date once the customer accepts the quote." />
           )
@@ -348,13 +477,125 @@ export function TripDesk({
               journey={journey}
               customer={customer}
               pending={pending === 'file'}
-              onUpload={(kind, file) => run('file', () => uploadVoucher(leadId, kind, file), `${file.name} was added.`)}
+              onUpload={(kind, file, shared) => run('file', () => uploadVoucher(leadId, kind, file, shared), `${file.name} was added.`)}
+              onToggleShare={(docId, shared) =>
+                void run('file', () => toggleDocumentShare(leadId, docId, shared), shared ? 'Document shared with traveler.' : 'Document hidden from traveler.')
+              }
+              onDelete={(docId, name) => run('file', () => deleteDocument(leadId, docId), `${name} was removed.`)}
             />
           ) : (
             <Locked title="Documents come last" body="Upload tickets, vouchers and visas once the trip has its dates." />
           )
         ) : null}
+
+        <TripPartyPanel
+          members={party}
+          dirty={partyDirty}
+          busy={pending === 'party'}
+          onChange={setParty}
+          onSave={() => void run('party', () => saveTripParty(leadId, party, lead.updatedAt), 'Travelers saved.')}
+        />
+
+        <TripPaymentsPanel
+          total={payTotal}
+          paid={payPaid}
+          quoteAmount={journey.quote?.amount ?? null}
+          payments={payments}
+          dirty={paymentsDirty}
+          busy={pending === 'payments'}
+          onChangeTotal={setPayTotal}
+          onChangePaid={setPayPaid}
+          onChangePayments={setPayments}
+          onSave={() =>
+            void run('payments', () => saveTripPayments(leadId, { total: payTotal, paid: payPaid, payments }, lead.updatedAt), 'Payments updated.')
+          }
+        />
+
+        <Panel aria-label="Traveler messages">
+          <PanelHead title={`Messages (${journey.messages.length})`} hint={`Direct thread with ${customer}. Replies are emailed too.`} />
+          <div className="grid gap-4 p-5">
+            {journey.messages.length === 0 ? (
+              <p className="text-sm text-crm-soft">No messages yet. Any note sent by the traveler from /dashboard appears here.</p>
+            ) : (
+              <ul className="grid gap-3">
+                {journey.messages.map((msg) => (
+                  <li
+                    key={msg.id}
+                    className={cx(
+                      'max-w-[85%] rounded-xl px-4 py-3 text-sm',
+                      msg.sender === 'desk' ? 'ml-auto bg-crm-accent-soft text-crm-ink' : 'mr-auto bg-crm-sunken text-crm-ink',
+                    )}
+                  >
+                    <p className="text-[12px] font-semibold text-crm-soft">
+                      {msg.senderName} · {new Date(msg.at).toLocaleString()}
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap">{msg.text}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="grid gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const trimmed = replyText.trim()
+                if (!trimmed) return
+                void run('message', () => sendDeskTripMessage(leadId, trimmed, lead.updatedAt), 'Message sent to traveler.').then((ok) => {
+                  if (ok) setReplyText('')
+                })
+              }}
+            >
+              <Textarea
+                rows={2}
+                maxLength={2000}
+                aria-label="Reply to traveler"
+                placeholder={`Write a message to ${customer}…`}
+                value={replyText}
+                onChange={(event) => setReplyText(event.target.value)}
+              />
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" busy={pending === 'message'} disabled={!replyText.trim()}>
+                  <Send className="size-4" aria-hidden />
+                  Send message
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Panel>
       </div>
+
+      {editingTrip ? (
+        <EditTripModal
+          trip={trip}
+          busy={pending === 'trip'}
+          onClose={() => setEditingTrip(false)}
+          onSave={async (patch) => {
+            const ok = await run('trip', () => updateTripMeta(leadId, patch, lead.updatedAt), 'Trip details updated.')
+            if (ok) setEditingTrip(false)
+          }}
+        />
+      ) : null}
+
+      {revising ? (
+        <ConfirmDialog
+          title={revising === 'itinerary' ? 'Reopen the itinerary for editing?' : 'Reopen the quote for editing?'}
+          body={
+            revising === 'itinerary'
+              ? 'Your existing days stay intact. Send it again once your edits are ready for the customer to approve.'
+              : 'Your existing figures and notes stay intact. Send it again once your changes are ready for the customer to approve.'
+          }
+          action="Reopen"
+          busy={pending === 'revise'}
+          onClose={() => setRevising(null)}
+          onConfirm={() => {
+            const work =
+              revising === 'itinerary'
+                ? run('revise', () => reviseTripItinerary(leadId, lead.updatedAt), 'Itinerary reopened for editing.')
+                : run('revise', () => reviseTripQuote(leadId, lead.updatedAt), 'Quote reopened for editing.')
+            void work.then(() => setRevising(null))
+          }}
+        />
+      ) : null}
 
       {sending ? (
         <ConfirmDialog
@@ -371,8 +612,8 @@ export function TripDesk({
           onConfirm={() => {
             const work =
               sending === 'itinerary'
-                ? run('send', () => saveItinerary(leadId, days.map(toDraft), true), `Itinerary sent to ${customer}.`)
-                : run('send', () => saveTripQuote(leadId, quote, true), `Quote sent to ${customer}.`)
+                ? run('send', () => saveItinerary(leadId, days.map(toDraft), true, lead.updatedAt), `Itinerary sent to ${customer}.`)
+                : run('send', () => saveTripQuote(leadId, quote, true, lead.updatedAt), `Quote sent to ${customer}.`)
             void work.then(() => setSending(null))
           }}
         />
@@ -397,25 +638,52 @@ function ItineraryEditor({
   onSend: () => void
 }) {
   const [count, setCount] = useState('5')
+  const [templateSlug, setTemplateSlug] = useState('')
+  const [confirmTemplate, setConfirmTemplate] = useState(false)
+  const templates = useMemo(() => listTripTemplates(), [])
+
+  function applySelectedTemplate() {
+    const picked = templates.find((item) => item.slug === templateSlug)
+    if (!picked) return
+    onDays(() => daysFromTemplate(picked.pkg))
+    setConfirmTemplate(false)
+  }
 
   if (days.length === 0) {
     return (
       <Panel>
-        <EmptyState title="How long is the trip?" body="Start with the number of days. You can add, remove and reorder them later.">
-          <form
-            className="flex items-end gap-2 text-left"
-            onSubmit={(event) => {
-              event.preventDefault()
-              onDays(() => Array.from({ length: Number(count) }, (_, index) => blankDay(index)))
-            }}
-          >
-            <Field label="Days" htmlFor="day-count" className="w-24">
-              <Input id="day-count" type="number" min={1} max={MAX_DAYS} required value={count} onChange={(event) => setCount(event.target.value)} />
-            </Field>
-            <Button type="submit" variant="primary">
-              Start itinerary
-            </Button>
-          </form>
+        <EmptyState title="How long is the trip?" body="Start with a blank number of days, or copy a route from your catalog templates.">
+          <div className="grid w-full max-w-lg gap-4 text-left">
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                onDays(() => Array.from({ length: Number(count) }, (_, index) => blankDay(index)))
+              }}
+            >
+              <Field label="Days" htmlFor="day-count" className="w-24">
+                <Input id="day-count" type="number" min={1} max={MAX_DAYS} required value={count} onChange={(event) => setCount(event.target.value)} />
+              </Field>
+              <Button type="submit" variant="primary">
+                Start itinerary
+              </Button>
+            </form>
+            <div className="flex flex-wrap items-end gap-2 border-t border-crm-line pt-4">
+              <Field label="Or start from template" htmlFor="trip-template" className="min-w-0 flex-1">
+                <Select id="trip-template" value={templateSlug} onChange={(event) => setTemplateSlug(event.target.value)}>
+                  <option value="">Choose a catalog package…</option>
+                  {templates.map((tpl) => (
+                    <option key={tpl.slug} value={tpl.slug}>
+                      {tpl.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Button disabled={!templateSlug} onClick={() => applySelectedTemplate()}>
+                Load template
+              </Button>
+            </div>
+          </div>
         </EmptyState>
       </Panel>
     )
@@ -511,10 +779,40 @@ function ItineraryEditor({
           </div>
         </Panel>
       ))}
-      <Button className="justify-self-start" disabled={days.length >= MAX_DAYS} onClick={() => onDays((current) => [...current, blankDay(current.length)])}>
-        <Plus className="size-4" aria-hidden />
-        Add day
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={days.length >= MAX_DAYS} onClick={() => onDays((current) => [...current, blankDay(current.length)])}>
+          <Plus className="size-4" aria-hidden />
+          Add day
+        </Button>
+        <Select
+          aria-label="Replace days with catalog template"
+          value={templateSlug}
+          onChange={(event) => setTemplateSlug(event.target.value)}
+          className="w-auto! max-w-xs"
+        >
+          <option value="">Load from template…</option>
+          {templates.map((tpl) => (
+            <option key={tpl.slug} value={tpl.slug}>
+              {tpl.label}
+            </option>
+          ))}
+        </Select>
+        {templateSlug ? (
+          <Button onClick={() => setConfirmTemplate(true)}>
+            Replace days
+          </Button>
+        ) : null}
+      </div>
+      {confirmTemplate ? (
+        <ConfirmDialog
+          title="Replace current days with template?"
+          body="This replaces the days currently in the editor with the selected catalog route. Nothing is saved until you click Save draft or Send."
+          action="Replace days"
+          danger
+          onClose={() => setConfirmTemplate(false)}
+          onConfirm={applySelectedTemplate}
+        />
+      ) : null}
       <SaveBar dirty={dirty}>
         <Button busy={pending === 'days'} disabled={pending !== null || !dirty} onClick={onSave}>
           Save draft
@@ -605,26 +903,91 @@ function DatesForm({ journey, pending, onSave }: { journey: Journey; pending: bo
   )
 }
 
+function EditTripModal({
+  trip,
+  busy,
+  onSave,
+  onClose,
+}: {
+  trip: NonNullable<Journey['trip']>
+  busy: boolean
+  onSave: (patch: { status: TripStatus; title: string; destination: string | null }) => Promise<void>
+  onClose: () => void
+}) {
+  const [title, setTitle] = useState(trip.title)
+  const [destination, setDestination] = useState(trip.destination ?? '')
+  const [status, setStatus] = useState<TripStatus>(trip.status)
+
+  return (
+    <Modal
+      title="Edit trip"
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form="edit-trip-form" variant="primary" busy={busy}>
+            Save trip
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id="edit-trip-form"
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!title.trim()) return
+          void onSave({ status, title: title.trim(), destination: destination.trim() || null })
+        }}
+      >
+        <Field label="Trip title" htmlFor="edit-trip-title">
+          <Input id="edit-trip-title" required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} />
+        </Field>
+        <Field label="Destination" htmlFor="edit-trip-destination">
+          <Input id="edit-trip-destination" maxLength={120} value={destination} onChange={(event) => setDestination(event.target.value)} />
+        </Field>
+        <Field label="Trip status" htmlFor="edit-trip-status">
+          <Select id="edit-trip-status" value={status} onChange={(event) => setStatus(event.target.value as TripStatus)}>
+            {TRIP_STATUSES.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </form>
+    </Modal>
+  )
+}
+
 function Documents({
   leadId,
   journey,
   customer,
   pending,
   onUpload,
+  onToggleShare,
+  onDelete,
 }: {
   leadId: string
   journey: Journey
   customer: string
   pending: boolean
-  onUpload: (kind: string, file: File) => Promise<boolean>
+  onUpload: (kind: string, file: File, shared: boolean) => Promise<boolean>
+  onToggleShare: (docId: string, shared: boolean) => void
+  onDelete: (docId: string, name: string) => Promise<boolean>
 }) {
-  const [kind, setKind] = useState<(typeof VOUCHER_KINDS)[number]>('flight')
+  const [kind, setKind] = useState<DocumentKind>('flight')
   const [file, setFile] = useState<File | null>(null)
+  const [shared, setShared] = useState(true)
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
   const label = (id: string) => DOCUMENT_KINDS.find((item) => item.id === id)?.label ?? id
 
   return (
     <Panel>
-      <PanelHead title="Documents" hint={`${customer} can download these.`} />
+      <PanelHead title="Documents" hint={`Shared documents are available for ${customer} to download.`} />
       {journey.documents.length > 0 ? (
         <ul>
           {journey.documents.map((document) => (
@@ -634,59 +997,98 @@ function Documents({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{document.name}</p>
-                <p className="text-[13px] text-crm-faint">{label(document.kind)}</p>
+                <p className="flex flex-wrap items-center gap-2 text-[13px] text-crm-faint">
+                  <span>{label(document.kind)}</span>
+                  <span>·</span>
+                  <span className={document.shared ? 'text-crm-ok' : 'text-crm-faint'}>{document.shared ? 'Shared' : 'Hidden'}</span>
+                </p>
               </div>
+              <IconButton
+                label={document.shared ? `Hide ${document.name} from traveler` : `Share ${document.name} with traveler`}
+                disabled={pending}
+                onClick={() => onToggleShare(document.id, !document.shared)}
+              >
+                {document.shared ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
+              </IconButton>
               <a
                 href={`/api/crm/journey/file?lead=${leadId}&doc=${document.id}`}
                 aria-label={`Download ${document.name}`}
-                className="inline-flex size-11 items-center justify-center rounded-lg text-crm-soft hover:bg-crm-sunken hover:text-crm-ink"
+                className="inline-flex size-11 items-center justify-center rounded-lg text-crm-soft hover:bg-crm-sunken hover:text-crm-ink sm:size-9"
               >
                 <Download className="size-4" aria-hidden />
               </a>
+              <IconButton
+                label={`Remove ${document.name}`}
+                disabled={pending}
+                className="hover:text-crm-bad!"
+                onClick={() => setRemoving({ id: document.id, name: document.name })}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </IconButton>
             </li>
           ))}
         </ul>
       ) : null}
       <form
-        className="grid items-end gap-4 p-5 sm:grid-cols-[12rem_minmax(0,1fr)_auto]"
+        className="grid gap-4 p-5"
         onSubmit={(event) => {
           event.preventDefault()
           if (!file) return
-          void onUpload(kind, file).then((ok) => {
+          void onUpload(kind, file, shared).then((ok) => {
             if (ok) setFile(null)
           })
         }}
       >
-        <Field label="Type" htmlFor="voucher-kind">
-          <Select id="voucher-kind" value={kind} onChange={(event) => setKind(event.target.value as (typeof VOUCHER_KINDS)[number])}>
-            {VOUCHER_KINDS.map((item) => (
-              <option key={item} value={item}>
-                {label(item)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <div className="min-w-0">
-          <span className="mb-1.5 block text-[13px] font-semibold">File</span>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-crm-control px-3 text-sm text-crm-soft hover:border-crm-accent has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
-            <Upload className="size-4 shrink-0" aria-hidden />
-            <span className="truncate">{file ? file.name : 'Choose a PDF or image, up to 8 MB'}</span>
-            <input
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,image/webp"
-              className="sr-only"
-              onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null)
-                // Cleared so the same file can be picked again after an upload.
-                event.target.value = ''
-              }}
-            />
-          </label>
+        <div className="grid items-end gap-4 sm:grid-cols-[12rem_minmax(0,1fr)_auto]">
+          <Field label="Type" htmlFor="voucher-kind">
+            <Select id="voucher-kind" value={kind} onChange={(event) => setKind(event.target.value as DocumentKind)}>
+              {DOCUMENT_KINDS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div className="min-w-0">
+            <span className="mb-1.5 block text-[13px] font-semibold">File</span>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-crm-control px-3 text-sm text-crm-soft hover:border-crm-accent has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
+              <Upload className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{file ? file.name : 'Choose a PDF or image, up to 8 MB'}</span>
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(event) => {
+                  setFile(event.target.files?.[0] ?? null)
+                  // Cleared so the same file can be picked again after an upload.
+                  event.target.value = ''
+                }}
+              />
+            </label>
+          </div>
+          <Button type="submit" variant="primary" busy={pending} disabled={!file}>
+            Upload
+          </Button>
         </div>
-        <Button type="submit" variant="primary" busy={pending} disabled={!file}>
-          Upload
-        </Button>
+        <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium text-crm-soft">
+          <input type="checkbox" className="size-4 accent-crm-accent" checked={shared} onChange={(event) => setShared(event.target.checked)} />
+          Share with {customer} right away
+        </label>
       </form>
+      {removing ? (
+        <ConfirmDialog
+          title={`Remove ${removing.name}?`}
+          body="This permanently deletes the file from this trip and removes it from the traveler portal."
+          action="Remove"
+          danger
+          busy={pending}
+          onClose={() => setRemoving(null)}
+          onConfirm={() => {
+            const target = removing
+            void onDelete(target.id, target.name).then(() => setRemoving(null))
+          }}
+        />
+      ) : null}
     </Panel>
   )
 }

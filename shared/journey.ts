@@ -39,11 +39,28 @@ export const PLAN_STATUSES = [
   { id: 'dated', label: 'Dated' },
 ] as const
 
+export const PAYMENT_MODES = [
+  { id: 'upi', label: 'UPI' },
+  { id: 'bank_transfer', label: 'Bank transfer' },
+  { id: 'card', label: 'Card' },
+  { id: 'cash', label: 'Cash' },
+  { id: 'other', label: 'Other' },
+] as const
+
 export type TripStatus = (typeof TRIP_STATUSES)[number]['id']
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number]['id']
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number]['id']
 export type PlanStatus = (typeof PLAN_STATUSES)[number]['id']
+export type PaymentMode = (typeof PAYMENT_MODES)[number]['id']
 export type PartyRole = 'organizer' | 'traveler'
+
+export type JourneyPayment = {
+  id: string
+  date: string
+  amount: number
+  mode: PaymentMode
+  note: string | null
+}
 
 export type JourneyQuote = {
   title: string
@@ -112,6 +129,14 @@ export type JourneyDocument = {
   uploadedAt: string
 }
 
+export type JourneyMessage = {
+  id: string
+  sender: 'traveler' | 'desk'
+  senderName: string
+  text: string
+  at: string
+}
+
 export type Journey = {
   quote: JourneyQuote | null
   trip: JourneyTrip | null
@@ -119,6 +144,8 @@ export type Journey = {
   party: PartyMember[]
   days: JourneyDay[]
   documents: JourneyDocument[]
+  payments: JourneyPayment[]
+  messages: JourneyMessage[]
 }
 
 export type JourneyWrite = {
@@ -168,6 +195,12 @@ export type TravelerTrip = {
   party: { name: string; role: PartyRole }[]
   days: { title: string; date: string | null; activities: { time: string | null; title: string; note: string }[] }[]
   documents: { id: string; name: string; kind: DocumentKind }[]
+  total: number | null
+  paid: number | null
+  balance: number | null
+  payments: { id: string; date: string; amount: number; mode: PaymentMode; note: string | null }[]
+  messages: JourneyMessage[]
+  myProfile: { phone: string | null; meal: string | null } | null
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -182,7 +215,7 @@ export function emptyPlan(): JourneyPlan {
 }
 
 export function emptyJourney(): Journey {
-  return { quote: null, trip: null, plan: emptyPlan(), party: [], days: [], documents: [] }
+  return { quote: null, trip: null, plan: emptyPlan(), party: [], days: [], documents: [], payments: [], messages: [] }
 }
 
 export function sharedByDefault(kind: DocumentKind): boolean {
@@ -199,6 +232,8 @@ export function readJourney(additional: unknown): Journey {
     party: list(raw.party, readMember).slice(0, 30),
     days: list(raw.days, readDay).slice(0, 40),
     documents: list(raw.documents, readDocument).slice(0, 40),
+    payments: list(raw.payments, readPayment).slice(0, 40),
+    messages: list(raw.messages, readMessage).slice(-80),
   }
 }
 
@@ -221,6 +256,8 @@ export function mergeJourney(current: Journey, write: JourneyWrite, now: string)
       const share = write.shares.find((item) => item.id === document.id)
       return share ? { ...document, shared: share.shared } : document
     }),
+    payments: current.payments,
+    messages: current.messages,
   }
 }
 
@@ -312,7 +349,7 @@ export function travelerPhase(journey: Journey): TravelerPhase {
   return 'final'
 }
 
-export function toTravelerTrip(id: string, journey: Journey): TravelerTrip {
+export function toTravelerTrip(id: string, journey: Journey, viewerEmail?: string): TravelerTrip {
   const visibleQuote = journey.quote && (journey.quote.status === 'sent' || journey.quote.status === 'accepted' || journey.quote.status === 'declined')
   const quote = visibleQuote && journey.quote
     ? {
@@ -328,6 +365,13 @@ export function toTravelerTrip(id: string, journey: Journey): TravelerTrip {
   const phase = travelerPhase(journey)
   const showDays = phase !== 'preparing'
   const showDates = journey.plan.status === 'dated'
+  const total = journey.trip?.total ?? (quote?.status === 'accepted' ? quote.amount : null)
+  const paid = journey.payments.length > 0
+    ? journey.payments.reduce((sum, item) => sum + item.amount, 0)
+    : journey.trip?.paid ?? null
+  const balance = total !== null ? Math.max(0, total - (paid ?? 0)) : null
+  const needle = normalizeEmail(viewerEmail)
+  const me = needle ? journey.party.find((member) => normalizeEmail(member.email) === needle) : undefined
   return {
     id,
     title: journey.trip?.title || quote?.title || 'Your trip',
@@ -348,6 +392,18 @@ export function toTravelerTrip(id: string, journey: Journey): TravelerTrip {
     documents: journey.documents
       .filter((document) => document.shared)
       .map((document) => ({ id: document.id, name: document.name, kind: document.kind })),
+    total,
+    paid,
+    balance,
+    payments: journey.payments.map((item) => ({
+      id: item.id,
+      date: item.date,
+      amount: item.amount,
+      mode: item.mode,
+      note: item.note,
+    })),
+    messages: journey.messages,
+    myProfile: me ? { phone: me.phone, meal: me.meal } : null,
   }
 }
 
@@ -426,7 +482,7 @@ function cleanTrip(value: JourneyWrite['trip'], current: JourneyTrip | null, now
   }
 }
 
-function cleanMember(value: PartyMember): PartyMember {
+export function cleanMember(value: PartyMember): PartyMember {
   return {
     id: isUuid(value.id) ? value.id : crypto.randomUUID(),
     name: clip(value.name, 120) ?? '',
@@ -435,6 +491,19 @@ function cleanMember(value: PartyMember): PartyMember {
     role: value.role === 'organizer' ? 'organizer' : 'traveler',
     meal: clip(value.meal, 80),
     room: clip(value.room, 80),
+  }
+}
+
+export function cleanPayment(value: JourneyPayment): JourneyPayment | null {
+  const amount = money(value.amount)
+  const date = dateOrNull(value.date)
+  if (amount === null || amount <= 0 || !date) return null
+  return {
+    id: isUuid(value.id) ? value.id : crypto.randomUUID(),
+    date,
+    amount,
+    mode: isPaymentMode(value.mode) ? value.mode : 'other',
+    note: clip(value.note, 200),
   }
 }
 
@@ -593,6 +662,59 @@ function readDocument(value: unknown): JourneyDocument[] {
       uploadedAt: text(raw.uploadedAt) ?? new Date(0).toISOString(),
     },
   ]
+}
+
+export function appendMessage(
+  journey: Journey,
+  input: { sender: 'traveler' | 'desk'; senderName: string; text: string; now: string },
+): { journey: Journey; message: JourneyMessage } | { error: string } {
+  const body = clip(input.text, 2000)
+  if (!body) return { error: 'Write a message before sending.' }
+  const message: JourneyMessage = {
+    id: crypto.randomUUID(),
+    sender: input.sender,
+    senderName: clip(input.senderName, 80) ?? (input.sender === 'desk' ? 'JourneyCook Desk' : 'Traveler'),
+    text: body,
+    at: input.now,
+  }
+  return {
+    journey: { ...journey, messages: [...journey.messages, message].slice(-80) },
+    message,
+  }
+}
+
+function readMessage(value: unknown): JourneyMessage[] {
+  const raw = record(value)
+  if (!raw) return []
+  const sender = text(raw.sender)
+  const body = clip(text(raw.text), 2000)
+  if ((sender !== 'traveler' && sender !== 'desk') || !body) return []
+  return [
+    {
+      id: isUuid(text(raw.id) ?? '') ? text(raw.id)! : crypto.randomUUID(),
+      sender,
+      senderName: clip(text(raw.senderName), 80) ?? (sender === 'desk' ? 'JourneyCook Desk' : 'Traveler'),
+      text: body,
+      at: instantOrNull(text(raw.at)) ?? new Date(0).toISOString(),
+    },
+  ]
+}
+
+function readPayment(value: unknown): JourneyPayment[] {
+  const raw = record(value)
+  if (!raw) return []
+  const cleaned = cleanPayment({
+    id: text(raw.id) ?? '',
+    date: text(raw.date) ?? '',
+    amount: money(raw.amount) ?? 0,
+    mode: isPaymentMode(text(raw.mode) ?? '') ? (text(raw.mode) as PaymentMode) : 'other',
+    note: text(raw.note),
+  })
+  return cleaned ? [cleaned] : []
+}
+
+function isPaymentMode(value: string): value is PaymentMode {
+  return PAYMENT_MODES.some((item) => item.id === value)
 }
 
 function isTripStatus(value: string): value is TripStatus {

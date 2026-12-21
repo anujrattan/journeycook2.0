@@ -1,0 +1,176 @@
+import { Plus, Trash2 } from 'lucide-react'
+import { PAYMENT_MODES, type JourneyPayment, type PaymentMode } from '../../../shared/journey'
+import { currencySymbol, cx, money, todayYmd } from '../../lib/crmFormat'
+import { Button, Field, IconButton, Input, Panel, PanelHead, Select } from './ui'
+
+const MAX_PAYMENTS = 40
+
+export function TripPaymentsPanel({
+  total,
+  paid,
+  quoteAmount,
+  payments,
+  dirty,
+  busy,
+  onChangeTotal,
+  onChangePaid,
+  onChangePayments,
+  onSave,
+}: {
+  total: number | null
+  paid: number | null
+  quoteAmount: number | null
+  payments: JourneyPayment[]
+  dirty: boolean
+  busy: boolean
+  onChangeTotal: (value: number | null) => void
+  onChangePaid: (value: number | null) => void
+  onChangePayments: (next: JourneyPayment[]) => void
+  onSave: () => void
+}) {
+  const effectivePaid = payments.length > 0 ? payments.reduce((sum, item) => sum + (item.amount || 0), 0) : (paid ?? 0)
+  const balance = total !== null ? total - effectivePaid : null
+
+  function addPayment() {
+    onChangePayments([
+      ...payments,
+      {
+        id: crypto.randomUUID(),
+        date: todayYmd(),
+        amount: 0,
+        mode: 'upi',
+        note: null,
+      },
+    ])
+  }
+
+  function patchPayment(id: string, patch: Partial<JourneyPayment>) {
+    onChangePayments(payments.map((item) => (item.id === id ? { ...item, ...patch } : item)))
+  }
+
+  function removePayment(id: string) {
+    onChangePayments(payments.filter((item) => item.id !== id))
+  }
+
+  return (
+    <Panel aria-label="Payments">
+      <PanelHead title="Payments" hint="Track total price, received installments and balance due.">
+        <Button disabled={payments.length >= MAX_PAYMENTS} onClick={addPayment}>
+          <Plus className="size-4" aria-hidden />
+          Record payment
+        </Button>
+      </PanelHead>
+      <div className="grid gap-5 p-5 sm:grid-cols-3">
+        <Field label="Total price" htmlFor="pay-total">
+          <div className="relative">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-crm-faint" aria-hidden>
+              {currencySymbol}
+            </span>
+            <Input
+              id="pay-total"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              value={total ?? ''}
+              onChange={(event) => onChangeTotal(event.target.value ? Number(event.target.value) : null)}
+              className="pl-9 tabular-nums"
+            />
+          </div>
+          {quoteAmount !== null && total !== quoteAmount ? (
+            <button
+              type="button"
+              className="mt-1.5 cursor-pointer text-[13px] font-semibold text-crm-accent underline-offset-4 hover:underline"
+              onClick={() => onChangeTotal(quoteAmount)}
+            >
+              Use quote ({money(quoteAmount)})
+            </button>
+          ) : null}
+        </Field>
+        <Field label="Paid" htmlFor="pay-paid" hint={payments.length > 0 ? 'Auto-summed from recorded payments.' : 'Or add a payment row below.'}>
+          <div className="relative">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-crm-faint" aria-hidden>
+              {currencySymbol}
+            </span>
+            <Input
+              id="pay-paid"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              disabled={payments.length > 0}
+              value={payments.length > 0 ? effectivePaid : (paid ?? '')}
+              onChange={(event) => onChangePaid(event.target.value ? Number(event.target.value) : null)}
+              className="pl-9 tabular-nums"
+            />
+          </div>
+        </Field>
+        <div className="rounded-lg bg-crm-sunken px-4 py-3">
+          <p className="text-[13px] font-semibold text-crm-faint">Balance due</p>
+          <p className={cx('mt-1 text-xl font-bold tabular-nums', balance !== null && balance <= 0 ? 'text-crm-ok' : balance !== null && balance > 0 ? 'text-crm-warn' : 'text-crm-soft')}>
+            {balance === null ? 'Set total price' : balance <= 0 ? 'Settled' : money(balance)}
+          </p>
+        </div>
+      </div>
+      {payments.length > 0 ? (
+        <ul className="divide-y divide-crm-line border-t border-crm-line">
+          {payments.map((payment, index) => (
+            <li key={payment.id} className="grid gap-3 px-4 py-3 sm:px-5 lg:grid-cols-[10.5rem_10rem_10rem_minmax(0,1fr)_auto] lg:items-center">
+              <Input
+                type="date"
+                aria-label={`Payment ${index + 1} date`}
+                value={payment.date}
+                onChange={(event) => patchPayment(payment.id, { date: event.target.value })}
+              />
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-crm-faint" aria-hidden>
+                  {currencySymbol}
+                </span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  aria-label={`Payment ${index + 1} amount`}
+                  placeholder="Amount"
+                  value={payment.amount || ''}
+                  onChange={(event) => patchPayment(payment.id, { amount: event.target.value ? Number(event.target.value) : 0 })}
+                  className="pl-9 tabular-nums"
+                />
+              </div>
+              <Select
+                aria-label={`Payment ${index + 1} mode`}
+                value={payment.mode}
+                onChange={(event) => patchPayment(payment.id, { mode: event.target.value as PaymentMode })}
+              >
+                {PAYMENT_MODES.map((mode) => (
+                  <option key={mode.id} value={mode.id}>
+                    {mode.label}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                aria-label={`Payment ${index + 1} note`}
+                placeholder="Reference / note (e.g. UTR or deposit)"
+                maxLength={200}
+                value={payment.note ?? ''}
+                onChange={(event) => patchPayment(payment.id, { note: event.target.value || null })}
+              />
+              <IconButton label={`Remove payment ${index + 1}`} className="justify-self-end hover:text-crm-bad!" onClick={() => removePayment(payment.id)}>
+                <Trash2 className="size-4" aria-hidden />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {dirty ? (
+        <div className="flex items-center justify-between gap-3 border-t border-crm-line px-5 py-3">
+          <p className="text-[13px] text-crm-soft">Unsaved payment changes</p>
+          <Button variant="primary" busy={busy} onClick={onSave}>
+            Save payments
+          </Button>
+        </div>
+      ) : null}
+    </Panel>
+  )
+}

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { isEnquiryStage, type CrmLead, type StageId } from '../../../shared/crm'
 import { brand } from '../../config/brand'
-import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchSession, openLead, saveLead, signOut, type DeskSession } from '../../lib/crmClient'
-import { fullName, todayYmd } from '../../lib/crmFormat'
+import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchLeadsPage, fetchSession, fetchTeamOptions, openLead, saveLead, signOut, type DeskAssignee, type DeskSession } from '../../lib/crmClient'
+import { fullName, isUnread, todayYmd } from '../../lib/crmFormat'
 import { readQuery, writeQuery, type CrmQuery, type NavSection } from '../../lib/crmQuery'
 import { navigate, useLocation } from '../../lib/navigate'
 import { ContactsDesk } from './ContactsDesk'
@@ -13,6 +13,8 @@ import { DeskAccount } from './DeskAccount'
 import { ConfirmDialog, Modal } from './DeskModal'
 import { LeadDrawer } from './LeadDrawer'
 import { LeadsView } from './LeadsView'
+import { NewEnquiryDrawer } from './NewEnquiryDrawer'
+import { OutcomeDialog } from './OutcomeDialog'
 import { PipelineBoard } from './PipelineBoard'
 import { StaffDesk } from './StaffDesk'
 import { TripDesk } from './TripDesk'
@@ -21,7 +23,7 @@ import { Button, EmptyState, Notice, Panel, Skeleton } from './ui'
 type Gate = 'checking' | 'signed-out' | 'password' | 'failed' | 'open'
 type Toast = { text: string; tone: 'ok' | 'bad' }
 
-const BLANK: CrmQuery = { section: 'dashboard', stage: '', q: '', id: '', due: false, owner: '', contact: '', trip: '' }
+const BLANK: CrmQuery = { section: 'dashboard', stage: '', q: '', id: '', due: false, unread: false, soon: false, owner: '', contact: '', trip: '' }
 const THEME = { '--crm-accent': brand.colors.accent, '--crm-on-accent': brand.colors.onAccent } as CSSProperties
 
 /** Sets the brand colours for everything in the CRM. */
@@ -43,9 +45,13 @@ function CrmApp() {
   const [gate, setGate] = useState<Gate>('checking')
   const [session, setSession] = useState<DeskSession | null>(null)
   const [leads, setLeads] = useState<CrmLead[] | null>(null)
+  const [truncated, setTruncated] = useState(false)
+  const [team, setTeam] = useState<DeskAssignee[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
+  const [outcomeMove, setOutcomeMove] = useState<{ id: string; name: string; stage: 'Lost' | 'Cancelled' } | null>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
   const [toast, setToast] = useState<Toast | null>(null)
   const [tripDirty, setTripDirty] = useState(false)
@@ -83,8 +89,12 @@ function CrmApp() {
         return
       }
       setGate('open')
-      const rows = await fetchLeads()
-      if (!cancelled) setLeads(rows)
+      const [page, members] = await Promise.all([fetchLeadsPage(), fetchTeamOptions().catch(() => [])])
+      if (!cancelled) {
+        setLeads(page.leads)
+        setTruncated(page.truncated)
+        setTeam(members)
+      }
     }
     start()
       .catch((reason: unknown) => {
@@ -113,8 +123,12 @@ function CrmApp() {
   function reload() {
     setLoading(true)
     setError(null)
-    fetchLeads()
-      .then(setLeads)
+    Promise.all([fetchLeadsPage(), fetchTeamOptions().catch(() => null)])
+      .then(([page, members]) => {
+        setLeads(page.leads)
+        setTruncated(page.truncated)
+        if (members) setTeam(members)
+      })
       .catch((reason: unknown) => {
         if (!locked(reason)) setError(reason instanceof Error ? reason.message : 'Your enquiries could not be loaded.')
       })
@@ -122,7 +136,12 @@ function CrmApp() {
   }
 
   function putLead(lead: CrmLead) {
-    setLeads((current) => (current ?? []).map((item) => (item.id === lead.id ? lead : item)))
+    setLeads((current) => {
+      const list = current ?? []
+      return list.some((item) => item.id === lead.id)
+        ? list.map((item) => (item.id === lead.id ? lead : item))
+        : [lead, ...list]
+    })
   }
 
   function leave(to: string) {
@@ -147,7 +166,7 @@ function CrmApp() {
     leave(writeQuery({ section: 'trip', trip: id }))
   }
 
-  async function moveLead(id: string, stage: StageId) {
+  async function moveLead(id: string, stage: StageId, reason?: string | null) {
     const before = leads?.find((lead) => lead.id === id)
     if (!before || before.status === stage || moving.has(id)) return
     setMoving((current) => new Set(current).add(id))
@@ -156,12 +175,21 @@ function CrmApp() {
       // A save replaces the whole record, so start from the newest copy and keep a colleague's edits.
       const fresh = (await fetchLeads()).find((lead) => lead.id === id) ?? before
       putLead(
-        await saveLead({ id, status: stage, notes: fresh.notes, followUpOn: fresh.desk.followUpOn, priority: fresh.desk.priority, owner: fresh.desk.owner }),
+        await saveLead({
+          id,
+          status: stage,
+          notes: fresh.notes,
+          followUpOn: fresh.desk.followUpOn,
+          priority: fresh.desk.priority,
+          owner: fresh.desk.owner,
+          ...(stage === 'Lost' || stage === 'Cancelled' ? { outcomeReason: reason ?? null } : {}),
+          expectedUpdatedAt: fresh.updatedAt,
+        }),
       )
       setToast({ text: `${fullName(before)} moved to ${stage}`, tone: 'ok' })
-    } catch (reason: unknown) {
+    } catch (reasonErr: unknown) {
       putLead(before)
-      if (!locked(reason)) setToast({ text: reason instanceof Error ? reason.message : 'The stage did not save.', tone: 'bad' })
+      if (!locked(reasonErr)) setToast({ text: reasonErr instanceof Error ? reasonErr.message : 'The stage did not save.', tone: 'bad' })
     } finally {
       setMoving((current) => {
         const next = new Set(current)
@@ -262,20 +290,44 @@ function CrmApp() {
   const name = session?.name || session?.email || ''
   const today = todayYmd()
   const rows = leads ?? []
-  const owners = [...new Set([...(session?.name ? [session.name] : []), ...rows.flatMap((lead) => lead.desk.owner ?? [])])].sort((a, b) => a.localeCompare(b))
+  const owners = [
+    ...new Set([
+      ...(session?.name ? [session.name] : []),
+      ...team.map((member) => member.name),
+      ...rows.flatMap((lead) => lead.desk.owner ?? []),
+    ]),
+  ].sort((a, b) => a.localeCompare(b))
   const navSection: NavSection = section === 'trip' ? 'bookings' : section
 
   return (
     <CrmShell
       section={navSection}
-      unread={rows.filter((lead) => isEnquiryStage(lead.status) && !lead.desk.openedAt).length}
+      unread={rows.filter(isUnread).length}
       admin={admin}
       onSection={(next) => open({ section: next })}
-      account={<DeskAccount fallbackName={name} onTeam={admin ? () => open({ section: 'people' }) : null} onPassword={() => setPasswordOpen(true)} onSignOut={endSession} />}
+      account={
+        <DeskAccount
+          fallbackName={name}
+          onTeam={admin ? () => open({ section: 'people' }) : null}
+          onPassword={() => setPasswordOpen(true)}
+          onSignOut={endSession}
+          onProfileSaved={(profile) => {
+            setSession((current) =>
+              current ? { ...current, name: profile.name || current.name, designation: profile.designation } : current,
+            )
+            void fetchTeamOptions().then(setTeam).catch(() => undefined)
+          }}
+        />
+      }
     >
       {error && leads ? (
         <div className="mb-4">
           <Notice tone="bad">{error}</Notice>
+        </div>
+      ) : null}
+      {truncated ? (
+        <div className="mb-4">
+          <Notice tone="warn">Showing the most recent 5,000 records. Export or archive older enquiries to see everything.</Notice>
         </div>
       ) : null}
 
@@ -319,7 +371,14 @@ function CrmApp() {
           onQuery={patch}
           onReload={reload}
           onSelect={select}
-          onMove={(id, stage) => void moveLead(id, stage)}
+          onMove={(id, stage) => {
+            const lead = rows.find((item) => item.id === id)
+            if (lead && lead.status !== stage && (stage === 'Lost' || stage === 'Cancelled')) {
+              setOutcomeMove({ id, name: fullName(lead), stage })
+              return
+            }
+            void moveLead(id, stage)
+          }}
         />
       ) : section === 'contacts' ? (
         <ContactsDesk
@@ -349,6 +408,33 @@ function CrmApp() {
           onReload={reload}
           onSelect={select}
           onOpenTrip={openTripPage}
+          onNewEnquiry={section === 'enquiries' ? () => setNewOpen(true) : undefined}
+        />
+      ) : null}
+
+      {newOpen ? (
+        <NewEnquiryDrawer
+          me={session?.name ?? ''}
+          owners={owners}
+          onClose={() => setNewOpen(false)}
+          onCreated={(lead) => {
+            putLead(lead)
+            setToast({ text: `${fullName(lead)} added to Enquiries`, tone: 'ok' })
+          }}
+          onLocked={lock}
+        />
+      ) : null}
+
+      {outcomeMove ? (
+        <OutcomeDialog
+          stage={outcomeMove.stage}
+          name={outcomeMove.name}
+          onClose={() => setOutcomeMove(null)}
+          onConfirm={(reason) => {
+            const target = outcomeMove
+            setOutcomeMove(null)
+            void moveLead(target.id, target.stage, reason)
+          }}
         />
       ) : null}
 

@@ -1,0 +1,712 @@
+/**
+ * Traveler accounts live in Supabase Auth (isolated from /crm staff).
+ *
+ * Email verification is required before a traveler session can access enquiries or trips.
+ * An optional dummy/demo traveler can be configured via TRAVELER_DEMO_EMAIL and
+ * TRAVELER_DEMO_PASSWORD (same first-login provisioning pattern as CRM_EMAIL / CRM_PASSWORD).
+ * Never expose Supabase keys or passwords to the browser.
+ */
+
+import type { LeadRow } from './crm'
+import { readEnv } from './deskGate'
+import { normalizeEmail, readJourney } from './journey'
+
+type Env = Record<string, string | undefined>
+
+type AuthUser = {
+  id: string
+  email?: string
+  email_confirmed_at?: string | null
+  confirmed_at?: string | null
+  banned_until?: string | null
+  app_metadata?: Record<string, unknown>
+  user_metadata?: Record<string, unknown>
+}
+
+export type TravelerProfile = {
+  email: string
+  name: string
+  firstName: string
+  lastName: string
+  phone: string
+  departureCity: string
+  meal: string
+  room: string
+  emergencyName: string
+  emergencyPhone: string
+  verified: boolean
+  isDemo: boolean
+}
+
+export type SavedItem = {
+  kind: 'package' | 'destination'
+  slug: string
+  addedAt: string
+}
+
+export type RecentItem = {
+  kind: 'package' | 'destination'
+  slug: string
+  viewedAt: string
+}
+
+export type SavedCompanion = {
+  id: string
+  name: string
+  relation: string
+  email: string
+  phone: string
+  dob: string
+  meal: string
+  nationality: string
+  /** YYYY-MM-DD expiry date for 6-month travel readiness reminders (no full passport number stored). */
+  passportExpiry: string
+  /** Optional last 4 characters only, for quick reference. */
+  passportLast4: string
+}
+
+export type TravelerAccountData = {
+  profile: TravelerProfile
+  saved: SavedItem[]
+  recent: RecentItem[]
+  companions: SavedCompanion[]
+}
+
+export type TravelerEnquiry = {
+  id: string
+  status: string
+  stageLabel: string
+  title: string
+  destination: string | null
+  month: string | null
+  party: string | null
+  budget: string | null
+  message: string | null
+  hasTrip: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type TravelerFailure = {
+  ok: false
+  status: number
+  error: string
+  code?: string
+}
+
+export type TravelerAuthSuccess = {
+  ok: true
+  email: string
+  name: string
+  userId?: string
+  verified: boolean
+  isDemo: boolean
+}
+
+function config(env: Env): { url: string; serviceKey: string; anonKey: string } | null {
+  const url = readEnv(env, 'SUPABASE_URL')?.replace(/\/$/, '')
+  const serviceKey = readEnv(env, 'SUPABASE_SERVICE_ROLE_KEY')
+  const anonKey = readEnv(env, 'SUPABASE_ANON_KEY')
+  if (!url || !serviceKey || !anonKey) return null
+  return { url, serviceKey, anonKey }
+}
+
+function authHeaders(key: string): HeadersInit {
+  return { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }
+}
+
+function clip(value: unknown, max: number): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  return trimmed.length > max ? trimmed.slice(0, max) : trimmed
+}
+
+function isConfirmed(user: AuthUser): boolean {
+  return Boolean(user.email_confirmed_at || user.confirmed_at || user.app_metadata?.demo_account === true)
+}
+
+function isDisabled(user: AuthUser): boolean {
+  if (!user.banned_until) return false
+  const until = Date.parse(user.banned_until)
+  return Number.isFinite(until) && until > Date.now()
+}
+
+function isDeskOnly(user: AuthUser): boolean {
+  return user.app_metadata?.journeycook_desk === true
+}
+
+function splitName(full: string): { firstName: string; lastName: string } {
+  const parts = full.trim().split(/\s+/).filter(Boolean)
+  return {
+    firstName: parts[0] ?? '',
+    lastName: parts.slice(1).join(' '),
+  }
+}
+
+async function readErrorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { msg?: string; message?: string; error_description?: string; error?: string }
+    return body.msg || body.message || body.error_description || body.error || ''
+  } catch {
+    return ''
+  }
+}
+
+async function sha256Equal(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder()
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(a)),
+    crypto.subtle.digest('SHA-256', enc.encode(b)),
+  ])
+  const x = new Uint8Array(left)
+  const y = new Uint8Array(right)
+  let diff = 0
+  for (let i = 0; i < x.length; i++) diff |= x[i]! ^ y[i]!
+  return diff === 0
+}
+
+async function demoCredentialsMatch(env: Env, email: string, password: string): Promise<boolean> {
+  const demoEmail = readEnv(env, 'TRAVELER_DEMO_EMAIL')
+  const demoPassword = readEnv(env, 'TRAVELER_DEMO_PASSWORD')
+  if (!demoEmail || !demoPassword) return false
+  const [emailOk, passOk] = await Promise.all([
+    sha256Equal(normalizeEmail(email), normalizeEmail(demoEmail)),
+    sha256Equal(password, demoPassword),
+  ])
+  return emailOk && passOk
+}
+
+async function passwordGrant(
+  url: string,
+  anonKey: string,
+  email: string,
+  password: string,
+): Promise<{ accessToken: string; user: AuthUser } | null> {
+  const response = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: authHeaders(anonKey),
+    body: JSON.stringify({ email, password }),
+  })
+  if (!response.ok) return null
+  const body = (await response.json()) as { access_token?: string; user?: AuthUser }
+  if (!body.access_token || !body.user?.id) return null
+  return { accessToken: body.access_token, user: body.user }
+}
+
+async function signOutToken(url: string, anonKey: string, accessToken: string): Promise<void> {
+  await fetch(`${url}/auth/v1/logout`, {
+    method: 'POST',
+    headers: { ...authHeaders(anonKey), Authorization: `Bearer ${accessToken}` },
+  }).catch(() => undefined)
+}
+
+async function listUsers(url: string, serviceKey: string): Promise<AuthUser[] | null> {
+  const all: AuthUser[] = []
+  for (let page = 1; page <= 10; page++) {
+    const endpoint = new URL(`${url}/auth/v1/admin/users`)
+    endpoint.searchParams.set('page', String(page))
+    endpoint.searchParams.set('per_page', '200')
+    const response = await fetch(endpoint, { headers: authHeaders(serviceKey) })
+    if (!response.ok) return null
+    const body = (await response.json()) as { users?: AuthUser[] } | AuthUser[]
+    const users = Array.isArray(body) ? body : (body.users ?? [])
+    all.push(...users)
+    if (users.length < 200) return all
+  }
+  return all
+}
+
+async function findByEmail(url: string, serviceKey: string, email: string): Promise<AuthUser | null> {
+  const users = await listUsers(url, serviceKey)
+  if (!users) return null
+  const target = normalizeEmail(email)
+  return users.find((user) => user.email && normalizeEmail(user.email) === target) ?? null
+}
+
+async function userById(url: string, serviceKey: string, id: string): Promise<AuthUser | null> {
+  const response = await fetch(`${url}/auth/v1/admin/users/${id}`, { headers: authHeaders(serviceKey) })
+  if (!response.ok) return null
+  const user = (await response.json()) as AuthUser
+  return user.id ? user : null
+}
+
+function profileFromUser(user: AuthUser | null, email: string): TravelerProfile {
+  const raw = user?.user_metadata?.traveler_profile
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  const name = clip(obj.name, 80)
+  const split = splitName(name)
+  return {
+    email: normalizeEmail(email),
+    name,
+    firstName: clip(obj.firstName, 40) || split.firstName,
+    lastName: clip(obj.lastName, 40) || split.lastName,
+    phone: clip(obj.phone, 40),
+    departureCity: clip(obj.departureCity, 80),
+    meal: clip(obj.meal, 80),
+    room: clip(obj.room, 80),
+    emergencyName: clip(obj.emergencyName, 80),
+    emergencyPhone: clip(obj.emergencyPhone, 40),
+    verified: user ? isConfirmed(user) : true,
+    isDemo: user?.app_metadata?.demo_account === true,
+  }
+}
+
+function savedFromUser(user: AuthUser | null): SavedItem[] {
+  const raw = user?.user_metadata?.saved_items
+  if (!Array.isArray(raw)) return []
+  const items: SavedItem[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as Record<string, unknown>
+    const kind = obj.kind === 'package' || obj.kind === 'destination' ? obj.kind : null
+    const slug = clip(obj.slug, 120)
+    const addedAt = clip(obj.addedAt, 40) || new Date(0).toISOString()
+    if (!kind || !slug) continue
+    if (!items.some((item) => item.kind === kind && item.slug === slug)) {
+      items.push({ kind, slug, addedAt })
+    }
+  }
+  return items.slice(0, 60)
+}
+
+function recentFromUser(user: AuthUser | null): RecentItem[] {
+  const raw = user?.user_metadata?.recent_items
+  if (!Array.isArray(raw)) return []
+  const items: RecentItem[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as Record<string, unknown>
+    const kind = obj.kind === 'package' || obj.kind === 'destination' ? obj.kind : null
+    const slug = clip(obj.slug, 120)
+    const viewedAt = clip(obj.viewedAt, 40) || new Date(0).toISOString()
+    if (!kind || !slug) continue
+    if (!items.some((item) => item.kind === kind && item.slug === slug)) {
+      items.push({ kind, slug, viewedAt })
+    }
+  }
+  return items.slice(0, 12)
+}
+
+export async function signupTraveler(
+  env: Env,
+  input: { name: string; email: string; password: string; redirectTo: string },
+): Promise<{ ok: true; needsVerification: boolean; email: string } | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Account sign-up is not configured yet.' }
+
+  const name = clip(input.name, 80)
+  const email = normalizeEmail(input.email)
+  const password = input.password
+  if (!name) return { ok: false, status: 400, error: 'Enter your name.' }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, status: 400, error: 'Enter a valid email address.' }
+  if (password.length < 8 || password.length > 200) {
+    return { ok: false, status: 400, error: 'Use a password with at least 8 characters.' }
+  }
+
+  const parts = splitName(name)
+  const signupUrl = new URL(`${resolved.url}/auth/v1/signup`)
+  if (input.redirectTo) signupUrl.searchParams.set('redirect_to', input.redirectTo)
+
+  const response = await fetch(signupUrl, {
+    method: 'POST',
+    headers: authHeaders(resolved.anonKey),
+    body: JSON.stringify({
+      email,
+      password,
+      data: {
+        traveler_profile: {
+          name,
+          firstName: parts.firstName,
+          lastName: parts.lastName,
+        },
+      },
+    }),
+  })
+
+  if (!response.ok) {
+    const message = await readErrorMessage(response)
+    if (/already|registered|exists/i.test(message)) {
+      return { ok: false, status: 409, error: 'An account with that email already exists. Try signing in instead.' }
+    }
+    if (/password/i.test(message)) {
+      return { ok: false, status: 400, error: message }
+    }
+    return { ok: false, status: 400, error: message || 'Could not create your account. Please try again.' }
+  }
+
+  const body = (await response.json()) as { user?: AuthUser; email_confirmed_at?: string | null; access_token?: string }
+  if (body.access_token) {
+    await signOutToken(resolved.url, resolved.anonKey, body.access_token)
+  }
+  const confirmed = Boolean(body.user?.email_confirmed_at || body.user?.confirmed_at || body.email_confirmed_at)
+  return { ok: true, needsVerification: !confirmed, email }
+}
+
+export async function loginTravelerWithPassword(
+  env: Env,
+  email: string,
+  password: string,
+): Promise<TravelerAuthSuccess | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Sign-in is not configured yet.' }
+
+  const account = normalizeEmail(email)
+  if (!account.includes('@') || !password) {
+    return { ok: false, status: 401, error: 'Those details do not match.' }
+  }
+
+  const grant = await passwordGrant(resolved.url, resolved.anonKey, account, password)
+  if (grant?.user) {
+    await signOutToken(resolved.url, resolved.anonKey, grant.accessToken)
+    if (isDisabled(grant.user) || isDeskOnly(grant.user)) {
+      return { ok: false, status: 401, error: 'Those details do not match.' }
+    }
+    if (!isConfirmed(grant.user)) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'email_not_verified',
+        error: 'Please verify your email address before signing in. Check your inbox for the verification link.',
+      }
+    }
+    const profile = profileFromUser(grant.user, account)
+    return {
+      ok: true,
+      email: account,
+      userId: grant.user.id,
+      name: profile.name || account,
+      verified: true,
+      isDemo: profile.isDemo,
+    }
+  }
+
+  // Provision optional dummy/demo traveler on first login (same pattern as CRM_EMAIL/CRM_PASSWORD).
+  if (await demoCredentialsMatch(env, account, password)) {
+    const existing = await findByEmail(resolved.url, resolved.serviceKey, account)
+    if (existing) {
+      return { ok: false, status: 401, error: 'Those details do not match.' }
+    }
+    const createResponse = await fetch(`${resolved.url}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: authHeaders(resolved.serviceKey),
+      body: JSON.stringify({
+        email: account,
+        password,
+        email_confirm: true,
+        app_metadata: { journeycook_traveler: true, demo_account: true },
+        user_metadata: {
+          traveler_profile: {
+            name: 'Demo Traveler',
+            firstName: 'Demo',
+            lastName: 'Traveler',
+            departureCity: 'Chandigarh',
+          },
+        },
+      }),
+    })
+    if (!createResponse.ok) {
+      return { ok: false, status: 502, error: 'Could not initialize the demo traveler account.' }
+    }
+    const created = (await createResponse.json()) as AuthUser
+    return {
+      ok: true,
+      email: account,
+      userId: created.id,
+      name: 'Demo Traveler',
+      verified: true,
+      isDemo: true,
+    }
+  }
+
+  return { ok: false, status: 401, error: 'Those details do not match.' }
+}
+
+export async function resendVerification(env: Env, email: string, redirectTo: string): Promise<void> {
+  const resolved = config(env)
+  if (!resolved) return
+  const target = normalizeEmail(email)
+  if (!target.includes('@')) return
+  const endpoint = new URL(`${resolved.url}/auth/v1/resend`)
+  if (redirectTo) endpoint.searchParams.set('redirect_to', redirectTo)
+  await fetch(endpoint, {
+    method: 'POST',
+    headers: authHeaders(resolved.anonKey),
+    body: JSON.stringify({ type: 'signup', email: target }),
+  }).catch(() => undefined)
+}
+
+export async function requestTravelerReset(env: Env, email: string, redirectTo: string): Promise<void> {
+  const resolved = config(env)
+  if (!resolved) return
+  const target = normalizeEmail(email)
+  if (!target.includes('@')) return
+  const endpoint = new URL(`${resolved.url}/auth/v1/recover`)
+  if (redirectTo) endpoint.searchParams.set('redirect_to', redirectTo)
+  await fetch(endpoint, {
+    method: 'POST',
+    headers: authHeaders(resolved.anonKey),
+    body: JSON.stringify({ email: target }),
+  }).catch(() => undefined)
+}
+
+function companionsFromUser(user: AuthUser | null): SavedCompanion[] {
+  const raw = user?.user_metadata?.traveler_companions
+  if (!Array.isArray(raw)) return []
+  const list: SavedCompanion[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as Record<string, unknown>
+    const name = clip(obj.name, 80)
+    if (!name) continue
+    const expiry = clip(obj.passportExpiry, 10)
+    const dob = clip(obj.dob, 10)
+    const rawLast4 = clip(obj.passportLast4, 4).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+    list.push({
+      id: clip(obj.id, 60) || crypto.randomUUID(),
+      name,
+      relation: clip(obj.relation, 40),
+      email: clip(obj.email, 180),
+      phone: clip(obj.phone, 40),
+      dob: /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : '',
+      meal: clip(obj.meal, 80),
+      nationality: clip(obj.nationality, 60),
+      passportExpiry: /^\d{4}-\d{2}-\d{2}$/.test(expiry) ? expiry : '',
+      passportLast4: rawLast4.slice(-4),
+    })
+  }
+  return list.slice(0, 20)
+}
+
+export async function loadTravelerAccount(env: Env, email: string): Promise<TravelerAccountData> {
+  const resolved = config(env)
+  const fallback: TravelerAccountData = {
+    profile: profileFromUser(null, email),
+    saved: [],
+    recent: [],
+    companions: [],
+  }
+  if (!resolved) return fallback
+  const found = await findByEmail(resolved.url, resolved.serviceKey, email)
+  if (!found || isDeskOnly(found)) return fallback
+  const user = (await userById(resolved.url, resolved.serviceKey, found.id)) ?? found
+  return {
+    profile: profileFromUser(user, email),
+    saved: savedFromUser(user),
+    recent: recentFromUser(user),
+    companions: companionsFromUser(user),
+  }
+}
+
+async function ensureTravelerUser(
+  resolved: { url: string; serviceKey: string },
+  email: string,
+): Promise<AuthUser | null> {
+  const found = await findByEmail(resolved.url, resolved.serviceKey, email)
+  if (!found || isDeskOnly(found)) return null
+  return (await userById(resolved.url, resolved.serviceKey, found.id)) ?? found
+}
+
+async function saveUserMetadata(
+  resolved: { url: string; serviceKey: string },
+  user: AuthUser,
+  metadata: Record<string, unknown>,
+): Promise<AuthUser | null> {
+  const response = await fetch(`${resolved.url}/auth/v1/admin/users/${user.id}`, {
+    method: 'PUT',
+    headers: authHeaders(resolved.serviceKey),
+    body: JSON.stringify({ user_metadata: metadata }),
+  })
+  if (!response.ok) return null
+  const updated = (await response.json()) as AuthUser
+  return updated.id ? updated : null
+}
+
+export async function saveTravelerProfile(
+  env: Env,
+  email: string,
+  input: Partial<Omit<TravelerProfile, 'email' | 'verified' | 'isDemo'>>,
+): Promise<TravelerAccountData | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Profile updates are not available yet.' }
+  const user = await ensureTravelerUser(resolved, email)
+  if (!user) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'Create an account with this email to save profile preferences.',
+    }
+  }
+  const current = profileFromUser(user, email)
+  const name = input.name !== undefined ? clip(input.name, 80) : current.name
+  const split = splitName(name)
+  const nextProfile = {
+    name,
+    firstName: input.firstName !== undefined ? clip(input.firstName, 40) : split.firstName,
+    lastName: input.lastName !== undefined ? clip(input.lastName, 40) : split.lastName,
+    phone: input.phone !== undefined ? clip(input.phone, 40) : current.phone,
+    departureCity: input.departureCity !== undefined ? clip(input.departureCity, 80) : current.departureCity,
+    meal: input.meal !== undefined ? clip(input.meal, 80) : current.meal,
+    room: input.room !== undefined ? clip(input.room, 80) : current.room,
+    emergencyName: input.emergencyName !== undefined ? clip(input.emergencyName, 80) : current.emergencyName,
+    emergencyPhone: input.emergencyPhone !== undefined ? clip(input.emergencyPhone, 40) : current.emergencyPhone,
+  }
+  const metadata = { ...(user.user_metadata ?? {}), traveler_profile: nextProfile }
+  const updated = await saveUserMetadata(resolved, user, metadata)
+  if (!updated) return { ok: false, status: 502, error: 'Your profile did not save.' }
+  return {
+    profile: profileFromUser(updated, email),
+    saved: savedFromUser(updated),
+    recent: recentFromUser(updated),
+    companions: companionsFromUser(updated),
+  }
+}
+
+export async function saveTravelerCompanions(
+  env: Env,
+  email: string,
+  input: unknown,
+): Promise<TravelerAccountData | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Traveler roster is not available yet.' }
+  const user = await ensureTravelerUser(resolved, email)
+  if (!user) {
+    return { ok: false, status: 404, error: 'Create an account with this email to save companions.' }
+  }
+  if (!Array.isArray(input)) {
+    return { ok: false, status: 400, error: 'Travelers list could not be read.' }
+  }
+  const companions: SavedCompanion[] = []
+  for (const entry of input.slice(0, 20)) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as Record<string, unknown>
+    const name = clip(obj.name, 80)
+    if (!name) continue
+    const expiry = clip(obj.passportExpiry, 10)
+    const dob = clip(obj.dob, 10)
+    const rawLast4 = clip(obj.passportLast4, 4).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+    companions.push({
+      id: clip(obj.id, 60) || crypto.randomUUID(),
+      name,
+      relation: clip(obj.relation, 40),
+      email: clip(obj.email, 180),
+      phone: clip(obj.phone, 40),
+      dob: /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : '',
+      meal: clip(obj.meal, 80),
+      nationality: clip(obj.nationality, 60),
+      passportExpiry: /^\d{4}-\d{2}-\d{2}$/.test(expiry) ? expiry : '',
+      passportLast4: rawLast4.slice(-4),
+    })
+  }
+  const metadata = { ...(user.user_metadata ?? {}), traveler_companions: companions }
+  const updated = await saveUserMetadata(resolved, user, metadata)
+  if (!updated) return { ok: false, status: 502, error: 'Your saved travelers did not save.' }
+  return {
+    profile: profileFromUser(updated, email),
+    saved: savedFromUser(updated),
+    recent: recentFromUser(updated),
+    companions: companionsFromUser(updated),
+  }
+}
+
+export async function toggleTravelerSaved(
+  env: Env,
+  email: string,
+  item: { kind: 'package' | 'destination'; slug: string },
+): Promise<{ saved: SavedItem[]; active: boolean } | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Saved trips are not available yet.' }
+  const user = await ensureTravelerUser(resolved, email)
+  if (!user) return { ok: false, status: 404, error: 'Sign in with a registered account to save trips.' }
+
+  const slug = clip(item.slug, 120)
+  if (!slug) return { ok: false, status: 400, error: 'A trip or destination is required.' }
+  const existing = savedFromUser(user)
+  const found = existing.some((entry) => entry.kind === item.kind && entry.slug === slug)
+  const next = found
+    ? existing.filter((entry) => !(entry.kind === item.kind && entry.slug === slug))
+    : [{ kind: item.kind, slug, addedAt: new Date().toISOString() }, ...existing].slice(0, 60)
+
+  const metadata = { ...(user.user_metadata ?? {}), saved_items: next }
+  const updated = await saveUserMetadata(resolved, user, metadata)
+  if (!updated) return { ok: false, status: 502, error: 'Could not update saved items.' }
+  return { saved: savedFromUser(updated), active: !found }
+}
+
+export async function recordTravelerRecent(
+  env: Env,
+  email: string,
+  item: { kind: 'package' | 'destination'; slug: string },
+): Promise<RecentItem[] | null> {
+  const resolved = config(env)
+  if (!resolved) return null
+  const user = await ensureTravelerUser(resolved, email)
+  if (!user) return null
+  const slug = clip(item.slug, 120)
+  if (!slug) return null
+  const existing = recentFromUser(user)
+  const next = [
+    { kind: item.kind, slug, viewedAt: new Date().toISOString() },
+    ...existing.filter((entry) => !(entry.kind === item.kind && entry.slug === slug)),
+  ].slice(0, 12)
+  const metadata = { ...(user.user_metadata ?? {}), recent_items: next }
+  const updated = await saveUserMetadata(resolved, user, metadata)
+  return updated ? recentFromUser(updated) : null
+}
+
+function stageLabelFor(status: string): string {
+  switch (status) {
+    case 'New':
+      return 'Received by the desk'
+    case 'Contacted':
+      return 'In conversation'
+    case 'Qualifying':
+      return 'Planning your route'
+    case 'Quoted':
+      return 'Quote sent'
+    case 'Holding':
+      return 'On option'
+    case 'Booked':
+      return 'Confirmed'
+    case 'Traveling':
+      return 'Traveling'
+    case 'Completed':
+      return 'Completed'
+    case 'Lost':
+      return 'Closed'
+    case 'Cancelled':
+      return 'Cancelled'
+    default:
+      return status
+  }
+}
+
+export function toTravelerEnquiry(row: LeadRow): TravelerEnquiry {
+  const extra =
+    row.additional_data && typeof row.additional_data === 'object' && !Array.isArray(row.additional_data)
+      ? (row.additional_data as Record<string, unknown>)
+      : {}
+  const journey = readJourney(row.additional_data)
+  const status = clip(row.status, 40) || 'New'
+  const destination = clip(extra.destination, 120) || null
+  const title =
+    journey.trip?.title ||
+    clip(extra.package_title, 160) ||
+    destination ||
+    clip(row.service_need, 120) ||
+    'Holiday enquiry'
+  const party = clip(extra.travelers, 60) || clip(extra.group_size, 60) || null
+  return {
+    id: row.id,
+    status,
+    stageLabel: stageLabelFor(status),
+    title,
+    destination: journey.trip?.destination ?? destination,
+    month: clip(extra.preferred_month, 60) || null,
+    party,
+    budget: clip(extra.budget_per_head, 80) || null,
+    message: clip(row.message, 2000) || null,
+    hasTrip: Boolean(journey.trip),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}

@@ -1,6 +1,7 @@
-import { ArrowRight, ChevronDown, Menu, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, Menu, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { destinationGroups, destinations } from '../../data/destinations'
+import { useTravelerAuth } from '../../lib/travelerClient'
 import { Link } from '../portal/Link'
 
 const links = [
@@ -15,6 +16,7 @@ const links = [
  * On `immersive` pages (full-bleed photo heroes) it sits lighter until scroll.
  */
 export function Navbar({ immersive = false }: { immersive?: boolean }) {
+  const auth = useTravelerAuth()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -120,9 +122,17 @@ export function Navbar({ immersive = false }: { immersive?: boolean }) {
             </Link>
           ))}
           <Link
+            href={auth.email ? '/dashboard' : '/login'}
+            onClick={close}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-primary/80 transition-colors duration-200 hover:text-primary"
+          >
+            <UserRound className="size-4" aria-hidden />
+            {auth.email ? 'Dashboard' : 'Sign in'}
+          </Link>
+          <Link
             href="/enquire"
             onClick={close}
-            className="ml-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-navy"
+            className="ml-2 inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-navy"
           >
             Plan my trip
             <ArrowRight className="size-4" aria-hidden />
@@ -218,7 +228,7 @@ export function Navbar({ immersive = false }: { immersive?: boolean }) {
             </div>
           ))}
           <div className="flex flex-col border-t border-subtle pt-3">
-            {[{ label: 'All destinations', href: '/destinations' }, ...links].map((link) => (
+            {[{ label: 'All destinations', href: '/destinations' }, ...links, { label: auth.email ? 'My dashboard' : 'Sign in', href: auth.email ? '/dashboard' : '/login' }].map((link) => (
               <Link key={link.href} href={link.href} onClick={close} className="flex min-h-12 items-center text-base font-medium text-primary">
                 {link.label}
               </Link>

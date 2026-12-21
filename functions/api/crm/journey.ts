@@ -11,13 +11,29 @@ import {
   deskNext,
   proposeItinerary,
   publishQuote,
+  reviseItinerary,
+  reviseQuote,
   saveDays,
+  saveParty,
+  savePayments,
   saveQuote,
+  updateTripDetails,
   type ActivityDraft,
   type DayDraft,
   type QuoteDraft,
 } from '../../../shared/itinerary'
-import { leadStatusForJourney, openJourney, readJourney, travelerPhase, withJourney, type Journey } from '../../../shared/journey'
+import {
+  appendMessage,
+  leadStatusForJourney,
+  openJourney,
+  readJourney,
+  travelerPhase,
+  withJourney,
+  type Journey,
+  type JourneyPayment,
+  type PartyMember,
+  type PaymentMode,
+} from '../../../shared/journey'
 import { emailDesk } from '../../../shared/notify'
 import { travelerLink } from '../../../shared/travelerGate'
 
@@ -74,19 +90,30 @@ async function loadLead(url: string, key: string, id: string): Promise<LeadRow |
   return rows[0] ?? null
 }
 
-async function contactIsReal(url: string, key: string, email: string): Promise<boolean | Response> {
+function escapeLike(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')
+}
+
+async function contactRowsFor(url: string, key: string, email: string): Promise<LeadRow[] | Response> {
   const endpoint = new URL(`${url}/rest/v1/leads`)
   endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('email', `ilike.${email}`)
-  endpoint.searchParams.set('select', 'first_name,last_name,phone,email')
+  endpoint.searchParams.set('email', `ilike.${escapeLike(email)}`)
+  endpoint.searchParams.set('select', SELECT)
+  endpoint.searchParams.set('order', 'updated_at.desc')
   endpoint.searchParams.set('limit', '20')
   const response = await fetch(endpoint, { headers: headers(key) })
   if (!response.ok) return json({ error: await readError(response) }, 502)
-  const rows = (await response.json()) as { first_name?: string | null; last_name?: string | null; phone?: string | null }[]
-  return rows.some((row) => {
-    const name = `${row.first_name ?? ''} ${row.last_name ?? ''}`.trim()
-    return Boolean(name && row.phone?.trim())
-  })
+  const rows = (await response.json()) as LeadRow[]
+  return rows.filter((row) => (row.email ?? '').trim().toLowerCase() === email)
+}
+
+function isRealContact(rows: LeadRow[]): LeadRow | null {
+  return (
+    rows.find((row) => {
+      const name = `${row.first_name ?? ''} ${row.last_name ?? ''}`.trim()
+      return Boolean(name && row.phone?.trim())
+    }) ?? null
+  )
 }
 
 type OpenBody = {
@@ -97,8 +124,8 @@ type OpenBody = {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const denied = await signedIn(context)
-  if (denied) return denied
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
   const resolved = config(context.env)
   if ('missing' in resolved) return json({ error: 'Trips are not set up on the server yet.', missing: resolved.missing }, 503)
 
@@ -109,19 +136,82 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return json({ error: 'Invalid JSON body.' }, 400)
   }
 
-  const id = typeof body.id === 'string' ? body.id.trim() : ''
+  const rawId = typeof body.id === 'string' ? body.id.trim() : ''
   const contactEmail = typeof body.contactEmail === 'string' ? body.contactEmail.trim().toLowerCase() : ''
   const title = typeof body.title === 'string' ? body.title.trim() : ''
   const destination = typeof body.destination === 'string' ? body.destination.trim() : ''
-  if (!isUuid(id)) return json({ error: 'A lead id is required.' }, 400)
+  if (rawId && !isUuid(rawId)) return json({ error: 'A lead id is required.' }, 400)
   if (!contactEmail.includes('@')) return json({ error: 'Assign a contact before opening a trip.' }, 400)
 
   try {
-    const real = await contactIsReal(resolved.url, resolved.key, contactEmail)
-    if (real instanceof Response) return real
-    if (!real) return json({ error: 'That contact needs a name, a phone number, and an email.' }, 400)
+    const matches = await contactRowsFor(resolved.url, resolved.key, contactEmail)
+    if (matches instanceof Response) return matches
+    const contactRow = isRealContact(matches)
+    if (!contactRow) return json({ error: 'That contact needs a name, a phone number, and an email.' }, 400)
 
-    const current = await loadLead(resolved.url, resolved.key, id)
+    const now = new Date().toISOString()
+
+    // Repeat trip for an existing contact when no unused lead id is provided.
+    if (!rawId) {
+      const name = `${contactRow.first_name ?? ''} ${contactRow.last_name ?? ''}`.trim() || contactEmail
+      const opened = openJourney(
+        readJourney(null),
+        {
+          contactEmail,
+          title: title || `${name}'s trip`,
+          destination: destination || null,
+          name,
+          phone: contactRow.phone,
+          days: [],
+        },
+        now,
+      )
+      if (!opened?.trip) return json({ error: 'Assign a contact before opening a trip.' }, 400)
+      const creator = actor.name || actor.email
+      const desk = readDesk(null)
+      desk.openedAt = now
+      desk.owner = creator
+      desk.touches = [
+        {
+          at: now,
+          status: 'Contacted',
+          followUpOn: null,
+          priority: 'routine',
+          owner: creator,
+          note: `Repeat trip created for ${contactEmail}`,
+        },
+      ]
+      const extra = withDesk(withJourney({ form_version: 'crm_repeat_trip_v1', destination: destination || null }, opened), desk)
+      const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
+      endpoint.searchParams.set('select', SELECT)
+      const insert = await fetch(endpoint, {
+        method: 'POST',
+        headers: headers(resolved.key, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+        body: JSON.stringify({
+          client_id: CLIENT_ID,
+          source: 'crm_repeat_trip',
+          status: 'Contacted',
+          first_name: contactRow.first_name ?? '',
+          last_name: contactRow.last_name ?? '',
+          email: contactEmail,
+          phone: contactRow.phone,
+          whatsapp_same: contactRow.whatsapp_same === true,
+          company: contactRow.company,
+          company_name: contactRow.company_name ?? contactRow.company,
+          service_need: 'Repeat trip',
+          additional_data: extra,
+          created_at: now,
+          updated_at: now,
+        }),
+      })
+      if (!insert.ok) return json({ error: await readError(insert) }, 502)
+      const created = (await insert.json()) as LeadRow[]
+      const row = created[0]
+      if (!row) return json({ error: 'The trip did not save.' }, 502)
+      return json({ lead: shapeLead(row) }, 201)
+    }
+
+    const current = await loadLead(resolved.url, resolved.key, rawId)
     if (current instanceof Response) return current
     if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
     if (readJourney(current.additional_data).trip) return json({ error: 'This enquiry already has a trip.' }, 409)
@@ -137,7 +227,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         phone: current.phone,
         days: [],
       },
-      new Date().toISOString(),
+      now,
     )
     if (!opened?.trip) return json({ error: 'Assign a contact before opening a trip.' }, 400)
 
@@ -146,7 +236,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const desk = readDesk(current.additional_data)
     desk.touches = desk.touches.slice(-29)
     desk.touches.push({
-      at: new Date().toISOString(),
+      at: now,
       status: nextStatus,
       followUpOn: desk.followUpOn,
       priority: desk.priority,
@@ -155,7 +245,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     })
 
     const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
-    endpoint.searchParams.set('id', `eq.${id}`)
+    endpoint.searchParams.set('id', `eq.${rawId}`)
     endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
     endpoint.searchParams.set('select', SELECT)
     const update = await fetch(endpoint, {
@@ -164,7 +254,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       body: JSON.stringify({
         status: nextStatus,
         additional_data: withDesk(withJourney(current.additional_data, opened), desk),
-        updated_at: new Date().toISOString(),
+        updated_at: now,
       }),
     })
     if (!update.ok) return json({ error: await readError(update) }, 502)
@@ -197,8 +287,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 }
 
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const denied = await signedIn(context)
-  if (denied) return denied
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
   const resolved = config(context.env)
   if ('missing' in resolved) return json({ error: 'Trips are not set up on the server yet.', missing: resolved.missing }, 503)
 
@@ -210,26 +300,43 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   }
   const id = typeof body.id === 'string' ? body.id.trim() : ''
   const action = typeof body.action === 'string' ? body.action : ''
+  const expectedUpdatedAt =
+    typeof body.expectedUpdatedAt === 'string' && body.expectedUpdatedAt.trim() ? body.expectedUpdatedAt.trim() : null
   if (!isUuid(id)) return json({ error: 'A lead id is required.' }, 400)
 
   try {
     const current = await loadLead(resolved.url, resolved.key, id)
     if (current instanceof Response) return current
     if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+    if (expectedUpdatedAt && current.updated_at !== expectedUpdatedAt) {
+      return json(
+        { error: 'Someone else updated this trip. Refresh to load the latest version before saving.', code: 'conflict' },
+        409,
+      )
+    }
     const journey = readJourney(current.additional_data)
     if (!journey.trip) return json({ error: 'This enquiry does not have a trip yet.' }, 404)
 
     const now = new Date().toISOString()
-    const result = applyDeskAction(journey, action, body, now)
+    const result = applyDeskAction(journey, action, body, now, actor.name || actor.email)
     if ('error' in result) return json({ error: result.error }, 400)
-    const saved = await persist(resolved, current, readJourney(withJourney(current.additional_data, result.journey)), result.note)
+    const saved = await persist(
+      resolved,
+      current,
+      readJourney(withJourney(current.additional_data, result.journey)),
+      result.note,
+      expectedUpdatedAt,
+    )
     if (saved instanceof Response) return saved
+    let mailSent: boolean | undefined
+    let mailError: string | undefined
     if (result.mail) {
       const email = saved.journey.trip?.contactEmail ?? ''
-      const pending = mailTraveler(context.env, context.request, email, result.mail.subject, result.mail.lines).catch(() => undefined)
-      context.waitUntil(pending)
+      const sent = await mailTraveler(context.env, context.request, email, result.mail.subject, result.mail.lines)
+      mailSent = sent.ok
+      mailError = sent.error
     }
-    return json(tripPayload(saved.row, saved.journey))
+    return json({ ...tripPayload(saved.row, saved.journey), mailSent, mailError })
   } catch {
     return json({ error: 'The database could not be reached. Try again.' }, 502)
   }
@@ -244,6 +351,7 @@ function applyDeskAction(
   action: string,
   body: Record<string, unknown>,
   now: string,
+  actorName: string,
 ): { journey: Journey; note: string; mail?: { subject: string; lines: string[] } } | { error: string } {
   if (action === 'save_days' || action === 'propose') {
     const days = readDays(body.days)
@@ -287,6 +395,55 @@ function applyDeskAction(
     if ('error' in dated) return dated
     return { journey: dated.journey, note: `Itinerary dated from ${start}` }
   }
+  if (action === 'revise_plan') {
+    const revised = reviseItinerary(journey)
+    if ('error' in revised) return revised
+    return { journey: revised.journey, note: 'Itinerary reopened for revision' }
+  }
+  if (action === 'revise_quote') {
+    const revised = reviseQuote(journey)
+    if ('error' in revised) return revised
+    return { journey: revised.journey, note: 'Quote reopened for revision' }
+  }
+  if (action === 'update_trip') {
+    const updated = updateTripDetails(journey, {
+      status: typeof body.status === 'string' ? body.status : undefined,
+      title: typeof body.title === 'string' ? body.title : undefined,
+      destination: body.destination === null ? null : typeof body.destination === 'string' ? body.destination : undefined,
+    })
+    if ('error' in updated) return updated
+    return { journey: updated.journey, note: 'Trip details updated' }
+  }
+  if (action === 'save_party') {
+    const members = readParty(body.party)
+    if (!members) return { error: 'Travelers could not be read.' }
+    const saved = saveParty(journey, members)
+    if ('error' in saved) return saved
+    return { journey: saved.journey, note: 'Travelers saved' }
+  }
+  if (action === 'save_payments') {
+    const payments = readPayments(body.payments)
+    if (!payments) return { error: 'Payments could not be read.' }
+    const total = asMoney(body.total)
+    const paid = asMoney(body.paid)
+    const saved = savePayments(journey, { total, paid, payments })
+    if ('error' in saved) return saved
+    return { journey: saved.journey, note: 'Payments updated' }
+  }
+  if (action === 'send_message') {
+    const text = typeof body.text === 'string' ? body.text : ''
+    const added = appendMessage(journey, { sender: 'desk', senderName: actorName, text, now })
+    if ('error' in added) return added
+    const title = added.journey.trip?.title || 'your trip'
+    return {
+      journey: added.journey,
+      note: `Message sent: ${added.message.text.slice(0, 140)}`,
+      mail: {
+        subject: `New message on ${title}`,
+        lines: [`${actorName} from JourneyCook sent a message on ${title}:`, '', added.message.text],
+      },
+    }
+  }
   return { error: 'That action is not available.' }
 }
 
@@ -327,8 +484,38 @@ function readQuoteDraft(value: unknown): QuoteDraft | null {
   }
 }
 
+function readParty(value: unknown): PartyMember[] | null {
+  if (!Array.isArray(value)) return null
+  return value.map((item) => {
+    const raw = recordOf(item)
+    return {
+      id: typeof raw.id === 'string' ? raw.id : '',
+      name: typeof raw.name === 'string' ? raw.name : '',
+      email: typeof raw.email === 'string' ? raw.email : null,
+      phone: typeof raw.phone === 'string' ? raw.phone : null,
+      role: raw.role === 'organizer' ? 'organizer' : 'traveler',
+      meal: typeof raw.meal === 'string' ? raw.meal : null,
+      room: typeof raw.room === 'string' ? raw.room : null,
+    }
+  })
+}
+
+function readPayments(value: unknown): JourneyPayment[] | null {
+  if (!Array.isArray(value)) return null
+  return value.map((item) => {
+    const raw = recordOf(item)
+    return {
+      id: typeof raw.id === 'string' ? raw.id : '',
+      date: typeof raw.date === 'string' ? raw.date : '',
+      amount: asMoney(raw.amount) ?? 0,
+      mode: (typeof raw.mode === 'string' ? raw.mode : 'other') as PaymentMode,
+      note: typeof raw.note === 'string' ? raw.note : null,
+    }
+  })
+}
+
 function asMoney(value: unknown): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
   return Math.round(value)
 }
 
@@ -341,6 +528,7 @@ async function persist(
   current: LeadRow,
   journey: Journey,
   note: string,
+  expectedUpdatedAt: string | null = null,
 ): Promise<{ row: LeadRow; journey: Journey } | Response> {
   const status = leadStatusForJourney(current.status ?? 'New', journey)
   const nextStatus = isStage(status) ? status : current.status ?? 'New'
@@ -357,6 +545,7 @@ async function persist(
   const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
   endpoint.searchParams.set('id', `eq.${current.id}`)
   endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
+  if (expectedUpdatedAt) endpoint.searchParams.set('updated_at', `eq.${expectedUpdatedAt}`)
   endpoint.searchParams.set('select', SELECT)
   const update = await fetch(endpoint, {
     method: 'PATCH',
@@ -370,14 +559,30 @@ async function persist(
   if (!update.ok) return json({ error: await readError(update) }, 502)
   const updated = (await update.json()) as LeadRow[]
   const row = updated[0]
-  if (!row) return json({ error: 'The trip did not save.' }, 502)
+  if (!row) {
+    if (expectedUpdatedAt) {
+      return json(
+        { error: 'Someone else updated this trip. Refresh to load the latest version before saving.', code: 'conflict' },
+        409,
+      )
+    }
+    return json({ error: 'The trip did not save.' }, 502)
+  }
   return { row, journey: readJourney(row.additional_data) }
 }
 
-async function mailTraveler(env: Env, request: Request, email: string, subject: string, lines: string[]): Promise<void> {
+async function mailTraveler(
+  env: Env,
+  request: Request,
+  email: string,
+  subject: string,
+  lines: string[],
+): Promise<{ ok: boolean; error?: string }> {
   const secret = readEnv(env, 'CRM_SESSION_SECRET')
-  if (!secret || !email.includes('@')) return
+  if (!secret || !email.includes('@')) return { ok: false, error: 'Email is not configured on the server.' }
+  if (!readEnv(env, 'RESEND_API_KEY')) return { ok: false, error: 'Email service (RESEND_API_KEY) is not configured.' }
   const token = await travelerLink(email, secret)
   const url = `${new URL(request.url).origin}/trips?token=${encodeURIComponent(token)}`
-  await emailDesk(env, { subject, lines: [...lines, `Open your trip: ${url}`] }, [email])
+  const ok = await emailDesk(env, { subject, lines: [...lines, `Open your trip: ${url}`] }, [email])
+  return ok ? { ok: true } : { ok: false, error: 'The email could not be delivered.' }
 }

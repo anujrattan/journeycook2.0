@@ -10,6 +10,8 @@ export type CrmQuery = {
   q: string
   id: string
   due: boolean
+  unread: boolean
+  soon: boolean
   owner: string
   contact: string
   trip: string
@@ -20,13 +22,15 @@ export function readQuery(search: string): CrmQuery {
   const named = SECTIONS.find((item) => item === params.get('section'))
   const trip = params.get('trip') ?? ''
   // Older links such as /crm?id=… and /crm?stage=New have no section. They always meant enquiries.
-  const fallback: Section = ['id', 'stage', 'due', 'q'].some((key) => params.has(key)) ? 'enquiries' : 'dashboard'
+  const fallback: Section = ['id', 'stage', 'due', 'unread', 'q'].some((key) => params.has(key)) ? 'enquiries' : 'dashboard'
   return {
     section: named === 'trip' && !trip ? 'dashboard' : (named ?? fallback),
     stage: params.get('stage') ?? '',
     q: params.get('q') ?? '',
     id: params.get('id') ?? '',
     due: params.get('due') === '1',
+    unread: params.get('unread') === '1',
+    soon: params.get('soon') === '1',
     owner: params.get('owner') ?? '',
     contact: params.get('contact') ?? '',
     trip,
@@ -42,6 +46,8 @@ export function writeQuery(next: Partial<CrmQuery>): string {
   if (next.stage) params.set('stage', next.stage)
   if (next.owner) params.set('owner', next.owner)
   if (next.due) params.set('due', '1')
+  if (next.unread) params.set('unread', '1')
+  if (next.soon) params.set('soon', '1')
   if (next.q) params.set('q', next.q)
   if (next.id) params.set('id', next.id)
   const query = params.toString()

@@ -6,6 +6,7 @@ import { matchDestination } from '../../data/destinations'
 import { usePublishInterest } from '../../lib/interest'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { submitEnquiry } from '../../lib/submitEnquiry'
+import { useTravelerAuth } from '../../lib/travelerClient'
 import { Link, wrap } from './Link'
 
 const fieldClass =
@@ -39,10 +40,16 @@ export function EnquirePage({
   const destination = place ? matchDestination(place) : undefined
   const startingRegion = destination?.name ?? selected?.region ?? ''
 
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
+  const auth = useTravelerAuth()
+  const [firstNameDraft, setFirstName] = useState<string | null>(null)
+  const [lastNameDraft, setLastName] = useState<string | null>(null)
+  const [emailDraft, setEmail] = useState<string | null>(null)
+  const [phoneDraft, setPhone] = useState<string | null>(null)
+
+  const firstName = firstNameDraft ?? auth.profile?.firstName ?? ''
+  const lastName = lastNameDraft ?? auth.profile?.lastName ?? ''
+  const email = emailDraft ?? auth.email ?? ''
+  const phone = phoneDraft ?? auth.profile?.phone ?? ''
   const [whatsappSame, setWhatsappSame] = useState(true)
   const [showAll, setShowAll] = useState(false)
   const [region, setRegion] = useState(startingRegion)

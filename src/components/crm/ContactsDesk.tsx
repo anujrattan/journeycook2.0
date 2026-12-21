@@ -1,15 +1,16 @@
-import { ChevronRight, Mail, MessageCircle, Phone, SearchX, Users } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronRight, Download, Mail, MessageCircle, Phone, SearchX, Users } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import { buildContacts, leadForNewTrip, tripsFor, type DeskContact } from '../../../shared/contacts'
 import { TRIP_STATUSES } from '../../../shared/journey'
 import { DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
-import { whatsappHref } from '../../lib/crmFormat'
+import { downloadContactsCsv } from '../../lib/crmCsv'
+import { todayYmd, whatsappHref } from '../../lib/crmFormat'
 import type { CrmQuery } from '../../lib/crmQuery'
 import { openTrip } from '../../lib/journeyClient'
-import { Drawer } from './DeskModal'
+import { Drawer, Modal } from './DeskModal'
 import { FilterBar } from './FilterBar'
-import { Avatar, Badge, Button, ButtonLink, EmptyState, Notice, PageHead, Panel, StageBadge } from './ui'
+import { Avatar, Badge, Button, ButtonLink, EmptyState, Field, Input, Notice, PageHead, Panel, StageBadge } from './ui'
 
 const PAGE = 50
 
@@ -48,6 +49,12 @@ export function ContactsDesk({
     <>
       <PageHead title="Contacts" hint="Customers who have left a name, phone and email.">
         <FilterBar query={query} placeholder="Search name, email or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
+        {visible.length > 0 ? (
+          <Button onClick={() => downloadContactsCsv(visible, leads, `contacts-${todayYmd()}.csv`)}>
+            <Download className="size-4" aria-hidden />
+            Export CSV
+          </Button>
+        ) : null}
       </PageHead>
 
       <Panel className="mt-6 overflow-hidden">
@@ -158,13 +165,22 @@ function ContactDrawer({
 }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [repeatOpen, setRepeatOpen] = useState(false)
+  const [repeatTitle, setRepeatTitle] = useState('')
+  const [repeatDestination, setRepeatDestination] = useState('')
   const trips = tripsFor(leads, contact.email)
   const enquiries = leads.filter((lead) => (lead.email ?? '').trim().toLowerCase() === contact.email)
   const target = leadForNewTrip(leads, contact.email)
-  const whatsapp = whatsappHref(contact.phone)
+  const firstWord = contact.name.split(' ')[0] || contact.name
+  const whatsapp = whatsappHref(contact.phone, `Hi ${firstWord}, reaching out from JourneyCook regarding your trip.`)
 
   async function createTrip() {
-    if (!target) return
+    if (!target) {
+      setRepeatTitle(`${contact.name}'s trip`)
+      setRepeatDestination('')
+      setRepeatOpen(true)
+      return
+    }
     setPending(true)
     setError(null)
     try {
@@ -174,6 +190,28 @@ function ContactDrawer({
         title: target.trip.title || `${contact.name}'s trip`,
         destination: target.trip.destination,
       })
+      onLead(lead)
+      onOpenTrip(lead.id)
+    } catch (reason: unknown) {
+      if (reason instanceof DeskSignedOut) return onLocked('signed-out')
+      if (reason instanceof DeskMustChangePassword) return onLocked('password')
+      setError(reason instanceof Error ? reason.message : 'The trip could not be created.')
+      setPending(false)
+    }
+  }
+
+  async function createRepeatTrip(event: FormEvent) {
+    event.preventDefault()
+    if (!repeatTitle.trim()) return
+    setPending(true)
+    setError(null)
+    try {
+      const lead = await openTrip({
+        contactEmail: contact.email,
+        title: repeatTitle.trim(),
+        destination: repeatDestination.trim() || null,
+      })
+      setRepeatOpen(false)
       onLead(lead)
       onOpenTrip(lead.id)
     } catch (reason: unknown) {
@@ -209,11 +247,9 @@ function ContactDrawer({
       <section className="mt-7 border-t border-crm-line pt-6">
         <div className="flex items-center justify-between gap-4">
           <h3 className="text-[15px] font-bold">Trips</h3>
-          {target ? (
-            <Button busy={pending} onClick={() => void createTrip()}>
-              Create trip
-            </Button>
-          ) : null}
+          <Button busy={pending} onClick={() => void createTrip()}>
+            Create trip
+          </Button>
         </div>
         {error ? (
           <div className="mt-3">
@@ -253,6 +289,32 @@ function ContactDrawer({
           ))}
         </ul>
       </section>
+      {repeatOpen ? (
+        <Modal
+          title={`New trip for ${contact.name}`}
+          onClose={() => setRepeatOpen(false)}
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setRepeatOpen(false)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="submit" form="repeat-trip-form" variant="primary" busy={pending}>
+                Create trip
+              </Button>
+            </div>
+          }
+        >
+          <form id="repeat-trip-form" onSubmit={createRepeatTrip} className="grid gap-4">
+            <Field label="Trip title" htmlFor="repeat-trip-title">
+              <Input id="repeat-trip-title" required maxLength={160} value={repeatTitle} onChange={(event) => setRepeatTitle(event.target.value)} />
+            </Field>
+            <Field label="Destination" htmlFor="repeat-trip-destination">
+              <Input id="repeat-trip-destination" maxLength={120} placeholder="Optional" value={repeatDestination} onChange={(event) => setRepeatDestination(event.target.value)} />
+            </Field>
+            {error ? <Notice tone="bad">{error}</Notice> : null}
+          </form>
+        </Modal>
+      ) : null}
     </Drawer>
   )
 }

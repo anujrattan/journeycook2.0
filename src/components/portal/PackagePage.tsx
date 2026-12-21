@@ -10,15 +10,17 @@ import {
   Stamp,
   X,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { allTrips, findPackage, formatInr, nightsLabel, offers, priceNote, routeLine } from '../../data/catalog'
 import { isGroupPlan } from '../../data/itineraries'
 import { destinationFor, entryLabels } from '../../data/destinations'
 import { partySizes, upcomingMonths } from '../../lib/months'
 import { navigate } from '../../lib/navigate'
+import { trackRecentView, useTravelerAuth } from '../../lib/travelerClient'
 import { Carousel, shelfItem } from './Carousel'
 import { Link, wrap } from './Link'
 import { PackageCard } from './PackageCard'
+import { SaveButton } from './SaveButton'
 import { kickerClass } from './SectionIntro'
 import { StickyCta } from './StickyCta'
 
@@ -30,6 +32,7 @@ const notIncluded = [
 ]
 
 export function PackagePage({ slug }: { slug: string }) {
+  const auth = useTravelerAuth()
   const item = findPackage(slug)
   const months = upcomingMonths()
   const [month, setMonth] = useState(() => {
@@ -38,6 +41,12 @@ export function PackagePage({ slug }: { slug: string }) {
     return offerMonth ?? months[1] ?? months[0] ?? ''
   })
   const [party, setParty] = useState('2')
+
+  useEffect(() => {
+    if (item && auth.email) {
+      trackRecentView('package', item.slug)
+    }
+  }, [item, auth.email])
 
   if (!item) {
     return (
@@ -110,6 +119,7 @@ export function PackagePage({ slug }: { slug: string }) {
             </Pill>
             {item.groupDeparture && <Pill accent>{item.groupDeparture}</Pill>}
             {offer && <Pill accent>{offer.season} offer</Pill>}
+            <SaveButton kind="package" slug={item.slug} label={item.title} variant="pill" />
           </div>
           <h1 className="mt-5 max-w-4xl font-display text-5xl leading-[0.98] text-white sm:text-6xl lg:text-[5.5rem]">
             {item.title}

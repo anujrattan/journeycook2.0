@@ -1,8 +1,9 @@
 import { ArrowRight, BellRing, CalendarDays, FileText, Inbox, PlaneTakeoff, RefreshCw, type LucideIcon } from 'lucide-react'
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { CLOSED_STAGES, STAGES, isEnquiryStage, type CrmLead } from '../../../shared/crm'
-import { ago, cx, daysBetween, formatDay, formatToday, fullName, greeting, isClosed, isDue, shiftYmd, tripName } from '../../lib/crmFormat'
+import { ago, cx, daysBetween, formatDay, formatToday, fullName, greeting, isClosed, isDepartingSoon, isDue, isUnread, money, tripName } from '../../lib/crmFormat'
 import { writeQuery, type CrmQuery } from '../../lib/crmQuery'
+import { computeBusinessSummary } from '../../lib/crmReport'
 import { Due } from './LeadsView'
 import { Avatar, Button, IconButton, PageHead, Panel, PanelHead, StageBadge } from './ui'
 
@@ -34,20 +35,31 @@ export function Dashboard({
       .filter((lead) => lead.booking?.start && lead.booking.start >= today)
       .sort((a, b) => a.booking!.start!.localeCompare(b.booking!.start!))
     return {
-      unread: open.filter((lead) => !lead.desk.openedAt),
+      unread: open.filter(isUnread),
       due: open.filter((lead) => isDue(lead, today)),
       quoted: open.filter((lead) => lead.status === 'Quoted'),
-      soon: departures.filter((lead) => lead.booking!.start! <= shiftYmd(today, 30)),
+      soon: open.filter((lead) => isDepartingSoon(lead, today)),
       followUps,
       departures,
-      latest: [...leads].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5),
+      latest: [...leads]
+        .filter((lead) => isEnquiryStage(lead.status))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 5),
       stages: OPEN_STAGES.map((stage) => ({ id: stage.id, count: open.filter((lead) => lead.status === stage.id).length })),
       open: open.length,
+      summary: computeBusinessSummary(leads),
     }
   }, [leads, today])
 
   const late = view.due.filter((lead) => lead.desk.followUpOn! < today).length
   const dueEnquiries = view.due.filter((lead) => isEnquiryStage(lead.status)).length
+  const dueBookings = view.due.length - dueEnquiries
+  const dueNote =
+    late > 0
+      ? `${late} overdue${dueEnquiries > 0 && dueBookings > 0 ? ` · ${dueEnquiries} enq, ${dueBookings} bkg` : ''}`
+      : dueEnquiries > 0 && dueBookings > 0
+        ? `${dueEnquiries} enquiries, ${dueBookings} bookings`
+        : 'None overdue'
   const most = Math.max(1, ...view.stages.map((stage) => stage.count))
   const first = name.includes('@') ? '' : name.split(' ')[0]
 
@@ -60,18 +72,18 @@ export function Dashboard({
       </PageHead>
 
       <div className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
-        <Stat icon={Inbox} label="New to read" value={view.unread.length} note={`${view.open} open in total`} to={{ section: 'enquiries', stage: 'New' }} onQuery={onQuery} />
+        <Stat icon={Inbox} label="New to read" value={view.unread.length} note={`${view.open} open in total`} to={{ section: 'enquiries', unread: true }} onQuery={onQuery} />
         <Stat
           icon={BellRing}
           label="Follow-ups due"
           value={view.due.length}
-          note={late > 0 ? `${late} overdue` : 'None overdue'}
+          note={dueNote}
           alert={late > 0}
           to={{ section: dueEnquiries > 0 || view.due.length === 0 ? 'enquiries' : 'bookings', due: true }}
           onQuery={onQuery}
         />
         <Stat icon={FileText} label="Quotes out" value={view.quoted.length} note="Waiting on the customer" to={{ section: 'bookings', stage: 'Quoted' }} onQuery={onQuery} />
-        <Stat icon={PlaneTakeoff} label="Departing soon" value={view.soon.length} note="In the next 30 days" to={{ section: 'bookings', stage: 'Booked' }} onQuery={onQuery} />
+        <Stat icon={PlaneTakeoff} label="Departing soon" value={view.soon.length} note="In the next 30 days" to={{ section: 'bookings', soon: true }} onQuery={onQuery} />
       </div>
 
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -178,6 +190,49 @@ export function Dashboard({
           </Panel>
         </div>
       </div>
+
+      <Panel className="mt-4">
+        <PanelHead title="Business summary" hint="Totals across loaded enquiries and bookings." />
+        <dl className="grid grid-cols-2 gap-6 p-5 sm:grid-cols-3 lg:grid-cols-6">
+          <div>
+            <dt className="text-[13px] text-crm-faint">Booked value</dt>
+            <dd className="mt-1 text-lg font-bold tabular-nums">{money(view.summary.bookedValue) ?? '—'}</dd>
+            <dd className="text-[13px] text-crm-faint">{view.summary.bookedCount} booked</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-crm-faint">Collected</dt>
+            <dd className="mt-1 text-lg font-bold text-crm-ok tabular-nums">{money(view.summary.collected) ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-crm-faint">Balance due</dt>
+            <dd className={cx('mt-1 text-lg font-bold tabular-nums', view.summary.outstanding > 0 ? 'text-crm-warn' : 'text-crm-ink')}>
+              {money(view.summary.outstanding) ?? '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-crm-faint">Est. margin</dt>
+            <dd className="mt-1 text-lg font-bold tabular-nums">{view.summary.marginCount > 0 ? money(view.summary.marginTotal) : '—'}</dd>
+            {view.summary.marginPercent !== null ? <dd className="text-[13px] text-crm-faint">{view.summary.marginPercent}% of quoted</dd> : null}
+          </div>
+          <div>
+            <dt className="text-[13px] text-crm-faint">Conversion</dt>
+            <dd className="mt-1 text-lg font-bold tabular-nums">{view.summary.conversionRate !== null ? `${view.summary.conversionRate}%` : '—'}</dd>
+            <dd className="text-[13px] text-crm-faint">of {view.summary.totalLeads} records</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-crm-faint">Lost / Cancelled</dt>
+            <dd className="mt-1 text-lg font-bold tabular-nums">
+              {view.summary.lostCount} / {view.summary.cancelledCount}
+            </dd>
+          </div>
+        </dl>
+        {view.summary.topReasons.length > 0 ? (
+          <div className="border-t border-crm-line px-5 py-3.5 text-[13px] text-crm-soft">
+            <span className="font-semibold text-crm-ink">Top lost/cancel reasons: </span>
+            {view.summary.topReasons.map((item) => `${item.reason} (${item.count})`).join(' · ')}
+          </div>
+        ) : null}
+      </Panel>
     </>
   )
 }

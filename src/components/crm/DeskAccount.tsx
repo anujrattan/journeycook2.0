@@ -11,12 +11,15 @@ export function DeskAccount({
   onTeam,
   onSignOut,
   onPassword,
+  onProfileSaved,
 }: {
   fallbackName: string
   /** Present for admins. On a phone the team page is reached from here. */
   onTeam: (() => void) | null
   onSignOut: () => void
   onPassword: () => void
+  /** Called after the user saves their profile so greetings and "Assign to me" update immediately. */
+  onProfileSaved?: (profile: DeskProfile) => void
 }) {
   const [open, setOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -103,7 +106,16 @@ export function DeskAccount({
           </div>
         </div>
       ) : null}
-      {profileOpen && profile ? <ProfileForm profile={profile} onClose={() => setProfileOpen(false)} onSaved={setProfile} /> : null}
+      {profileOpen && profile ? (
+        <ProfileForm
+          profile={profile}
+          onClose={() => setProfileOpen(false)}
+          onSaved={(next) => {
+            setProfile(next)
+            onProfileSaved?.(next)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

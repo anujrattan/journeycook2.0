@@ -11,6 +11,10 @@ CRM_SESSION_SECRET=replace-with-a-long-random-string
 # Optional. New desk logins share this until the first sign-in. Defaults to JourneyCook-team.
 # CRM_STARTER_PASSWORD=
 
+# Optional dummy/demo traveler login for /login (auto-created in Supabase Auth on first sign-in).
+# TRAVELER_DEMO_EMAIL=traveler@example.com
+# TRAVELER_DEMO_PASSWORD=choose-a-strong-demo-password
+
 # Lead alerts. Forms email both addresses. WhatsApp clicks email Anuj only.
 # RESEND_API_KEY=
 # LEAD_NOTIFY_EMAIL=sahil@journeycook.com,jc.anujrattan@gmail.com   (forms only)

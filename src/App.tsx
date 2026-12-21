@@ -3,7 +3,8 @@ import { Footer } from './components/layout/Footer'
 import { Navbar } from './components/layout/Navbar'
 import { CrmDesk } from './components/crm/CrmDesk'
 import { brand } from './config/brand'
-import { TripsPage } from './components/traveler/TripsPage'
+import { DashboardPage } from './components/traveler/DashboardPage'
+import { LoginPage } from './components/traveler/LoginPage'
 import { DestinationPage } from './components/portal/DestinationPage'
 import { DestinationsPage } from './components/portal/DestinationsPage'
 import { CruisesPage } from './components/portal/CruisesPage'
@@ -17,7 +18,7 @@ import { PackagesPage } from './components/portal/PackagesPage'
 import { WhatsAppButton } from './components/portal/WhatsAppButton'
 import { findPackage } from './data/catalog'
 import { findDestination } from './data/destinations'
-import { useLocation } from './lib/navigate'
+import { navigate, useLocation } from './lib/navigate'
 import { parseLocation } from './lib/route'
 
 function App() {
@@ -60,19 +61,21 @@ function App() {
       destinations: 'Destinations — JourneyCook',
       enquire: 'Ask the desk — JourneyCook',
       crm: `${brand.productName} — ${brand.name}`,
-      trips: 'Your trips — JourneyCook',
+      login: 'Sign in — JourneyCook',
+      dashboard: 'Your dashboard — JourneyCook',
+      trips: 'Your dashboard — JourneyCook',
       'not-found': 'Not found — JourneyCook',
     } as const
     document.title = titles[current.page]
   }, [loc, url.pathname, url.search])
 
-  if (view.page === 'trips') {
-    return (
-      <div className="min-h-screen bg-background">
-        <TripsPage token={view.token} />
-      </div>
-    )
-  }
+  const legacyToken = view.page === 'trips' ? view.token : ''
+  // Keep legacy /trips URLs (and emailed ?token=... links) redirecting smoothly to /dashboard.
+  useEffect(() => {
+    if (view.page !== 'trips') return
+    const next = legacyToken ? `/dashboard?token=${encodeURIComponent(legacyToken)}` : '/dashboard'
+    navigate(next, { replace: true })
+  }, [view.page, legacyToken])
 
   if (view.page === 'crm') return <CrmDesk />
 
@@ -97,6 +100,10 @@ function App() {
           {view.page === 'groups' && <GroupsPage />}
           {view.page === 'destinations' && <DestinationsPage key={view.entry} entry={view.entry} />}
           {view.page === 'destination' && <DestinationPage key={view.slug} slug={view.slug} />}
+          {view.page === 'login' && <LoginPage verified={view.verified} next={view.next} />}
+          {(view.page === 'dashboard' || view.page === 'trips') && (
+            <DashboardPage token={view.token} initialTab={view.page === 'dashboard' ? view.tab : 'trips'} />
+          )}
           {view.page === 'enquire' && (
             <EnquirePage
               key={`${view.slug ?? ''}-${view.offer ?? ''}-${view.month ?? ''}-${view.where ?? ''}`}
