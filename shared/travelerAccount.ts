@@ -65,11 +65,41 @@ export type SavedCompanion = {
   passportLast4: string
 }
 
+export const CUSTOMER_DOC_KINDS = [
+  { id: 'passport_front', label: 'Passport (front)', required: true, hint: 'Photo & details page' },
+  { id: 'passport_back', label: 'Passport (back)', required: true, hint: 'Address & family page' },
+  { id: 'national_id', label: 'Government ID', required: true, hint: 'Aadhaar, voter ID or licence' },
+  { id: 'pan_card', label: 'PAN card', required: false, hint: 'For international bookings (TCS)' },
+  { id: 'photo', label: 'Passport photo', required: false, hint: 'Recent white-background photo' },
+  { id: 'visa', label: 'Visa', required: false, hint: 'Current or e-visa PDF / scan' },
+  { id: 'insurance', label: 'Travel insurance', required: false, hint: 'Policy certificate' },
+  { id: 'vaccination', label: 'Health certificate', required: false, hint: 'Vaccination or medical record' },
+  { id: 'other', label: 'Other document', required: false, hint: 'NOC, flight pass, extra ID' },
+] as const
+
+export type CustomerDocKind = (typeof CUSTOMER_DOC_KINDS)[number]['id']
+
+export type CustomerDocument = {
+  id: string
+  kind: CustomerDocKind
+  /** 'self' for the signed-in account holder, or a SavedCompanion.id */
+  holderId: string
+  holderName: string
+  name: string
+  mime: string
+  size: number
+  /** Optional YYYY-MM-DD expiry date (for passport/visa/insurance alerts). */
+  expiresOn: string
+  note: string
+  uploadedAt: string
+}
+
 export type TravelerAccountData = {
   profile: TravelerProfile
   saved: SavedItem[]
   recent: RecentItem[]
   companions: SavedCompanion[]
+  documents: CustomerDocument[]
 }
 
 export type TravelerEnquiry = {
@@ -485,6 +515,41 @@ export type PortalContact = {
   verified: boolean
   isDemo: boolean
   createdAt: string
+  documentCount: number
+}
+
+function isCustomerDocKind(value: unknown): value is CustomerDocKind {
+  return typeof value === 'string' && CUSTOMER_DOC_KINDS.some((item) => item.id === value)
+}
+
+function documentsFromUser(user: AuthUser | null): CustomerDocument[] {
+  const raw = user?.user_metadata?.traveler_documents
+  if (!Array.isArray(raw)) return []
+  const list: CustomerDocument[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as Record<string, unknown>
+    const id = clip(obj.id, 60)
+    const kind = obj.kind
+    const name = clip(obj.name, 160)
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !isCustomerDocKind(kind) || !name) continue
+    const mime = clip(obj.mime, 80) || 'application/octet-stream'
+    const size = typeof obj.size === 'number' && Number.isFinite(obj.size) && obj.size >= 0 ? Math.round(obj.size) : 0
+    const expiresOn = clip(obj.expiresOn, 10)
+    list.push({
+      id,
+      kind,
+      holderId: clip(obj.holderId, 60) || 'self',
+      holderName: clip(obj.holderName, 80) || 'Account holder',
+      name,
+      mime,
+      size,
+      expiresOn: /^\d{4}-\d{2}-\d{2}$/.test(expiresOn) ? expiresOn : '',
+      note: clip(obj.note, 160),
+      uploadedAt: clip(obj.uploadedAt, 40) || new Date(0).toISOString(),
+    })
+  }
+  return list.slice(0, 40)
 }
 
 /** List non-desk Supabase Auth traveler accounts so /crm Contacts stays in sync with portal sign-ups. */
@@ -508,6 +573,7 @@ export async function listTravelerAccounts(env: Env): Promise<PortalContact[]> {
         createdAt: typeof (user as { created_at?: unknown }).created_at === 'string'
           ? String((user as { created_at?: unknown }).created_at)
           : '',
+        documentCount: documentsFromUser(user).length,
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -528,6 +594,7 @@ export async function loadTravelerAccount(env: Env, email: string): Promise<Trav
     saved: [],
     recent: [],
     companions: [],
+    documents: [],
   }
   if (!resolved) return fallback
   const found = await findByEmail(resolved.url, resolved.serviceKey, email)
@@ -538,6 +605,51 @@ export async function loadTravelerAccount(env: Env, email: string): Promise<Trav
     saved: savedFromUser(user),
     recent: recentFromUser(user),
     companions: companionsFromUser(user),
+    documents: documentsFromUser(user),
+  }
+}
+
+export async function loadTravelerVault(
+  env: Env,
+  email: string,
+): Promise<{ userId: string; profile: TravelerProfile; companions: SavedCompanion[]; documents: CustomerDocument[] } | null> {
+  const resolved = config(env)
+  if (!resolved) return null
+  const user = await ensureTravelerUser(resolved, email)
+  if (!user) return null
+  return {
+    userId: user.id,
+    profile: profileFromUser(user, email),
+    companions: companionsFromUser(user),
+    documents: documentsFromUser(user),
+  }
+}
+
+export async function saveTravelerDocumentsList(
+  env: Env,
+  email: string,
+  documents: CustomerDocument[],
+): Promise<TravelerAccountData | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Document storage is not available yet.' }
+  const user = await ensureTravelerUser(resolved, email)
+  if (!user) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'Create an account with this email to save documents.',
+    }
+  }
+  const clean = documents.slice(0, 40)
+  const metadata = { ...(user.user_metadata ?? {}), traveler_documents: clean }
+  const updated = await saveUserMetadata(resolved, user, metadata)
+  if (!updated) return { ok: false, status: 502, error: 'Your documents did not save.' }
+  return {
+    profile: profileFromUser(updated, email),
+    saved: savedFromUser(updated),
+    recent: recentFromUser(updated),
+    companions: companionsFromUser(updated),
+    documents: documentsFromUser(updated),
   }
 }
 
@@ -602,6 +714,7 @@ export async function saveTravelerProfile(
     saved: savedFromUser(updated),
     recent: recentFromUser(updated),
     companions: companionsFromUser(updated),
+    documents: documentsFromUser(updated),
   }
 }
 
@@ -649,6 +762,7 @@ export async function saveTravelerCompanions(
     saved: savedFromUser(updated),
     recent: recentFromUser(updated),
     companions: companionsFromUser(updated),
+    documents: documentsFromUser(updated),
   }
 }
 

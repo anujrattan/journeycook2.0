@@ -1,16 +1,24 @@
-import { ChevronRight, Download, Mail, MessageCircle, Phone, SearchX, Users } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { ChevronRight, Download, FilePlus2, Mail, MessageCircle, Phone, SearchX, Users } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import { buildContacts, leadForNewTrip, tripsFor, type DeskContact } from '../../../shared/contacts'
 import { TRIP_STATUSES } from '../../../shared/journey'
-import { DeskMustChangePassword, DeskSignedOut, type PortalContact } from '../../lib/crmClient'
+import { CUSTOMER_DOC_KINDS } from '../../../shared/travelerAccount'
+import {
+  copyContactDocumentToTrip,
+  DeskMustChangePassword,
+  DeskSignedOut,
+  fetchContactDocuments,
+  type CustomerDocument,
+  type PortalContact,
+} from '../../lib/crmClient'
 import { downloadContactsCsv } from '../../lib/crmCsv'
 import { todayYmd, whatsappHref } from '../../lib/crmFormat'
 import type { CrmQuery } from '../../lib/crmQuery'
 import { openTrip } from '../../lib/journeyClient'
 import { Drawer, Modal } from './DeskModal'
 import { FilterBar } from './FilterBar'
-import { Avatar, Badge, Button, ButtonLink, EmptyState, Field, Input, Notice, PageHead, Panel, StageBadge } from './ui'
+import { Avatar, Badge, Button, ButtonLink, EmptyState, Field, Input, Notice, PageHead, Panel, Select, StageBadge } from './ui'
 
 const PAGE = 50
 
@@ -176,11 +184,54 @@ function ContactDrawer({
   const [repeatOpen, setRepeatOpen] = useState(false)
   const [repeatTitle, setRepeatTitle] = useState('')
   const [repeatDestination, setRepeatDestination] = useState('')
+  const [vaultDocs, setVaultDocs] = useState<CustomerDocument[] | null>(null)
+  const [vaultError, setVaultError] = useState<string | null>(null)
+  const [vaultNotice, setVaultNotice] = useState<string | null>(null)
+  const [attachingDoc, setAttachingDoc] = useState<string | null>(null)
+  const [targetTripId, setTargetTripId] = useState('')
   const trips = tripsFor(leads, contact.email)
   const enquiries = leads.filter((lead) => (lead.email ?? '').trim().toLowerCase() === contact.email)
   const target = leadForNewTrip(leads, contact.email)
   const firstWord = contact.name.split(' ')[0] || contact.name
   const whatsapp = contact.phone ? whatsappHref(contact.phone, `Hi ${firstWord}, reaching out from JourneyCook regarding your trip.`) : null
+  const activeTripId = targetTripId || trips[0]?.lead.id || ''
+
+  useEffect(() => {
+    if (!contact.hasAccount) return
+    let cancelled = false
+    fetchContactDocuments(contact.email)
+      .then((docs) => {
+        if (!cancelled) setVaultDocs(docs)
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) return
+        if (reason instanceof DeskSignedOut) return onLocked('signed-out')
+        if (reason instanceof DeskMustChangePassword) return onLocked('password')
+        setVaultError(reason instanceof Error ? reason.message : 'Saved documents could not be loaded.')
+        setVaultDocs([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [contact.email, contact.hasAccount, onLocked])
+
+  async function attachToTrip(doc: CustomerDocument) {
+    if (!activeTripId) return
+    setAttachingDoc(doc.id)
+    setVaultError(null)
+    setVaultNotice(null)
+    try {
+      const updatedLead = await copyContactDocumentToTrip(contact.email, doc.id, activeTripId)
+      onLead(updatedLead)
+      setVaultNotice(`${doc.name} attached to trip.`)
+    } catch (reason: unknown) {
+      if (reason instanceof DeskSignedOut) return onLocked('signed-out')
+      if (reason instanceof DeskMustChangePassword) return onLocked('password')
+      setVaultError(reason instanceof Error ? reason.message : 'Could not attach that document.')
+    } finally {
+      setAttachingDoc(null)
+    }
+  }
 
   async function createTrip() {
     if (!target) {
@@ -296,6 +347,75 @@ function ContactDrawer({
           </ul>
         )}
       </section>
+
+      {contact.hasAccount ? (
+        <section className="mt-7 border-t border-crm-line pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[15px] font-bold">Saved documents</h3>
+            <Badge>{vaultDocs ? vaultDocs.length : contact.documentCount}</Badge>
+          </div>
+          {vaultError ? (
+            <div className="mt-3">
+              <Notice tone="bad">{vaultError}</Notice>
+            </div>
+          ) : null}
+          {vaultNotice ? (
+            <div className="mt-3">
+              <Notice tone="ok">{vaultNotice}</Notice>
+            </div>
+          ) : null}
+          {vaultDocs === null ? (
+            <p className="mt-3 text-sm text-crm-soft">Loading saved documents…</p>
+          ) : vaultDocs.length === 0 ? (
+            <p className="mt-3 text-sm text-crm-soft">No documents uploaded by this traveler yet. Files they add in /dashboard → Documents appear here.</p>
+          ) : (
+            <div className="mt-3 grid gap-2">
+              {trips.length > 1 ? (
+                <Field label="Attach documents to trip" htmlFor="vault-target-trip">
+                  <Select
+                    id="vault-target-trip"
+                    value={activeTripId}
+                    onChange={(event) => setTargetTripId(event.target.value)}
+                  >
+                    {trips.map(({ lead, booking }) => (
+                      <option key={lead.id} value={lead.id}>
+                        {booking.title}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+              <ul className="grid gap-2">
+                {vaultDocs.map((doc) => {
+                  const label = CUSTOMER_DOC_KINDS.find((k) => k.id === doc.kind)?.label ?? doc.kind
+                  return (
+                    <li key={doc.id} className="grid gap-2 rounded-lg border border-crm-line px-3.5 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{label}</p>
+                        <p className="truncate text-[13px] text-crm-faint">
+                          {[doc.name, doc.holderName, doc.expiresOn ? `Exp ${doc.expiresOn}` : ''].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <ButtonLink href={`/api/crm/contact-file?email=${encodeURIComponent(contact.email)}&doc=${encodeURIComponent(doc.id)}`}>
+                          <Download className="size-3.5" aria-hidden />
+                          Download
+                        </ButtonLink>
+                        {activeTripId ? (
+                          <Button busy={attachingDoc === doc.id} onClick={() => void attachToTrip(doc)}>
+                            <FilePlus2 className="size-3.5" aria-hidden />
+                            Attach to trip
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+        </section>
+      ) : null}
 
       <section className="mt-7 border-t border-crm-line pt-6">
         <h3 className="text-[15px] font-bold">Enquiries</h3>

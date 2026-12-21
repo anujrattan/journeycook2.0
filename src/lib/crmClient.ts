@@ -1,7 +1,7 @@
 import type { CrmLead, PriorityId, StageId, TripBriefPatch } from '../../shared/crm'
-import type { PortalContact } from '../../shared/travelerAccount'
+import type { CustomerDocument, PortalContact } from '../../shared/travelerAccount'
 
-export type { PortalContact }
+export type { CustomerDocument, PortalContact }
 
 export type DeskAssignee = {
   email: string
@@ -212,4 +212,25 @@ export async function fetchTeamOptions(): Promise<DeskAssignee[]> {
   if (!response.ok) throw refuse(response, body, 'The team could not be loaded.')
   const team = (body as { team?: DeskAssignee[] }).team
   return Array.isArray(team) ? team : []
+}
+
+export async function fetchContactDocuments(email: string): Promise<CustomerDocument[]> {
+  const response = await fetch(`/api/crm/contact-file?email=${encodeURIComponent(email)}`)
+  const body = await readBody(response)
+  if (!response.ok) throw refuse(response, body, 'Customer documents could not be loaded.')
+  const docs = (body as { documents?: CustomerDocument[] }).documents
+  return Array.isArray(docs) ? docs : []
+}
+
+export async function copyContactDocumentToTrip(email: string, docId: string, leadId: string): Promise<CrmLead> {
+  const response = await fetch('/api/crm/contact-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, docId, leadId }),
+  })
+  const body = await readBody(response)
+  if (!response.ok) throw refuse(response, body, 'The document could not be attached to that trip.')
+  const lead = (body as { lead?: CrmLead }).lead
+  if (!lead) throw new Error('The document could not be attached to that trip.')
+  return lead
 }

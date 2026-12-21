@@ -1,8 +1,18 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { TravelerTrip } from '../../shared/journey'
-import type { RecentItem, SavedCompanion, SavedItem, TravelerEnquiry, TravelerProfile } from '../../shared/travelerAccount'
+import {
+  CUSTOMER_DOC_KINDS,
+  type CustomerDocKind,
+  type CustomerDocument,
+  type RecentItem,
+  type SavedCompanion,
+  type SavedItem,
+  type TravelerEnquiry,
+  type TravelerProfile,
+} from '../../shared/travelerAccount'
 
-export type { RecentItem, SavedCompanion, SavedItem, TravelerEnquiry, TravelerProfile }
+export { CUSTOMER_DOC_KINDS }
+export type { CustomerDocKind, CustomerDocument, RecentItem, SavedCompanion, SavedItem, TravelerEnquiry, TravelerProfile }
 
 export class TravelerSignedOut extends Error {
   constructor() {
@@ -27,6 +37,7 @@ export type TravelerAccountState = {
   saved: SavedItem[]
   recent: RecentItem[]
   companions: SavedCompanion[]
+  documents: CustomerDocument[]
 }
 
 let state: TravelerAccountState = {
@@ -36,6 +47,7 @@ let state: TravelerAccountState = {
   saved: [],
   recent: [],
   companions: [],
+  documents: [],
 }
 let initPromise: Promise<unknown> | null = null
 const listeners = new Set<() => void>()
@@ -64,12 +76,13 @@ function applyAccountPayload(body: Record<string, unknown>) {
   const saved = Array.isArray(body.saved) ? (body.saved as SavedItem[]) : []
   const recent = Array.isArray(body.recent) ? (body.recent as RecentItem[]) : []
   const companions = Array.isArray(body.companions) ? (body.companions as SavedCompanion[]) : []
-  emit({ ready: true, email, profile, saved, recent, companions })
-  return { email, profile, saved, recent, companions }
+  const documents = Array.isArray(body.documents) ? (body.documents as CustomerDocument[]) : []
+  emit({ ready: true, email, profile, saved, recent, companions, documents })
+  return { email, profile, saved, recent, companions, documents }
 }
 
 export function clearTravelerState() {
-  emit({ ready: true, email: null, profile: null, saved: [], recent: [], companions: [] })
+  emit({ ready: true, email: null, profile: null, saved: [], recent: [], companions: [], documents: [] })
 }
 
 export async function refreshTravelerSession(): Promise<TravelerAccountState> {
@@ -264,6 +277,57 @@ export async function saveTravelerCompanions(companions: SavedCompanion[]): Prom
   const body = await readJson(response)
   if (response.status === 401) throw new TravelerSignedOut()
   if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not save travelers.')
+  applyAccountPayload({ ...body, email: state.email })
+  return state
+}
+
+export async function uploadCustomerDocument(input: {
+  file: File
+  kind: CustomerDocKind
+  holderId?: string
+  expiresOn?: string
+  note?: string
+  replaceId?: string
+}): Promise<CustomerDocument> {
+  const form = new FormData()
+  form.set('file', input.file)
+  form.set('kind', input.kind)
+  if (input.holderId) form.set('holderId', input.holderId)
+  if (input.expiresOn !== undefined) form.set('expiresOn', input.expiresOn)
+  if (input.note !== undefined) form.set('note', input.note)
+  if (input.replaceId) form.set('replaceId', input.replaceId)
+  const response = await fetch('/api/traveler/documents', { method: 'POST', body: form })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not upload the document.')
+  applyAccountPayload({ ...body, email: state.email })
+  return body.document as CustomerDocument
+}
+
+export async function updateCustomerDocument(patch: {
+  id: string
+  kind?: CustomerDocKind
+  holderId?: string
+  expiresOn?: string
+  note?: string
+}): Promise<CustomerDocument> {
+  const response = await fetch('/api/traveler/documents', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not update the document.')
+  applyAccountPayload({ ...body, email: state.email })
+  return body.document as CustomerDocument
+}
+
+export async function deleteCustomerDocument(docId: string): Promise<TravelerAccountState> {
+  const response = await fetch(`/api/traveler/documents?doc=${encodeURIComponent(docId)}`, { method: 'DELETE' })
+  const body = await readJson(response)
+  if (response.status === 401) throw new TravelerSignedOut()
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not delete the document.')
   applyAccountPayload({ ...body, email: state.email })
   return state
 }

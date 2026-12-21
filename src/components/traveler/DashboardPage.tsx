@@ -3,9 +3,11 @@ import {
   Bookmark,
   CalendarDays,
   CheckCircle2,
+  Circle,
   Clock3,
   Download,
   FileText,
+  FolderLock,
   MessageCircle,
   PlaneTakeoff,
   Printer,
@@ -37,6 +39,7 @@ import { interestMessage, whatsappHref } from '../../lib/whatsapp'
 import { Link } from '../portal/Link'
 import { TravelersRosterTab, TripChecklistPanel, TripMessagesPanel } from './DashboardV2Panels'
 import { DayPlan } from './DayPlan'
+import { DocumentsVaultTab } from './DocumentsVault'
 import { TravelerShell, type DashboardTab } from './TravelerShell'
 
 type Tab = DashboardTab
@@ -46,11 +49,12 @@ const TAB_LABELS: Record<Tab, string> = {
   trips: 'My trips',
   enquiries: 'Enquiries',
   saved: 'Saved & compare',
+  documents: 'Documents',
   travelers: 'Travelers',
   profile: 'Profile',
 }
 
-const VALID_TABS: readonly Tab[] = ['overview', 'trips', 'enquiries', 'saved', 'travelers', 'profile']
+const VALID_TABS: readonly Tab[] = ['overview', 'trips', 'enquiries', 'saved', 'documents', 'travelers', 'profile']
 
 const panel = 'rounded-[1.75rem] bg-white shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05]'
 const field =
@@ -187,7 +191,28 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
     [compareSlugs],
   )
 
-  const totalDocs = useMemo(() => allTrips.reduce((sum, item) => sum + item.documents.length, 0), [allTrips])
+  const totalDocs = useMemo(
+    () => allTrips.reduce((sum, item) => sum + item.documents.length, 0) + auth.documents.length,
+    [allTrips, auth.documents],
+  )
+  const selfDocs = useMemo(
+    () => auth.documents.filter((doc) => (doc.holderId || 'self') === 'self'),
+    [auth.documents],
+  )
+  const setupChecklist = useMemo(() => {
+    const hasPhone = Boolean(auth.profile?.phone)
+    const hasEmergency = Boolean(auth.profile?.emergencyName && auth.profile?.emergencyPhone)
+    const hasPassportFront = selfDocs.some((d) => d.kind === 'passport_front')
+    const hasPassportBack = selfDocs.some((d) => d.kind === 'passport_back')
+    const hasGovId = selfDocs.some((d) => d.kind === 'national_id')
+    return [
+      { key: 'phone', label: 'Add your phone & departure city', done: hasPhone, target: 'profile' as Tab },
+      { key: 'emergency', label: 'Save an emergency contact', done: hasEmergency, target: 'profile' as Tab },
+      { key: 'id', label: 'Upload Government ID (Aadhaar / licence)', done: hasGovId, target: 'documents' as Tab },
+      { key: 'passport', label: 'Upload Passport (front & back)', done: hasPassportFront && hasPassportBack, target: 'documents' as Tab },
+    ]
+  }, [auth.profile, selfDocs])
+  const setupDone = setupChecklist.filter((item) => item.done).length
   const openEnquiries = useMemo(
     () => enquiries.filter((item) => !['Completed', 'Lost', 'Cancelled'].includes(item.status)).length,
     [enquiries],
@@ -231,6 +256,7 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
         trips: allTrips.length,
         enquiries: openEnquiries,
         saved: auth.saved.length,
+        documents: auth.documents.length,
         travelers: auth.companions.length,
       }}
       onTab={switchTab}
@@ -270,8 +296,51 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
               <StatCard icon={PlaneTakeoff} label="Active trips" value={allTrips.length} onClick={() => switchTab('trips')} />
               <StatCard icon={FileText} label="Open enquiries" value={openEnquiries} onClick={() => switchTab('enquiries')} />
               <StatCard icon={Bookmark} label="Saved holidays" value={auth.saved.length} onClick={() => switchTab('saved')} />
-              <StatCard icon={Download} label="Documents ready" value={totalDocs} onClick={() => switchTab('trips')} />
+              <StatCard icon={FolderLock} label="Documents saved" value={totalDocs} onClick={() => switchTab('documents')} />
             </div>
+
+            {setupDone < setupChecklist.length ? (
+              <section className={`${panel} p-6 sm:p-7`}>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">
+                      Complete your profile · {setupDone} / {setupChecklist.length}
+                    </p>
+                    <h2 className="mt-1 font-display text-3xl text-primary">Get ready for faster bookings</h2>
+                    <p className="mt-1 max-w-prose text-sm text-secondary">
+                      Save your contact preferences and required ID images once — they stay attached to your account for every trip.
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => switchTab('documents')} className={cta}>
+                    <FolderLock className="size-4" aria-hidden />
+                    Upload documents
+                  </button>
+                </div>
+                <ul className="mt-5 grid gap-2.5 sm:grid-cols-2">
+                  {setupChecklist.map((item) => (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        onClick={() => switchTab(item.target)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-primary/[0.08] bg-background/60 px-4 py-3 text-left text-sm transition-colors hover:border-primary/25"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          {item.done ? (
+                            <CheckCircle2 className="size-4 shrink-0 text-navy" aria-hidden />
+                          ) : (
+                            <Circle className="size-4 shrink-0 text-muted" aria-hidden />
+                          )}
+                          <span className={item.done ? 'text-primary line-through decoration-muted/60' : 'font-medium text-primary'}>
+                            {item.label}
+                          </span>
+                        </span>
+                        {!item.done ? <ArrowRight className="size-4 shrink-0 text-secondary" aria-hidden /> : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
             {upcomingTrip ? (
               <section className="relative overflow-hidden rounded-[2rem] bg-ink p-7 text-white sm:p-10">
@@ -608,6 +677,19 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
           </div>
         ) : null}
 
+        {tab === 'documents' ? (
+          <DocumentsVaultTab
+            documents={auth.documents}
+            profile={auth.profile}
+            companions={auth.companions}
+            onNotice={(msg) => {
+              setNotice(msg)
+              setError(null)
+            }}
+            onError={setError}
+          />
+        ) : null}
+
         {tab === 'travelers' ? (
           <TravelersRosterTab
             key={auth.companions.map((c) => c.id).join(',')}
@@ -919,7 +1001,7 @@ function TripDetailView({
         </section>
       ) : null}
 
-      <TripChecklistPanel trip={selected} profile={auth.profile} companions={auth.companions} />
+      <TripChecklistPanel trip={selected} profile={auth.profile} companions={auth.companions} vaultDocs={auth.documents} />
 
       <TripMessagesPanel
         tripId={selected.id}

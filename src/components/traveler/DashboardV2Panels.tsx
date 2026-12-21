@@ -5,6 +5,7 @@ import {
   saveTravelerCompanions,
   sendTravelerTripMessage,
   TravelerSignedOut,
+  type CustomerDocument,
   type SavedCompanion,
   type TravelerProfile,
 } from '../../lib/travelerClient'
@@ -222,22 +223,30 @@ export function TripChecklistPanel({
   trip,
   profile,
   companions,
+  vaultDocs = [],
 }: {
   trip: TravelerTrip
   profile: TravelerProfile | null
   companions: SavedCompanion[]
+  vaultDocs?: CustomerDocument[]
 }) {
   const hasFlight = trip.documents.some((doc) => doc.kind === 'flight' || doc.kind === 'ticket')
   const hasHotel = trip.documents.some((doc) => doc.kind === 'hotel' || doc.kind === 'voucher')
-  const hasVisa = trip.documents.some((doc) => doc.kind === 'visa')
-  const hasInsurance = trip.documents.some((doc) => doc.kind === 'insurance')
+  const hasPassport =
+    vaultDocs.some((doc) => doc.kind === 'passport_front') &&
+    vaultDocs.some((doc) => doc.kind === 'passport_back')
+  const hasGovId = vaultDocs.some((doc) => doc.kind === 'national_id')
+  const hasVisa = trip.documents.some((doc) => doc.kind === 'visa') || vaultDocs.some((doc) => doc.kind === 'visa')
+  const hasInsurance =
+    trip.documents.some((doc) => doc.kind === 'insurance') || vaultDocs.some((doc) => doc.kind === 'insurance')
   const balanceDone = trip.total !== null && trip.balance !== null && trip.balance <= 0
   const emergencyDone = Boolean(profile?.emergencyName && profile?.emergencyPhone)
   const passportsFlagged = companions.filter((c) => {
     const status = passportExpiryStatus(c.passportExpiry).state
     return status === 'expired' || status === 'soon'
   }).length
-  const passportsOk = companions.length > 0 && passportsFlagged === 0 && companions.some((c) => Boolean(c.passportExpiry))
+  const passportsOk =
+    hasPassport || (companions.length > 0 && passportsFlagged === 0 && companions.some((c) => Boolean(c.passportExpiry)))
 
   const checks = [
     { label: 'Itinerary approved', done: !['preparing', 'awaiting_approval', 'changes_requested'].includes(trip.phase) },
@@ -246,11 +255,12 @@ export function TripChecklistPanel({
     { label: 'Full balance settled', done: balanceDone },
     { label: 'Flight ticket uploaded', done: hasFlight },
     { label: 'Hotel voucher uploaded', done: hasHotel },
+    { label: 'Government ID saved in vault', done: hasGovId },
     { label: 'Visa document ready', done: hasVisa },
     { label: 'Travel insurance uploaded', done: hasInsurance },
     { label: 'Emergency contact saved in Profile', done: emergencyDone },
     {
-      label: passportsFlagged > 0 ? `Passport alert: ${passportsFlagged} expiring within 6 months` : 'Passports checked (6+ months valid)',
+      label: passportsFlagged > 0 ? `Passport alert: ${passportsFlagged} expiring within 6 months` : 'Passports uploaded / checked',
       done: passportsOk,
       warn: passportsFlagged > 0,
     },

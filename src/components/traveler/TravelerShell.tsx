@@ -4,6 +4,7 @@ import {
   Compass,
   ExternalLink,
   FileText,
+  FolderLock,
   Home,
   LogOut,
   MessageCircle,
@@ -17,7 +18,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '../portal/Link'
 import { interestMessage, whatsappHref } from '../../lib/whatsapp'
 
-export type DashboardTab = 'overview' | 'trips' | 'enquiries' | 'saved' | 'travelers' | 'profile'
+export type DashboardTab = 'overview' | 'trips' | 'enquiries' | 'saved' | 'documents' | 'travelers' | 'profile'
 
 type NavItem = {
   id: DashboardTab
@@ -52,7 +53,7 @@ export function TravelerShell({
   name: string
   email: string
   isDemo: boolean
-  counts: { actions: number; trips: number; enquiries: number; saved: number; travelers: number }
+  counts: { actions: number; trips: number; enquiries: number; saved: number; documents: number; travelers: number }
   onTab: (next: DashboardTab) => void
   onSignOut: () => void
   children: ReactNode
@@ -82,8 +83,9 @@ export function TravelerShell({
   const items: NavItem[] = [
     { id: 'overview', label: 'Overview', shortLabel: 'Home', icon: Home, badge: counts.actions, highlight: counts.actions > 0 },
     { id: 'trips', label: 'My trips', shortLabel: 'Trips', icon: PlaneTakeoff, badge: counts.trips },
-    { id: 'enquiries', label: 'Enquiries', shortLabel: 'Enquiries', icon: FileText, badge: counts.enquiries },
+    { id: 'enquiries', label: 'Enquiries', shortLabel: 'Enquiries', icon: FileText, badge: counts.enquiries, hideMobile: true },
     { id: 'saved', label: 'Saved & compare', shortLabel: 'Saved', icon: Bookmark, badge: counts.saved },
+    { id: 'documents', label: 'Documents', shortLabel: 'Docs', icon: FolderLock, badge: counts.documents },
     { id: 'travelers', label: 'Travelers', shortLabel: 'Travelers', icon: Users, badge: counts.travelers, hideMobile: true },
     { id: 'profile', label: 'Profile', shortLabel: 'Profile', icon: UserRound },
   ]
@@ -215,6 +217,28 @@ export function TravelerShell({
                   <p className="truncate text-xs text-secondary">{email}</p>
                 </div>
                 <div className="grid gap-0.5 pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onTab('enquiries')
+                    }}
+                    className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background lg:hidden"
+                  >
+                    <FileText className="size-4 text-secondary" aria-hidden />
+                    Enquiries
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onTab('documents')
+                    }}
+                    className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background"
+                  >
+                    <FolderLock className="size-4 text-secondary" aria-hidden />
+                    Document vault
+                  </button>
                   <button
                     type="button"
                     onClick={() => {

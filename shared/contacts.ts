@@ -15,6 +15,7 @@ export type DeskContact = {
   hasAccount: boolean
   verified: boolean
   isDemo: boolean
+  documentCount: number
 }
 
 export function buildContacts(leads: CrmLead[], portalAccounts: PortalContact[] = []): DeskContact[] {
@@ -59,6 +60,7 @@ export function buildContacts(leads: CrmLead[], portalAccounts: PortalContact[] 
       hasAccount: Boolean(account),
       verified: Boolean(account?.verified),
       isDemo: Boolean(account?.isDemo),
+      documentCount: account?.documentCount ?? 0,
     })
   }
 
