@@ -4,7 +4,7 @@ import { readJourney } from './journey'
 
 export const STAGES = [
   { id: 'New', hint: 'Just arrived. Nobody has written back yet.' },
-  { id: 'Contacted', hint: 'The desk has reached them.' },
+  { id: 'Contacted', hint: 'Someone on the team has been in touch.' },
   { id: 'Qualifying', hint: 'Dates, party size and budget are still being pinned down.' },
   { id: 'Quoted', hint: 'An itinerary and a price have been sent.' },
   { id: 'Holding', hint: 'Hotels or seats are on option, waiting on a payment.' },
@@ -26,6 +26,13 @@ export const PRIORITIES = [
 export type PriorityId = (typeof PRIORITIES)[number]['id']
 
 export const CLOSED_STAGES: readonly StageId[] = ['Completed', 'Lost', 'Cancelled']
+
+/** Still an enquiry. Quoted and everything after it is a booking. */
+export const ENQUIRY_STAGES: readonly StageId[] = ['New', 'Contacted', 'Qualifying']
+
+export function isEnquiryStage(status: string): boolean {
+  return (ENQUIRY_STAGES as readonly string[]).includes(status)
+}
 
 export const CLIENT_ID = 'journeycook'
 

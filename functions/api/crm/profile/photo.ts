@@ -22,7 +22,7 @@ async function session(context: { request: Request; env: Env }): Promise<{ email
   const email = actor.email
   const url = readEnv(context.env, 'SUPABASE_URL')?.replace(/\/$/, '')
   const key = readEnv(context.env, 'SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !key) return json({ error: 'The desk profile is not available yet.' }, 503)
+  if (!url || !key) return json({ error: 'Your profile is not available yet.' }, 503)
   return { email, url, key }
 }
 

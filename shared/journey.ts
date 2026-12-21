@@ -20,17 +20,29 @@ export const QUOTE_STATUSES = [
 ] as const
 
 export const DOCUMENT_KINDS = [
+  { id: 'flight', label: 'Flight ticket' },
+  { id: 'hotel', label: 'Hotel voucher' },
+  { id: 'activity', label: 'Activity voucher' },
+  { id: 'visa', label: 'Visa' },
   { id: 'ticket', label: 'Ticket' },
   { id: 'voucher', label: 'Voucher' },
-  { id: 'visa', label: 'Visa letter' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'invoice', label: 'Invoice' },
   { id: 'other', label: 'Other' },
 ] as const
 
+export const PLAN_STATUSES = [
+  { id: 'draft', label: 'Draft' },
+  { id: 'proposed', label: 'With the traveler' },
+  { id: 'changes_requested', label: 'Changes requested' },
+  { id: 'approved', label: 'Approved' },
+  { id: 'dated', label: 'Dated' },
+] as const
+
 export type TripStatus = (typeof TRIP_STATUSES)[number]['id']
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number]['id']
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number]['id']
+export type PlanStatus = (typeof PLAN_STATUSES)[number]['id']
 export type PartyRole = 'organizer' | 'traveler'
 
 export type JourneyQuote = {
@@ -38,6 +50,12 @@ export type JourneyQuote = {
   summary: string
   amount: number | null
   status: QuoteStatus
+  includes: string
+  validUntil: string | null
+  dmcName: string | null
+  dmcAmount: number | null
+  dmcNote: string | null
+  responseNote: string | null
 }
 
 export type JourneyTrip = {
@@ -63,11 +81,26 @@ export type PartyMember = {
   room: string | null
 }
 
+export type JourneyActivity = {
+  id: string
+  time: string | null
+  title: string
+  note: string
+}
+
+export type JourneyPlan = {
+  status: PlanStatus
+  changeNote: string | null
+  proposedAt: string | null
+  approvedAt: string | null
+}
+
 export type JourneyDay = {
   id: string
   title: string
   date: string | null
   detail: string
+  activities: JourneyActivity[]
 }
 
 export type JourneyDocument = {
@@ -82,6 +115,7 @@ export type JourneyDocument = {
 export type Journey = {
   quote: JourneyQuote | null
   trip: JourneyTrip | null
+  plan: JourneyPlan
   party: PartyMember[]
   days: JourneyDay[]
   documents: JourneyDocument[]
@@ -100,8 +134,19 @@ export type JourneyWrite = {
   } | null
   party: PartyMember[]
   days: JourneyDay[]
+  plan: JourneyPlan
   shares: { id: string; shared: boolean }[]
 }
+
+export type TravelerPhase =
+  | 'preparing'
+  | 'awaiting_approval'
+  | 'changes_requested'
+  | 'quoting'
+  | 'quote_ready'
+  | 'quote_declined'
+  | 'dating'
+  | 'final'
 
 export type TravelerTrip = {
   id: string
@@ -109,14 +154,20 @@ export type TravelerTrip = {
   destination: string | null
   start: string | null
   end: string | null
-  status: TripStatus | null
+  phase: TravelerPhase
   statusLabel: string
-  quote: { title: string; summary: string; amount: number | null; status: QuoteStatus } | null
+  quote: {
+    title: string
+    summary: string
+    amount: number | null
+    status: QuoteStatus
+    includes: string
+    validUntil: string | null
+    responseNote: string | null
+  } | null
   party: { name: string; role: PartyRole }[]
-  days: { title: string; date: string | null; detail: string }[]
+  days: { title: string; date: string | null; activities: { time: string | null; title: string; note: string }[] }[]
   documents: { id: string; name: string; kind: DocumentKind }[]
-  total: number | null
-  paid: number | null
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -126,12 +177,16 @@ export function isUuid(value: string): boolean {
   return UUID.test(value)
 }
 
+export function emptyPlan(): JourneyPlan {
+  return { status: 'draft', changeNote: null, proposedAt: null, approvedAt: null }
+}
+
 export function emptyJourney(): Journey {
-  return { quote: null, trip: null, party: [], days: [], documents: [] }
+  return { quote: null, trip: null, plan: emptyPlan(), party: [], days: [], documents: [] }
 }
 
 export function sharedByDefault(kind: DocumentKind): boolean {
-  return kind === 'ticket' || kind === 'voucher' || kind === 'invoice'
+  return kind === 'flight' || kind === 'hotel' || kind === 'activity' || kind === 'visa' || kind === 'ticket' || kind === 'voucher' || kind === 'invoice'
 }
 
 export function readJourney(additional: unknown): Journey {
@@ -140,6 +195,7 @@ export function readJourney(additional: unknown): Journey {
   return {
     quote: readQuote(raw.quote),
     trip: readTrip(raw.trip),
+    plan: readPlan(raw.plan),
     party: list(raw.party, readMember).slice(0, 30),
     days: list(raw.days, readDay).slice(0, 40),
     documents: list(raw.documents, readDocument).slice(0, 40),
@@ -158,8 +214,9 @@ export function mergeJourney(current: Journey, write: JourneyWrite, now: string)
   return {
     quote,
     trip,
+    plan: cleanPlan(write.plan),
     party: write.party.map(cleanMember).filter((member) => member.name).slice(0, 30),
-    days: write.days.map(cleanDay).filter((day) => day.title || day.detail).slice(0, 40),
+    days: write.days.map(cleanDay).filter((day) => day.title || day.detail || day.activities.length).slice(0, 40),
     documents: current.documents.map((document) => {
       const share = write.shares.find((item) => item.id === document.id)
       return share ? { ...document, shared: share.shared } : document
@@ -185,7 +242,7 @@ export function openJourney(
   const days = current.days.length
     ? current.days
     : seed.days
-        .map((day) => cleanDay({ id: crypto.randomUUID(), title: day.title, date: null, detail: day.detail }))
+        .map((day) => cleanDay({ id: crypto.randomUUID(), title: day.title, date: null, detail: day.detail, activities: [] }))
         .filter((day) => day.title || day.detail)
         .slice(0, 40)
   const party = current.party.length
@@ -214,6 +271,7 @@ export function openJourney(
       total: null,
       paid: null,
     },
+    plan: current.plan?.status ? current.plan : emptyPlan(),
     party,
     days,
   }
@@ -225,8 +283,11 @@ export function leadStatusForJourney(current: string, journey: Journey): string 
   if (journey.trip?.status === 'cancelled') return current === 'Completed' ? current : 'Cancelled'
   if (journey.trip?.status === 'completed') return 'Completed'
   if (journey.trip?.status === 'traveling') return advance(current, 'Traveling')
-  if (journey.trip || journey.quote?.status === 'accepted') return advance(current, 'Booked')
+  if (journey.documents.some((document) => document.shared)) return advance(current, 'Booked')
+  if (journey.quote?.status === 'accepted') return advance(current, 'Holding')
   if (journey.quote?.status === 'sent') return advance(current, 'Quoted')
+  if (journey.plan.status === 'approved' || journey.plan.status === 'dated') return advance(current, 'Qualifying')
+  if (journey.plan.status === 'proposed' || journey.plan.status === 'changes_requested') return advance(current, 'Contacted')
   return current
 }
 
@@ -240,33 +301,53 @@ export function travelerCanSee(email: string, leadEmail: string | null, journey:
   return journey.quote?.status === 'sent' || journey.quote?.status === 'accepted'
 }
 
+export function travelerPhase(journey: Journey): TravelerPhase {
+  if (!journey.trip || journey.plan.status === 'draft') return 'preparing'
+  if (journey.plan.status === 'proposed') return 'awaiting_approval'
+  if (journey.plan.status === 'changes_requested') return 'changes_requested'
+  if (journey.quote?.status === 'sent') return 'quote_ready'
+  if (journey.quote?.status === 'declined') return 'quote_declined'
+  if (journey.quote?.status !== 'accepted') return 'quoting'
+  if (journey.plan.status !== 'dated') return 'dating'
+  return 'final'
+}
+
 export function toTravelerTrip(id: string, journey: Journey): TravelerTrip {
-  const quote =
-    journey.quote && (journey.quote.status === 'sent' || journey.quote.status === 'accepted')
-      ? {
-          title: journey.quote.title,
-          summary: journey.quote.summary,
-          amount: journey.quote.amount,
-          status: journey.quote.status,
-        }
-      : null
-  const status = journey.trip?.status ?? null
+  const visibleQuote = journey.quote && (journey.quote.status === 'sent' || journey.quote.status === 'accepted' || journey.quote.status === 'declined')
+  const quote = visibleQuote && journey.quote
+    ? {
+        title: journey.quote.title,
+        summary: journey.quote.summary,
+        amount: journey.quote.amount,
+        status: journey.quote.status,
+        includes: journey.quote.includes,
+        validUntil: journey.quote.validUntil,
+        responseNote: journey.quote.responseNote,
+      }
+    : null
+  const phase = travelerPhase(journey)
+  const showDays = phase !== 'preparing'
+  const showDates = journey.plan.status === 'dated'
   return {
     id,
     title: journey.trip?.title || quote?.title || 'Your trip',
     destination: journey.trip?.destination ?? null,
-    start: journey.trip?.start ?? null,
-    end: journey.trip?.end ?? null,
-    status,
-    statusLabel: statusLabel(status, quote?.status ?? null),
+    start: showDates ? journey.trip?.start ?? null : null,
+    end: showDates ? journey.trip?.end ?? null : null,
+    phase,
+    statusLabel: phaseLabel(phase),
     quote,
     party: journey.party.map((member) => ({ name: member.name, role: member.role })),
-    days: journey.days.map((day) => ({ title: day.title, date: day.date, detail: day.detail })),
+    days: showDays
+      ? journey.days.map((day) => ({
+          title: day.title,
+          date: showDates ? day.date : null,
+          activities: day.activities.map((activity) => ({ time: activity.time, title: activity.title, note: activity.note })),
+        }))
+      : [],
     documents: journey.documents
       .filter((document) => document.shared)
       .map((document) => ({ id: document.id, name: document.name, kind: document.kind })),
-    total: journey.trip?.total ?? null,
-    paid: journey.trip?.paid ?? null,
   }
 }
 
@@ -284,15 +365,15 @@ export function normalizeEmail(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase()
 }
 
-function statusLabel(status: TripStatus | null, quote: QuoteStatus | null): string {
-  if (status === 'preparing') return 'The desk is preparing this trip'
-  if (status === 'ready') return 'Your documents are ready'
-  if (status === 'traveling') return 'You are away'
-  if (status === 'completed') return 'You are home'
-  if (status === 'cancelled') return 'This trip was cancelled'
-  if (quote === 'sent') return 'A plan is waiting for you'
-  if (quote === 'accepted') return 'The plan is confirmed'
-  return 'Your trip'
+function phaseLabel(phase: TravelerPhase): string {
+  if (phase === 'preparing') return 'Your itinerary is being written'
+  if (phase === 'awaiting_approval') return 'Your itinerary is ready for approval'
+  if (phase === 'changes_requested') return 'The desk is revising your itinerary'
+  if (phase === 'quoting') return 'Your itinerary is approved. The quote is being prepared'
+  if (phase === 'quote_ready') return 'Your quote is ready for approval'
+  if (phase === 'quote_declined') return 'The desk is revising the quote'
+  if (phase === 'dating') return 'Your quote is approved. The dates are being added'
+  return 'Your itinerary is confirmed'
 }
 
 function advance(current: string, target: string): string {
@@ -307,10 +388,26 @@ function cleanQuote(value: JourneyQuote | null): JourneyQuote | null {
   if (!value) return null
   const title = clip(value.title, 160) ?? ''
   const summary = clip(value.summary, 4000) ?? ''
+  const includes = clip(value.includes, 2000) ?? ''
   const amount = money(value.amount)
   const status = isQuoteStatus(value.status) ? value.status : 'draft'
-  if (!title && !summary && amount === null && status === 'draft') return null
-  return { title: title || 'Quote', summary, amount, status }
+  const dmcName = clip(value.dmcName, 160)
+  const dmcAmount = money(value.dmcAmount)
+  const dmcNote = clip(value.dmcNote, 2000)
+  const responseNote = clip(value.responseNote, 2000)
+  if (!title && !summary && !includes && amount === null && status === 'draft' && !dmcName && dmcAmount === null && !dmcNote && !responseNote) return null
+  return {
+    title: title || 'Quote',
+    summary,
+    amount,
+    status,
+    includes,
+    validUntil: dateOrNull(value.validUntil),
+    dmcName,
+    dmcAmount,
+    dmcNote,
+    responseNote,
+  }
 }
 
 function cleanTrip(value: JourneyWrite['trip'], current: JourneyTrip | null, now: string): JourneyTrip | null {
@@ -341,12 +438,34 @@ function cleanMember(value: PartyMember): PartyMember {
   }
 }
 
-function cleanDay(value: JourneyDay): JourneyDay {
+function cleanActivity(value: JourneyActivity): JourneyActivity {
+  return {
+    id: isUuid(value.id) ? value.id : crypto.randomUUID(),
+    time: timeOrNull(value.time),
+    title: clip(value.title, 160) ?? '',
+    note: clip(value.note, 800) ?? '',
+  }
+}
+
+function cleanPlan(value: JourneyPlan | null | undefined): JourneyPlan {
+  const status = value && isPlanStatus(value.status) ? value.status : 'draft'
+  return {
+    status,
+    changeNote: clip(value?.changeNote, 2000),
+    proposedAt: instantOrNull(value?.proposedAt ?? null),
+    approvedAt: instantOrNull(value?.approvedAt ?? null),
+  }
+}
+
+export function cleanDay(value: JourneyDay): JourneyDay {
+  const activities = (value.activities ?? []).map(cleanActivity).filter((activity) => activity.title || activity.note).slice(0, 16)
+  const detail = clip(value.detail, 2000) ?? activities.map((activity) => activity.title).filter(Boolean).join('. ')
   return {
     id: isUuid(value.id) ? value.id : crypto.randomUUID(),
     title: clip(value.title, 160) ?? '',
     date: dateOrNull(value.date),
-    detail: clip(value.detail, 2000) ?? '',
+    detail: detail ?? '',
+    activities,
   }
 }
 
@@ -358,6 +477,12 @@ function readQuote(value: unknown): JourneyQuote | null {
     summary: text(raw.summary) ?? '',
     amount: money(raw.amount),
     status: isQuoteStatus(text(raw.status) ?? '') ? (text(raw.status) as QuoteStatus) : 'draft',
+    includes: text(raw.includes) ?? '',
+    validUntil: text(raw.validUntil),
+    dmcName: text(raw.dmcName),
+    dmcAmount: money(raw.dmcAmount),
+    dmcNote: text(raw.dmcNote),
+    responseNote: text(raw.responseNote),
   })
 }
 
@@ -407,14 +532,47 @@ function readMember(value: unknown): PartyMember[] {
   return member.name ? [member] : []
 }
 
-function readDay(value: unknown): JourneyDay[] {
-  const day = cleanDay({
-    id: text(record(value)?.id) ?? '',
-    title: text(record(value)?.title) ?? '',
-    date: text(record(value)?.date),
-    detail: text(record(value)?.detail) ?? '',
+function readActivity(value: unknown): JourneyActivity[] {
+  const raw = record(value)
+  if (!raw) return []
+  const activity = cleanActivity({
+    id: text(raw.id) ?? '',
+    time: text(raw.time),
+    title: text(raw.title) ?? '',
+    note: text(raw.note) ?? '',
   })
-  return day.title || day.detail ? [day] : []
+  return activity.title || activity.note ? [activity] : []
+}
+
+function readPlan(value: unknown): JourneyPlan {
+  const raw = record(value)
+  return cleanPlan(
+    raw
+      ? {
+          status: isPlanStatus(text(raw.status) ?? '') ? (text(raw.status) as PlanStatus) : 'draft',
+          changeNote: text(raw.changeNote),
+          proposedAt: text(raw.proposedAt),
+          approvedAt: text(raw.approvedAt),
+        }
+      : emptyPlan(),
+  )
+}
+
+function readDay(value: unknown): JourneyDay[] {
+  const raw = record(value)
+  const detail = text(raw?.detail) ?? ''
+  const activities = list(raw?.activities, readActivity)
+  const day = cleanDay({
+    id: text(raw?.id) ?? '',
+    title: text(raw?.title) ?? '',
+    date: text(raw?.date),
+    detail,
+    activities:
+      activities.length || !detail
+        ? activities
+        : [{ id: text(raw?.id) ?? crypto.randomUUID(), time: null, title: detail, note: '' }],
+  })
+  return day.title || day.detail || day.activities.length ? [day] : []
 }
 
 function readDocument(value: unknown): JourneyDocument[] {
@@ -443,6 +601,15 @@ function isTripStatus(value: string): value is TripStatus {
 
 function isQuoteStatus(value: string): value is QuoteStatus {
   return QUOTE_STATUSES.some((item) => item.id === value)
+}
+
+function isPlanStatus(value: string): value is PlanStatus {
+  return PLAN_STATUSES.some((item) => item.id === value)
+}
+
+function timeOrNull(value: string | null | undefined): string | null {
+  if (!value || !/^\d{2}:\d{2}$/.test(value)) return null
+  return value
 }
 
 function isDocumentKind(value: string): value is DocumentKind {
@@ -477,6 +644,11 @@ function clip(value: string | null | undefined, max: number): string | null {
 
 function dateOrNull(value: string | null | undefined): string | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  return value
+}
+
+function instantOrNull(value: string | null | undefined): string | null {
+  if (!value || Number.isNaN(Date.parse(value))) return null
   return value
 }
 

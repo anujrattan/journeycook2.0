@@ -1,116 +1,167 @@
+import { ChevronRight, Mail, MessageCircle, Phone, SearchX, Users } from 'lucide-react'
 import { useState } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import { buildContacts, leadForNewTrip, tripsFor, type DeskContact } from '../../../shared/contacts'
 import { TRIP_STATUSES } from '../../../shared/journey'
 import { DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
+import { whatsappHref } from '../../lib/crmFormat'
+import type { CrmQuery } from '../../lib/crmQuery'
 import { openTrip } from '../../lib/journeyClient'
-import { DeskModal } from './DeskModal'
+import { Drawer } from './DeskModal'
+import { FilterBar } from './FilterBar'
+import { Avatar, Badge, Button, ButtonLink, EmptyState, Notice, PageHead, Panel, StageBadge } from './ui'
 
-const panel =
-  'rounded-[1.75rem] bg-white shadow-[0_16px_40px_rgba(11,20,38,0.07)] ring-1 ring-primary/[0.05]'
-
-const cta =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-navy disabled:cursor-not-allowed disabled:opacity-40'
-
-function statusLabel(status: string): string {
-  return TRIP_STATUSES.find((item) => item.id === status)?.label ?? status
-}
+const PAGE = 50
 
 export function ContactsDesk({
   leads,
   query,
-  selectedEmail,
+  loading,
+  onQuery,
+  onReload,
   onSelect,
   onOpenEnquiry,
+  onOpenTrip,
   onLead,
   onLocked,
 }: {
   leads: CrmLead[]
-  query: string
-  selectedEmail: string
+  query: CrmQuery
+  loading: boolean
+  onQuery: (patch: Partial<CrmQuery>) => void
+  onReload: () => void
   onSelect: (email: string) => void
   onOpenEnquiry: (id: string) => void
+  onOpenTrip: (id: string) => void
   onLead: (lead: CrmLead) => void
-  onLocked?: (kind: 'signed-out' | 'password') => void
+  onLocked: (kind: 'signed-out' | 'password') => void
 }) {
+  const [limit, setLimit] = useState(PAGE)
   const contacts = buildContacts(leads)
-  const needle = query.trim().toLowerCase()
-  const visible = contacts.filter((contact) => {
-    if (!needle) return true
-    return `${contact.name} ${contact.email} ${contact.phone} ${contact.company ?? ''}`.toLowerCase().includes(needle)
-  })
-  const selected = contacts.find((contact) => contact.email === selectedEmail.toLowerCase()) ?? null
+  const needle = query.q.trim().toLowerCase()
+  const visible = contacts.filter(
+    (contact) => !needle || `${contact.name} ${contact.email} ${contact.phone} ${contact.company ?? ''}`.toLowerCase().includes(needle),
+  )
+  const selected = contacts.find((contact) => contact.email === query.contact.toLowerCase()) ?? null
 
   return (
-    <div className="mt-8">
-      <section>
+    <>
+      <PageHead title="Contacts" hint="Customers who have left a name, phone and email.">
+        <FilterBar query={query} placeholder="Search name, email or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
+      </PageHead>
+
+      <Panel className="mt-6 overflow-hidden">
         {visible.length === 0 ? (
-          <div className={`${panel} px-8 py-12`}>
-            <h2 className="font-display text-4xl text-primary">{needle ? 'Nothing in this view' : 'No contacts yet'}</h2>
-            <p className="mt-3 max-w-prose text-sm leading-relaxed text-secondary">
-              A contact is someone who left a name, a phone number, and an email. Enquiries that are missing one of those stay in the queue.
-            </p>
-          </div>
+          <EmptyState
+            icon={needle ? <SearchX aria-hidden /> : <Users aria-hidden />}
+            title={needle ? 'No matches' : 'No contacts yet'}
+            body={needle ? 'Try a different name, email or phone number.' : 'A contact is added when an enquiry has a name, phone and email. Enquiries missing one of those stay in Enquiries.'}
+          >
+            {needle ? <Button onClick={() => onQuery({ q: '' })}>Clear search</Button> : null}
+          </EmptyState>
         ) : (
-          <ul className="grid gap-3">
-            {visible.map((contact) => {
-              const trips = tripsFor(leads, contact.email)
-              const pressed = contact.email === selected?.email
-              return (
-                <li key={contact.email}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(contact.email)}
-                    className={`grid w-full cursor-pointer gap-1 rounded-[1.25rem] border px-5 py-4 text-left transition-colors duration-200 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_8rem_5rem] md:items-center md:gap-3 ${
-                      pressed
-                        ? 'border-navy/30 bg-white shadow-[0_16px_40px_rgba(11,20,38,0.08)] ring-1 ring-navy/20'
-                        : 'border-primary/[0.06] bg-white shadow-[0_2px_6px_rgba(11,20,38,0.03)] hover:border-primary/20'
-                    }`}
-                  >
-                    <span className="block truncate text-[15px] font-semibold text-primary">{contact.name}</span>
-                    <span className="block truncate text-sm text-secondary">{contact.email}</span>
-                    <span className="text-sm text-secondary">{contact.phone}</span>
-                    <span className="text-sm text-secondary">{trips.length === 1 ? '1 trip' : `${trips.length} trips`}</span>
+          <>
+            <table className="hidden w-full table-fixed text-left text-sm md:table">
+              <caption className="sr-only">Contacts</caption>
+              <thead className="h-10 border-b border-crm-line bg-crm-canvas text-[13px] text-crm-soft">
+                <tr>
+                  <th scope="col" className="w-[32%] pl-5 font-semibold">Name</th>
+                  <th scope="col" className="px-3 font-semibold">Email</th>
+                  <th scope="col" className="w-44 px-3 font-semibold">Phone</th>
+                  <th scope="col" className="w-28 px-3 font-semibold">Enquiries</th>
+                  <th scope="col" className="w-24 px-3 font-semibold">Trips</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.slice(0, limit).map((contact) => (
+                  <tr key={contact.email} onClick={() => onSelect(contact.email)} className="cursor-pointer border-b border-crm-line transition-colors duration-100 last:border-b-0 hover:bg-crm-canvas">
+                    <td className="py-3 pr-3 pl-5">
+                      <div className="flex items-center gap-3">
+                        <Avatar name={contact.name} />
+                        <div className="min-w-0">
+                          <button type="button" className="block max-w-full cursor-pointer truncate font-semibold hover:text-crm-accent" onClick={(event) => {
+                            event.stopPropagation()
+                            onSelect(contact.email)
+                          }}>
+                            {contact.name}
+                          </button>
+                          {contact.company ? <p className="truncate text-[13px] text-crm-faint">{contact.company}</p> : null}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="truncate px-3 py-3 text-crm-soft">{contact.email}</td>
+                    <td className="truncate px-3 py-3 text-crm-soft">{contact.phone}</td>
+                    <td className="px-3 py-3 tabular-nums">{contact.leadIds.length}</td>
+                    <td className="px-3 py-3 tabular-nums">{tripsFor(leads, contact.email).length}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ul className="md:hidden">
+              {visible.slice(0, limit).map((contact) => (
+                <li key={contact.email} className="border-b border-crm-line last:border-b-0">
+                  <button type="button" onClick={() => onSelect(contact.email)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left active:bg-crm-sunken">
+                    <Avatar name={contact.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-bold">{contact.name}</span>
+                      <span className="block truncate text-sm text-crm-soft">{contact.phone}</span>
+                    </span>
+                    <ChevronRight className="size-4 text-crm-faint" aria-hidden />
                   </button>
                 </li>
-              )
-            })}
-          </ul>
+              ))}
+            </ul>
+          </>
         )}
-      </section>
-      {selected ? (
-        <DeskModal title={selected.name} onClose={() => onSelect('')}>
-          <ContactDetail
-            contact={selected}
-            leads={leads}
-            onOpenEnquiry={onOpenEnquiry}
-            onLead={onLead}
-            onLocked={onLocked}
-          />
-        </DeskModal>
+      </Panel>
+      {visible.length > 0 ? (
+        <div className="mt-4 flex items-center justify-between gap-4 text-[13px] text-crm-soft">
+          <p>
+            Showing {Math.min(limit, visible.length)} of {visible.length}
+          </p>
+          {visible.length > limit ? <Button onClick={() => setLimit(limit + PAGE)}>Show more</Button> : null}
+        </div>
       ) : null}
-    </div>
+
+      {selected ? (
+        <ContactDrawer
+          key={selected.email}
+          contact={selected}
+          leads={leads}
+          onClose={() => onSelect('')}
+          onOpenEnquiry={onOpenEnquiry}
+          onOpenTrip={onOpenTrip}
+          onLead={onLead}
+          onLocked={onLocked}
+        />
+      ) : null}
+    </>
   )
 }
 
-function ContactDetail({
+function ContactDrawer({
   contact,
   leads,
+  onClose,
   onOpenEnquiry,
+  onOpenTrip,
   onLead,
   onLocked,
 }: {
   contact: DeskContact
   leads: CrmLead[]
+  onClose: () => void
   onOpenEnquiry: (id: string) => void
+  onOpenTrip: (id: string) => void
   onLead: (lead: CrmLead) => void
-  onLocked?: (kind: 'signed-out' | 'password') => void
+  onLocked: (kind: 'signed-out' | 'password') => void
 }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const trips = tripsFor(leads, contact.email)
   const enquiries = leads.filter((lead) => (lead.email ?? '').trim().toLowerCase() === contact.email)
   const target = leadForNewTrip(leads, contact.email)
+  const whatsapp = whatsappHref(contact.phone)
 
   async function createTrip() {
     if (!target) return
@@ -124,76 +175,84 @@ function ContactDetail({
         destination: target.trip.destination,
       })
       onLead(lead)
+      onOpenTrip(lead.id)
     } catch (reason: unknown) {
-      if (reason instanceof DeskSignedOut) {
-        onLocked?.('signed-out')
-        return
-      }
-      if (reason instanceof DeskMustChangePassword) {
-        onLocked?.('password')
-        return
-      }
-      setError(reason instanceof Error ? reason.message : 'The trip did not open.')
-    } finally {
+      if (reason instanceof DeskSignedOut) return onLocked('signed-out')
+      if (reason instanceof DeskMustChangePassword) return onLocked('password')
+      setError(reason instanceof Error ? reason.message : 'The trip could not be created.')
       setPending(false)
     }
   }
 
   return (
-    <div className={`${panel} p-7`}>
-      <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Contact</p>
-      <h2 className="mt-3 font-display text-4xl leading-none text-primary">{contact.name}</h2>
-      {contact.company ? <p className="mt-2 text-sm text-secondary">{contact.company}</p> : null}
-      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
-        <a className="text-navy" href={`mailto:${contact.email}`}>
-          {contact.email}
-        </a>
-        <a className="text-navy" href={`tel:${contact.phone}`}>
-          {contact.phone}
-        </a>
+    <Drawer title={contact.name} subtitle={contact.company ?? undefined} onClose={onClose}>
+      <div className="flex flex-wrap gap-2">
+        {whatsapp ? (
+          <ButtonLink href={whatsapp} target="_blank" rel="noreferrer">
+            <MessageCircle className="size-4" aria-hidden />
+            WhatsApp
+          </ButtonLink>
+        ) : null}
+        <ButtonLink href={`tel:${contact.phone}`}>
+          <Phone className="size-4" aria-hidden />
+          Call
+        </ButtonLink>
+        <ButtonLink href={`mailto:${contact.email}`}>
+          <Mail className="size-4" aria-hidden />
+          Email
+        </ButtonLink>
       </div>
+      <p className="mt-4 text-sm break-words text-crm-soft">
+        {contact.phone} · {contact.email}
+      </p>
 
-      <div className="mt-8">
-        <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Trips</p>
+      <section className="mt-7 border-t border-crm-line pt-6">
+        <div className="flex items-center justify-between gap-4">
+          <h3 className="text-[15px] font-bold">Trips</h3>
+          {target ? (
+            <Button busy={pending} onClick={() => void createTrip()}>
+              Create trip
+            </Button>
+          ) : null}
+        </div>
+        {error ? (
+          <div className="mt-3">
+            <Notice tone="bad">{error}</Notice>
+          </div>
+        ) : null}
         {trips.length === 0 ? (
-          <p className="mt-3 text-sm leading-relaxed text-secondary">No trip for {contact.name} yet.</p>
+          <p className="mt-3 text-sm text-crm-soft">No trips yet. Create one to build an itinerary and quote.</p>
         ) : (
-          <ul className="mt-3 grid gap-3">
+          <ul className="mt-3 grid gap-2">
             {trips.map(({ lead, booking }) => (
-              <li key={lead.id} className="rounded-2xl border border-primary/[0.06] px-4 py-3">
-                <p className="font-semibold text-primary">{booking.title}</p>
-                <p className="mt-1 text-sm text-secondary">
-                  {statusLabel(booking.status)}
-                  {booking.destination ? ` · ${booking.destination}` : ''}
-                </p>
-                {lead.desk.owner ? <p className="mt-1 text-sm text-secondary">Assignee {lead.desk.owner}</p> : null}
+              <li key={lead.id}>
+                <button type="button" onClick={() => onOpenTrip(lead.id)} className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-crm-line px-4 py-3 text-left transition-colors duration-150 hover:border-crm-control">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{booking.title}</span>
+                    <span className="block truncate text-[13px] text-crm-faint">{[booking.destination, lead.desk.owner].filter(Boolean).join(' · ') || 'No destination yet'}</span>
+                  </span>
+                  <Badge>{TRIP_STATUSES.find((item) => item.id === booking.status)?.label ?? booking.status}</Badge>
+                  <ChevronRight className="size-4 shrink-0 text-crm-faint" aria-hidden />
+                </button>
               </li>
             ))}
           </ul>
         )}
-        <button type="button" disabled={pending || !target} onClick={() => void createTrip()} className={`${cta} mt-4`}>
-          {pending ? 'Opening…' : 'Create a trip'}
-        </button>
-        {!target ? (
-          <p className="mt-3 text-sm text-secondary">Every enquiry for this contact already has a trip.</p>
-        ) : (
-          <p className="mt-3 text-sm text-secondary">The trip is opened for {contact.name}.</p>
-        )}
-        {error ? <p className="mt-3 text-sm text-accent-dark">{error}</p> : null}
-      </div>
+      </section>
 
-      <div className="mt-8">
-        <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Enquiries</p>
+      <section className="mt-7 border-t border-crm-line pt-6">
+        <h3 className="text-[15px] font-bold">Enquiries</h3>
         <ul className="mt-3 grid gap-2">
           {enquiries.map((lead) => (
             <li key={lead.id}>
-              <button type="button" onClick={() => onOpenEnquiry(lead.id)} className="text-left text-sm text-navy">
-                {lead.trip.title || lead.trip.ask || 'Enquiry'} · {lead.status}
+              <button type="button" onClick={() => onOpenEnquiry(lead.id)} className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-crm-line px-4 py-2 text-left text-sm font-semibold transition-colors duration-150 hover:border-crm-control">
+                <span className="truncate">{lead.trip.title || lead.trip.ask || 'General enquiry'}</span>
+                <StageBadge status={lead.status} />
               </button>
             </li>
           ))}
         </ul>
-      </div>
-    </div>
+      </section>
+    </Drawer>
   )
 }

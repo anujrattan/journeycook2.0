@@ -1,24 +1,20 @@
+import { ChevronDown, ExternalLink, KeyRound, LogOut, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { brand } from '../../config/brand'
+import { cx } from '../../lib/crmFormat'
 import { fetchProfile, profilePhotoSrc, saveProfile, uploadProfilePhoto, type DeskProfile } from '../../lib/deskProfile'
-import { DeskModal } from './DeskModal'
-
-const fieldClass =
-  'mt-2 min-h-12 w-full rounded-xl border border-primary/10 bg-background px-4 text-base text-primary focus:border-navy/50 focus:outline-none'
-
-const cta =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-navy disabled:cursor-not-allowed disabled:opacity-40'
-
-function initials(profile: DeskProfile | null): string {
-  const source = profile?.name || profile?.email || 'Desk'
-  const parts = source.split(/\s+/).filter(Boolean)
-  const letters = parts.length > 1 ? `${parts[0]![0]}${parts[1]![0]}` : source.slice(0, 2)
-  return letters.toUpperCase()
-}
+import { Drawer } from './DeskModal'
+import { Avatar, Button, Field, Input, Notice } from './ui'
 
 export function DeskAccount({
+  fallbackName,
+  onTeam,
   onSignOut,
   onPassword,
 }: {
+  fallbackName: string
+  /** Present for admins. On a phone the team page is reached from here. */
+  onTeam: (() => void) | null
   onSignOut: () => void
   onPassword: () => void
 }) {
@@ -26,6 +22,7 @@ export function DeskAccount({
   const [profileOpen, setProfileOpen] = useState(false)
   const [profile, setProfile] = useState<DeskProfile | null>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -45,7 +42,9 @@ export function DeskAccount({
       if (!menu.current?.contains(event.target as Node)) setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      trigger.current?.focus()
     }
     window.addEventListener('mousedown', onPointer)
     window.addEventListener('keydown', onKey)
@@ -55,79 +54,74 @@ export function DeskAccount({
     }
   }, [open])
 
+  const name = profile?.name || fallbackName
   const photo = profile ? profilePhotoSrc(profile) : null
+
+  function choose(run: () => void) {
+    setOpen(false)
+    run()
+  }
 
   return (
     <div className="relative" ref={menu}>
       <button
+        ref={trigger}
         type="button"
-        className="inline-flex size-11 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-ink text-sm font-semibold text-white"
-        aria-label="Account"
+        className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 transition-colors duration-150 hover:bg-crm-sunken sm:pr-2.5"
+        aria-label={`Account, ${name}`}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {photo ? <img src={photo} alt="" className="size-full object-cover" /> : initials(profile)}
+        <Avatar name={name} photo={photo} />
+        <span className="hidden max-w-40 truncate text-sm font-semibold sm:block">{name}</span>
+        <ChevronDown className={cx('hidden size-4 text-crm-faint transition-transform duration-150 sm:block', open && 'rotate-180')} aria-hidden />
       </button>
       {open ? (
-        <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl bg-white p-3 shadow-[0_24px_60px_rgba(11,20,38,0.18)] ring-1 ring-primary/10">
-          <p className="px-2 font-semibold text-primary">{profile?.name || 'Desk'}</p>
-          {profile?.designation ? <p className="px-2 text-sm text-secondary">{profile.designation}</p> : null}
-          <p className="truncate px-2 text-sm text-secondary">{profile?.email}</p>
-          <button
-            type="button"
-            className="mt-2 flex min-h-10 w-full cursor-pointer items-center rounded-xl px-2 text-left text-sm font-semibold text-navy hover:bg-background"
-            onClick={() => {
-              setOpen(false)
-              setProfileOpen(true)
-            }}
-          >
-            Profile
-          </button>
-          <button
-            type="button"
-            className="flex min-h-10 w-full cursor-pointer items-center rounded-xl px-2 text-left text-sm font-semibold text-navy hover:bg-background"
-            onClick={() => {
-              setOpen(false)
-              onPassword()
-            }}
-          >
-            Password
-          </button>
-          <button
-            type="button"
-            className="flex min-h-10 w-full cursor-pointer items-center rounded-xl px-2 text-left text-sm font-semibold text-primary hover:bg-background"
-            onClick={() => {
-              setOpen(false)
-              onSignOut()
-            }}
-          >
-            Sign out
-          </button>
+        <div className="crm-pop absolute right-0 z-30 mt-2 w-64 rounded-xl border border-crm-line bg-crm-panel p-1.5 shadow-[0_16px_40px_rgb(20_27_43/0.14)]">
+          <div className="border-b border-crm-line px-3 pt-2 pb-3">
+            <p className="truncate text-sm font-bold">{name}</p>
+            {profile?.designation ? <p className="truncate text-[13px] text-crm-soft">{profile.designation}</p> : null}
+            {profile && profile.email !== name ? <p className="truncate text-[13px] text-crm-faint">{profile.email}</p> : null}
+          </div>
+          <div className="pt-1.5">
+            {profile ? <MenuItem icon={UserRound} label="Profile" onClick={() => choose(() => setProfileOpen(true))} /> : null}
+            <MenuItem icon={KeyRound} label="Change password" onClick={() => choose(onPassword)} />
+            {onTeam ? <MenuItem icon={UsersRound} label="Team" className="lg:hidden" onClick={() => choose(onTeam)} /> : null}
+            {brand.websiteUrl ? (
+              <a
+                href={brand.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setOpen(false)}
+                className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-crm-ink hover:bg-crm-sunken sm:min-h-9 lg:hidden"
+              >
+                <ExternalLink className="size-4 text-crm-faint" aria-hidden />
+                View website
+              </a>
+            ) : null}
+            <MenuItem icon={LogOut} label="Sign out" onClick={() => choose(onSignOut)} />
+          </div>
         </div>
       ) : null}
-      {profileOpen && profile ? (
-        <ProfileForm
-          profile={profile}
-          onClose={() => setProfileOpen(false)}
-          onSaved={(next) => {
-            setProfile(next)
-            setProfileOpen(false)
-          }}
-        />
-      ) : null}
+      {profileOpen && profile ? <ProfileForm profile={profile} onClose={() => setProfileOpen(false)} onSaved={setProfile} /> : null}
     </div>
   )
 }
 
-function ProfileForm({
-  profile,
-  onClose,
-  onSaved,
-}: {
-  profile: DeskProfile
-  onClose: () => void
-  onSaved: (profile: DeskProfile) => void
-}) {
+function MenuItem({ icon: Icon, label, className, onClick }: { icon: LucideIcon; label: string; className?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx('flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-crm-ink hover:bg-crm-sunken sm:min-h-9', className)}
+    >
+      <Icon className="size-4 text-crm-faint" aria-hidden />
+      {label}
+    </button>
+  )
+}
+
+function ProfileForm({ profile, onClose, onSaved }: { profile: DeskProfile; onClose: () => void; onSaved: (profile: DeskProfile) => void }) {
   const [name, setName] = useState(profile.name)
   const [designation, setDesignation] = useState(profile.designation)
   const [phone, setPhone] = useState(profile.phone)
@@ -143,12 +137,14 @@ function ProfileForm({
     setError(null)
     try {
       onSaved(await saveProfile({ name, designation, phone, emergencyName, emergencyPhone }))
+      onClose()
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : 'The profile did not save.')
       setPending(false)
     }
   }
 
+  // The photo saves by itself, so the form stays open with whatever has been typed.
   async function onPhoto(file: File | undefined) {
     if (!file) return
     setPending(true)
@@ -156,76 +152,53 @@ function ProfileForm({
     try {
       onSaved(await uploadProfilePhoto(file))
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : 'The picture did not save.')
+      setError(reason instanceof Error ? reason.message : 'The photo did not save.')
+    } finally {
       setPending(false)
     }
   }
 
   return (
-    <DeskModal title="Profile" onClose={onClose}>
-      <form onSubmit={onSubmit} className="px-4 pb-2">
-        <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Profile</p>
-        <h2 className="mt-3 font-display text-4xl text-primary">Your details</h2>
-        <div className="mt-6 flex items-center gap-4">
-          <span className="inline-flex size-16 items-center justify-center overflow-hidden rounded-full bg-ink text-lg font-semibold text-white">
-            {photo ? <img src={photo} alt="" className="size-full object-cover" /> : initials(profile)}
-          </span>
-          <label className="text-sm font-semibold text-navy">
-            Upload a picture
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="mt-2 block text-sm font-normal text-secondary"
-              onChange={(event) => void onPhoto(event.target.files?.[0])}
-            />
+    <Drawer
+      title="Your profile"
+      subtitle={profile.email}
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" form="profile-form" variant="primary" busy={pending}>
+            Save profile
+          </Button>
+        </div>
+      }
+    >
+      <form id="profile-form" onSubmit={onSubmit} className="grid gap-5">
+        <div className="flex items-center gap-4">
+          <Avatar name={name || profile.email} photo={photo} size="lg" />
+          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-crm-line px-3.5 text-sm font-semibold hover:bg-crm-sunken has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
+            {photo ? 'Change photo' : 'Upload photo'}
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void onPhoto(event.target.files?.[0])} />
           </label>
         </div>
-        <div className="mt-6 grid gap-4">
-          <label className="text-sm text-secondary" htmlFor="profile-name">
-            Name
-            <input id="profile-name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} className={fieldClass} />
-          </label>
-          <label className="text-sm text-secondary" htmlFor="profile-designation">
-            Designation
-            <input
-              id="profile-designation"
-              value={designation}
-              maxLength={80}
-              onChange={(event) => setDesignation(event.target.value)}
-              className={fieldClass}
-            />
-          </label>
-          <label className="text-sm text-secondary" htmlFor="profile-phone">
-            Phone
-            <input id="profile-phone" value={phone} maxLength={40} onChange={(event) => setPhone(event.target.value)} className={fieldClass} />
-          </label>
-          <label className="text-sm text-secondary" htmlFor="profile-emergency-name">
-            Emergency contact
-            <input
-              id="profile-emergency-name"
-              value={emergencyName}
-              maxLength={80}
-              placeholder="Name"
-              onChange={(event) => setEmergencyName(event.target.value)}
-              className={fieldClass}
-            />
-          </label>
-          <label className="text-sm text-secondary" htmlFor="profile-emergency-phone">
-            Emergency phone
-            <input
-              id="profile-emergency-phone"
-              value={emergencyPhone}
-              maxLength={40}
-              onChange={(event) => setEmergencyPhone(event.target.value)}
-              className={fieldClass}
-            />
-          </label>
+        <Field label="Name" htmlFor="profile-name">
+          <Input id="profile-name" autoComplete="name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Job title" htmlFor="profile-designation">
+            <Input id="profile-designation" value={designation} maxLength={80} onChange={(event) => setDesignation(event.target.value)} />
+          </Field>
+          <Field label="Phone" htmlFor="profile-phone">
+            <Input id="profile-phone" type="tel" autoComplete="tel" value={phone} maxLength={40} onChange={(event) => setPhone(event.target.value)} />
+          </Field>
+          <Field label="Emergency contact" htmlFor="profile-emergency-name">
+            <Input id="profile-emergency-name" value={emergencyName} maxLength={80} onChange={(event) => setEmergencyName(event.target.value)} />
+          </Field>
+          <Field label="Emergency phone" htmlFor="profile-emergency-phone">
+            <Input id="profile-emergency-phone" type="tel" value={emergencyPhone} maxLength={40} onChange={(event) => setEmergencyPhone(event.target.value)} />
+          </Field>
         </div>
-        {error ? <p className="mt-4 text-sm text-accent-dark">{error}</p> : null}
-        <button type="submit" disabled={pending} className={`${cta} mt-6`}>
-          {pending ? 'Saving…' : 'Save profile'}
-        </button>
+        {error ? <Notice tone="bad">{error}</Notice> : null}
       </form>
-    </DeskModal>
+    </Drawer>
   )
 }

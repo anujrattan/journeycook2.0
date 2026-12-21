@@ -21,7 +21,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const url = readEnv(context.env, 'SUPABASE_URL')?.replace(/\/$/, '')
   const key = readEnv(context.env, 'SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !key) return json({ error: 'The desk cannot update leads yet.' }, 503)
+  if (!url || !key) return json({ error: 'Enquiries are not set up on the server yet.' }, 503)
 
   let body: { id?: unknown }
   try {
@@ -47,7 +47,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!currentResponse.ok) return json({ error: 'The enquiry could not be opened.' }, 502)
     const rows = (await currentResponse.json()) as LeadRow[]
     const current = rows[0]
-    if (!current) return json({ error: 'That enquiry is not on the JourneyCook desk.' }, 404)
+    if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
 
     const desk = readDesk(current.additional_data)
     if (desk.openedAt) return json({ lead: shapeLead(current) })
@@ -79,6 +79,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!row) return json({ error: 'The enquiry could not be opened.' }, 502)
     return json({ lead: shapeLead(row) })
   } catch {
-    return json({ error: 'The desk could not reach the leads table.' }, 502)
+    return json({ error: 'The database could not be reached. Try again.' }, 502)
   }
 }

@@ -47,7 +47,7 @@ export async function fetchStaff(): Promise<{ starterPassword: string; people: D
   const response = await fetch('/api/crm/staff')
   const body = await read(response)
   if (!response.ok || !body.starterPassword || !Array.isArray(body.people)) {
-    throw fail(response, body, 'The desk could not load logins.')
+    throw fail(response, body, 'The team could not be loaded.')
   }
   return { starterPassword: body.starterPassword, people: body.people }
 }

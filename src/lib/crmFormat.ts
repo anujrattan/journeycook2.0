@@ -1,0 +1,151 @@
+import { brand } from '../config/brand'
+import { CLOSED_STAGES, type CrmLead } from '../../shared/crm'
+
+const { locale, timeZone, currency, dialCode } = brand.region
+
+export type Tone = 'accent' | 'neutral' | 'ok' | 'warn' | 'bad'
+
+export function cx(...parts: (string | false | null | undefined)[]): string {
+  return parts.filter(Boolean).join(' ')
+}
+
+/** Today in the agency's time zone, as YYYY-MM-DD. */
+export function todayYmd(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+
+export function shiftYmd(ymd: string, days: number): string {
+  const date = new Date(`${ymd}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
+
+export function formatStamp(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone }).format(date)
+}
+
+export function formatDay(ymd: string, withYear = false): string {
+  const date = new Date(`${ymd}T00:00:00Z`)
+  if (Number.isNaN(date.getTime())) return ymd
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: withYear ? 'numeric' : undefined,
+    timeZone: 'UTC',
+  }).format(date)
+}
+
+export function formatToday(): string {
+  return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone }).format(new Date())
+}
+
+export function greeting(): string {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone }).format(new Date()))
+  if (hour < 12) return 'Good morning'
+  return hour < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+/** "Just now", "3 h ago", then a date. */
+export function ago(iso: string): string {
+  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
+  if (Number.isNaN(minutes)) return '—'
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`
+  const days = Math.floor(minutes / 1440)
+  if (days < 7) return days === 1 ? 'Yesterday' : `${days} days ago`
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone }).format(new Date(iso))
+}
+
+/** A follow-up date the way people say it, with a colour for how pressing it is. */
+export function dueLabel(ymd: string, today: string): { text: string; tone: Tone } {
+  const gap = daysBetween(today, ymd)
+  if (gap < 0) return { text: gap === -1 ? '1 day overdue' : `${-gap} days overdue`, tone: 'bad' }
+  if (gap === 0) return { text: 'Today', tone: 'warn' }
+  if (gap === 1) return { text: 'Tomorrow', tone: 'neutral' }
+  return { text: formatDay(ymd), tone: 'neutral' }
+}
+
+export function money(amount: number | null): string | null {
+  if (amount === null) return null
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount)
+}
+
+export const currencySymbol =
+  new Intl.NumberFormat(locale, { style: 'currency', currency }).formatToParts(0).find((part) => part.type === 'currency')?.value ?? currency
+
+export function fullName(lead: CrmLead): string {
+  return `${lead.firstName} ${lead.lastName}`.trim() || 'Unnamed customer'
+}
+
+export function tripName(lead: CrmLead): string {
+  return lead.booking?.title ?? lead.trip.title ?? lead.trip.ask ?? 'General enquiry'
+}
+
+export function initials(value: string): string {
+  const parts = value.split(/[\s@.]+/).filter(Boolean)
+  const letters = parts.length > 1 ? `${parts[0]![0]}${parts[1]![0]}` : value.slice(0, 2)
+  return letters.toUpperCase()
+}
+
+export function whatsappHref(phone: string): string | null {
+  let digits = phone.replace(/\D/g, '')
+  if (digits.length === 10) digits = `${dialCode}${digits}`
+  if (digits.length < 11 || digits.length > 15) return null
+  return `https://wa.me/${digits}`
+}
+
+export function isClosed(status: string): boolean {
+  return (CLOSED_STAGES as readonly string[]).includes(status)
+}
+
+/** A follow-up that is due today or already late, on work that is still open. */
+export function isDue(lead: CrmLead, today: string): boolean {
+  return Boolean(lead.desk.followUpOn && lead.desk.followUpOn <= today && !isClosed(lead.status))
+}
+
+export function stageTone(status: string): Tone {
+  if (status === 'New') return 'accent'
+  if (status === 'Quoted' || status === 'Holding') return 'warn'
+  if (status === 'Booked' || status === 'Traveling') return 'ok'
+  if (status === 'Lost' || status === 'Cancelled') return 'bad'
+  return 'neutral'
+}
+
+export function matchesSearch(lead: CrmLead, needle: string): boolean {
+  if (!needle) return true
+  return [
+    fullName(lead),
+    lead.email,
+    lead.phone,
+    lead.company,
+    lead.message,
+    lead.notes,
+    lead.trip.title,
+    lead.trip.destination,
+    lead.trip.offer,
+    lead.trip.groupType,
+    lead.trip.ask,
+    lead.booking?.title,
+    lead.desk.owner,
+    lead.status,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .includes(needle)
+}
+
+export function matchesOwner(lead: CrmLead, owner: string): boolean {
+  if (!owner) return true
+  if (owner === UNASSIGNED) return !lead.desk.owner
+  return lead.desk.owner === owner
+}
+
+export const UNASSIGNED = '-'

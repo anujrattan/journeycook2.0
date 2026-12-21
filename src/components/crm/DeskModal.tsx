@@ -1,49 +1,113 @@
 import { X } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { cx } from '../../lib/crmFormat'
+import { Button, IconButton } from './ui'
 
-export function DeskModal({
-  title,
-  onClose,
-  children,
-}: {
+type DialogProps = {
   title: string
   onClose: () => void
   children: ReactNode
-}) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKey)
+  /** Shown under the title. */
+  subtitle?: ReactNode
+  /** Stays in view under the scrolling body. */
+  footer?: ReactNode
+}
+
+/** The browser's own dialog: it keeps focus inside, blocks the page behind, and gives focus back on close. */
+function Dialog({ title, subtitle, onClose, children, footer, className }: DialogProps & { className: string }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    const previous = document.documentElement.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    dialog.showModal()
     return () => {
-      document.body.style.overflow = previous
-      window.removeEventListener('keydown', onKey)
+      dialog.close()
+      document.documentElement.style.overflow = previous
     }
-  }, [onClose])
+  }, [])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 py-8 sm:py-12">
-      <button type="button" className="fixed inset-0 bg-ink/45" aria-label="Close" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative z-10 w-full max-w-2xl rounded-[1.75rem] bg-white shadow-[0_30px_80px_rgba(11,20,38,0.28)]"
-      >
-        <div className="flex items-center justify-end px-4 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full text-primary hover:bg-background"
-            aria-label="Close"
-          >
-            <X className="size-5" aria-hidden />
-          </button>
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      className={cx('flex-col overflow-hidden border-0 bg-crm-panel p-0 shadow-[0_24px_64px_rgb(20_27_43/0.24)] open:flex', className)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        onClose()
+      }}
+      onCancel={(event) => {
+        // A file picker inside the dialog also fires cancel.
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        onClose()
+      }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <header className="flex items-start justify-between gap-4 border-b border-crm-line px-5 py-4">
+        <div className="min-w-0 pt-1">
+          <h2 id={titleId} className="text-lg leading-snug font-bold tracking-tight text-crm-ink">
+            {title}
+          </h2>
+          {subtitle ? <div className="mt-1 text-sm text-crm-soft">{subtitle}</div> : null}
         </div>
-        <div className="max-h-[calc(100vh-8rem)] overflow-y-auto px-3 pb-6 sm:px-5">{children}</div>
-      </div>
-    </div>
+        <IconButton label="Close" onClick={onClose} className="-mr-2">
+          <X className="size-5" aria-hidden />
+        </IconButton>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
+      {footer ? <footer className="border-t border-crm-line bg-crm-panel px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">{footer}</footer> : null}
+    </dialog>
+  )
+}
+
+export function Drawer(props: DialogProps) {
+  return <Dialog {...props} className="crm-drawer ml-auto h-dvh w-full sm:w-[34rem]" />
+}
+
+export function Modal(props: DialogProps) {
+  return <Dialog {...props} className="crm-modal m-auto max-h-[calc(100dvh-2rem)]! w-[calc(100%-2rem)] max-w-md! rounded-2xl" />
+}
+
+export function ConfirmDialog({
+  title,
+  body,
+  action,
+  danger = false,
+  busy = false,
+  onConfirm,
+  onClose,
+}: {
+  title: string
+  body: ReactNode
+  action: string
+  danger?: boolean
+  busy?: boolean
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>
+            {action}
+          </Button>
+        </div>
+      }
+    >
+      <div className="text-sm leading-relaxed text-crm-soft">{body}</div>
+    </Modal>
   )
 }

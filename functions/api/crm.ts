@@ -80,7 +80,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if ('missing' in resolved) {
     return json(
       {
-        error: 'The desk cannot read leads yet.',
+        error: 'Enquiries are not set up on the server yet.',
         missing: resolved.missing,
       },
       503,
@@ -101,7 +101,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const rows = (await upstream.json()) as LeadRow[]
     return json({ leads: rows.map(shapeLead) })
   } catch {
-    return json({ error: 'The desk could not reach the leads table.' }, 502)
+    return json({ error: 'The database could not be reached. Try again.' }, 502)
   }
 }
 
@@ -122,7 +122,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   if ('missing' in resolved) {
     return json(
       {
-        error: 'The desk cannot update leads yet.',
+        error: 'Enquiries are not set up on the server yet.',
         missing: resolved.missing,
       },
       503,
@@ -143,7 +143,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
 
   const status = typeof body.status === 'string' ? body.status.trim() : ''
   if (!isStage(status)) {
-    return json({ error: 'Choose a desk stage.' }, 400)
+    return json({ error: 'Choose a stage.' }, 400)
   }
 
   let notes: string | null = null
@@ -188,7 +188,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     if (!currentResponse.ok) return json({ error: await readError(currentResponse) }, 502)
     const rows = (await currentResponse.json()) as LeadRow[]
     const current = rows[0]
-    if (!current) return json({ error: 'That enquiry is not on the JourneyCook desk.' }, 404)
+    if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
 
     const previous = readDesk(current.additional_data)
     const previousNotes = typeof current.notes === 'string' ? current.notes.trim() || null : null
@@ -238,6 +238,6 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     if (!row) return json({ error: 'The enquiry did not save.' }, 502)
     return json({ lead: shapeLead(row) })
   } catch {
-    return json({ error: 'The desk could not reach the leads table.' }, 502)
+    return json({ error: 'The database could not be reached. Try again.' }, 502)
   }
 }

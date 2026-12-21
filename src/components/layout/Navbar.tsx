@@ -73,7 +73,7 @@ export function Navbar({ immersive = false }: { immersive?: boolean }) {
   const resting = immersive && !scrolled && !mobileOpen && !menuOpen
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-4 lg:px-6">
+    <header className="fixed inset-x-0 top-0 z-40 px-3 pt-3 font-nav sm:px-4 lg:px-6">
       <nav
         className={`relative mx-auto flex h-[calc(var(--nav-height)-1.35rem)] w-full max-w-7xl items-center justify-between rounded-full px-4 transition-[background-color,box-shadow,color] duration-300 lg:px-6 ${
           resting

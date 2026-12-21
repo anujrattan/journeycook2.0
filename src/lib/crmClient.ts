@@ -36,14 +36,14 @@ function failure(body: { error?: string; missing?: string[] }, fallback: string)
 
 export class DeskSignedOut extends Error {
   constructor() {
-    super('Sign in to open the desk.')
+    super('Sign in to continue.')
     this.name = 'DeskSignedOut'
   }
 }
 
 export class DeskMustChangePassword extends Error {
   constructor() {
-    super('Choose a new password before using the desk.')
+    super('Choose a new password to continue.')
     this.name = 'DeskMustChangePassword'
   }
 }
@@ -52,7 +52,7 @@ function refuse(response: Response, body: { error?: string; missing?: string[]; 
   if (response.status === 401) return new DeskSignedOut()
   if (body.code === 'must_change_password') return new DeskMustChangePassword()
   if (!body.error && response.status >= 500) {
-    return new Error('The desk API is not responding. Start it, then try again.')
+    return new Error('The server is not responding. Try again in a moment.')
   }
   return new Error(failure(body, fallback))
 }
@@ -78,16 +78,16 @@ export async function signIn(email: string, password: string): Promise<DeskSessi
   const body = await readBody(response)
   if (!response.ok) throw refuse(response, body, 'Those details do not match.')
   const session = sessionFrom(body)
-  if (!session) throw new Error('The desk could not open the session.')
+  if (!session) throw new Error('You could not be signed in. Try again.')
   return session
 }
 
 export async function fetchSession(): Promise<DeskSession> {
   const response = await fetch('/api/crm/session')
   const body = await readBody(response)
-  if (!response.ok) throw refuse(response, body, 'Sign in to open the desk.')
+  if (!response.ok) throw refuse(response, body, 'Sign in to continue.')
   const session = sessionFrom(body)
-  if (!session) throw new Error('The desk could not open the session.')
+  if (!session) throw new Error('You could not be signed in. Try again.')
   return session
 }
 
@@ -108,7 +108,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
 export async function fetchLeads(): Promise<CrmLead[]> {
   const response = await fetch('/api/crm')
   const body = await readBody(response)
-  if (!response.ok) throw refuse(response, body, 'The desk could not load enquiries.')
+  if (!response.ok) throw refuse(response, body, 'Your enquiries could not be loaded.')
   const leads = (body as { leads?: CrmLead[] }).leads
   return Array.isArray(leads) ? leads : []
 }

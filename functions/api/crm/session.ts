@@ -36,7 +36,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const secret = readEnv(context.env, 'CRM_SESSION_SECRET')
   if (!secret) {
-    return json({ error: 'The desk sign-in is not configured yet.', missing: ['CRM_SESSION_SECRET'] }, 503)
+    return json({ error: 'Sign-in is not set up on the server yet.', missing: ['CRM_SESSION_SECRET'] }, 503)
   }
 
   const matched = await loginDesk(context.env, email, password)

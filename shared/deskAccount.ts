@@ -261,7 +261,7 @@ async function dashboardMatch(env: Env, email: string, password: string): Promis
 export async function loginDesk(env: Env, email: string, password: string): Promise<DeskLogin | DeskFailure> {
   const resolved = config(env)
   if ('missing' in resolved) {
-    return { ok: false, status: 503, error: 'The desk sign-in is not configured yet.', missing: resolved.missing }
+    return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
 
   const account = normalize(email)
@@ -290,7 +290,7 @@ export async function loginDesk(env: Env, email: string, password: string): Prom
     role: 'admin',
     mustChangePassword: false,
   })
-  if ('error' in created) return { ok: false, status: 502, error: 'The desk account could not be saved.' }
+  if ('error' in created) return { ok: false, status: 502, error: 'The account could not be saved.' }
   return sessionInfo(env, created.user, account)
 }
 
@@ -338,9 +338,9 @@ async function userById(url: string, serviceKey: string, id: string): Promise<Au
 
 export async function loadDeskProfile(env: Env, email: string): Promise<{ profile: DeskProfile; userId: string } | DeskFailure> {
   const resolved = config(env)
-  if ('missing' in resolved) return { ok: false, status: 503, error: 'The desk profile is not available yet.', missing: resolved.missing }
+  if ('missing' in resolved) return { ok: false, status: 503, error: 'Your profile is not available yet.', missing: resolved.missing }
   const found = await findByEmail(resolved.url, resolved.serviceKey, email)
-  if (!found || !isDesk(found)) return { ok: false, status: 404, error: 'The desk profile is not available yet.' }
+  if (!found || !isDesk(found)) return { ok: false, status: 404, error: 'Your profile is not available yet.' }
   const user = (await userById(resolved.url, resolved.serviceKey, found.id)) ?? found
   return { profile: profileFrom(user, normalize(email)), userId: found.id }
 }
@@ -351,7 +351,7 @@ export async function saveDeskProfile(
   input: Omit<DeskProfile, 'email' | 'hasPhoto' | 'photoVersion'>,
 ): Promise<DeskResult> {
   const resolved = config(env)
-  if ('missing' in resolved) return { ok: false, status: 503, error: 'The desk profile is not available yet.', missing: resolved.missing }
+  if ('missing' in resolved) return { ok: false, status: 503, error: 'Your profile is not available yet.', missing: resolved.missing }
   const current = await loadDeskProfile(env, email)
   if ('ok' in current) return current
   const user = await userById(resolved.url, resolved.serviceKey, current.userId)
@@ -375,7 +375,7 @@ export async function saveDeskProfile(
 
 export async function markDeskPhoto(env: Env, email: string): Promise<DeskResult> {
   const resolved = config(env)
-  if ('missing' in resolved) return { ok: false, status: 503, error: 'The desk profile is not available yet.', missing: resolved.missing }
+  if ('missing' in resolved) return { ok: false, status: 503, error: 'Your profile is not available yet.', missing: resolved.missing }
   const current = await loadDeskProfile(env, email)
   if ('ok' in current) return current
   const user = await userById(resolved.url, resolved.serviceKey, current.userId)
@@ -406,7 +406,7 @@ export async function changeDeskPassword(
 
   const resolved = config(env)
   if ('missing' in resolved) {
-    return { ok: false, status: 503, error: 'The desk sign-in is not configured yet.', missing: resolved.missing }
+    return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
 
   const account = normalize(email)
@@ -467,25 +467,25 @@ export async function authorizeDesk(
   options?: { allowPasswordChange?: boolean },
 ): Promise<DeskActor | DeskFailure> {
   const email = await readDeskSession(request, readEnv(env, 'CRM_SESSION_SECRET'))
-  if (!email) return { ok: false, status: 401, error: 'Sign in to open the desk.' }
+  if (!email) return { ok: false, status: 401, error: 'Sign in to continue.' }
 
   const resolved = config(env)
   if ('missing' in resolved) {
-    return { ok: false, status: 503, error: 'The desk sign-in is not configured yet.', missing: resolved.missing }
+    return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
 
   const found = await findByEmail(resolved.url, resolved.serviceKey, email)
-  if (!found || !isDesk(found)) return { ok: false, status: 401, error: 'Sign in to open the desk.' }
+  if (!found || !isDesk(found)) return { ok: false, status: 401, error: 'Sign in to continue.' }
 
   const user = await ensureOwner(env, resolved.url, resolved.serviceKey, found)
   if (isDisabled(user) && !isOwner(env, user.email ?? email)) {
-    return { ok: false, status: 401, error: 'Sign in to open the desk.' }
+    return { ok: false, status: 401, error: 'Sign in to continue.' }
   }
   if (mustChange(user) && !options?.allowPasswordChange) {
     return {
       ok: false,
       status: 403,
-      error: 'Choose a new password before using the desk.',
+      error: 'Choose a new password to continue.',
       code: 'must_change_password',
     }
   }
@@ -537,14 +537,14 @@ function personName(value: unknown): string {
 export async function listDeskStaff(env: Env): Promise<{ starterPassword: string; people: DeskPerson[] } | DeskFailure> {
   const resolved = config(env)
   if ('missing' in resolved) {
-    return { ok: false, status: 503, error: 'The desk sign-in is not configured yet.', missing: resolved.missing }
+    return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
   const starter = starterPassword(env)
   if (starter.length < 10 || starter.length > 200) {
     return { ok: false, status: 503, error: 'The starter password is not configured.' }
   }
   const users = await listUsers(resolved.url, resolved.serviceKey)
-  if (!users) return { ok: false, status: 502, error: 'The desk could not load logins.' }
+  if (!users) return { ok: false, status: 502, error: 'The team could not be loaded.' }
   const people = sortPeople(users.filter((user) => isDesk(user) && user.email).map((user) => personFrom(env, user)))
   return { starterPassword: starter, people }
 }
@@ -562,11 +562,11 @@ export async function createDeskStaff(
   if (!EMAIL.test(email) || email.length > 200) return { ok: false, status: 400, error: 'Enter a work email.' }
   if (!designation) return { ok: false, status: 400, error: 'Enter a designation.' }
   const role = input.role === 'admin' || input.role === 'desk' ? input.role : null
-  if (!role) return { ok: false, status: 400, error: 'Choose Admin or Desk.' }
+  if (!role) return { ok: false, status: 400, error: 'Choose Admin or Agent.' }
 
   const resolved = config(env)
   if ('missing' in resolved) {
-    return { ok: false, status: 503, error: 'The desk sign-in is not configured yet.', missing: resolved.missing }
+    return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
   const starter = starterPassword(env)
   if (starter.length < 10 || starter.length > 200) {
@@ -595,7 +595,7 @@ export async function updateDeskStaff(
     return { ok: false, status: 400, error: 'A login id is required.' }
   }
   const nextRole = input.role === 'admin' || input.role === 'desk' ? input.role : undefined
-  if (input.role !== undefined && !nextRole) return { ok: false, status: 400, error: 'Choose Admin or Desk.' }
+  if (input.role !== undefined && !nextRole) return { ok: false, status: 400, error: 'Choose Admin or Agent.' }
   const wantsDisable = input.disabled === true
   const wantsEnable = input.disabled === false
   const reset = input.resetPassword === true
@@ -605,10 +605,10 @@ export async function updateDeskStaff(
 
   const resolved = config(env)
   if ('missing' in resolved) {
-    return { ok: false, status: 503, error: 'The desk sign-in is not configured yet.', missing: resolved.missing }
+    return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
   const user = await userById(resolved.url, resolved.serviceKey, id)
-  if (!user || !isDesk(user) || !user.email) return { ok: false, status: 404, error: 'That login is not on the desk.' }
+  if (!user || !isDesk(user) || !user.email) return { ok: false, status: 404, error: 'That team member no longer exists.' }
 
   const target = normalize(user.email)
   const self = target === normalize(actor.email)
@@ -623,7 +623,7 @@ export async function updateDeskStaff(
   const removingAdmin = roleOf(env, user) === 'admin' && !isDisabled(user) && (wantsDisable || nextRole === 'desk')
   if (removingAdmin) {
     const users = await listUsers(resolved.url, resolved.serviceKey)
-    if (!users) return { ok: false, status: 502, error: 'The desk could not load logins.' }
+    if (!users) return { ok: false, status: 502, error: 'The team could not be loaded.' }
     const admins = users.filter((item) => item.email && isDesk(item) && !isDisabled(item) && roleOf(env, item) === 'admin')
     if (admins.length <= 1) return { ok: false, status: 400, error: 'Keep at least one admin.' }
   }

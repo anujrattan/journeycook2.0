@@ -41,8 +41,9 @@
   --color-ink-soft:  #17233A;
   --color-sand:      #EDE7DE;
 
-  /* ── Fonts: Instrument Serif for display, Manrope for reading ─ */
+  /* ── Fonts: Instrument Serif for display, Instrument Sans for the nav, Manrope for reading ─ */
   --font-display: 'Instrument Serif', 'Times New Roman', serif;
+  --font-nav:     'Instrument Sans', 'Manrope', system-ui, sans-serif;
   --font-body:    'Manrope', system-ui, sans-serif;
   --font-mono:    'Manrope', system-ui, sans-serif;
 
@@ -88,6 +89,28 @@
   }
 }
 
+/* CRM utilities, such as bg-crm-accent. Values live on .desk so a brand can change them. */
+@theme inline {
+  --color-crm-accent: var(--crm-accent);
+  --color-crm-on-accent: var(--crm-on-accent);
+  --color-crm-accent-strong: var(--crm-accent-strong);
+  --color-crm-accent-soft: var(--crm-accent-soft);
+  --color-crm-canvas: var(--crm-canvas);
+  --color-crm-panel: var(--crm-panel);
+  --color-crm-sunken: var(--crm-sunken);
+  --color-crm-line: var(--crm-line);
+  --color-crm-control: var(--crm-control);
+  --color-crm-ink: var(--crm-ink);
+  --color-crm-soft: var(--crm-soft);
+  --color-crm-faint: var(--crm-faint);
+  --color-crm-ok: var(--crm-ok);
+  --color-crm-ok-soft: var(--crm-ok-soft);
+  --color-crm-warn: var(--crm-warn);
+  --color-crm-warn-soft: var(--crm-warn-soft);
+  --color-crm-bad: var(--crm-bad);
+  --color-crm-bad-soft: var(--crm-bad-soft);
+}
+
 @layer base {
   html {
     /* Fixed nav height — hero and scroll offsets reference this */
@@ -119,6 +142,76 @@
   h1, h2, h3, h4 {
     overflow-wrap: break-word;
     min-width: 0;
+  }
+
+  /*
+    CRM at /crm. Neutral surfaces, one accent. The accent comes from src/config/brand.ts,
+    set on .desk by CrmRoot, and every tint below is mixed from it.
+  */
+  .desk {
+    --crm-accent: #2b3990;
+    --crm-on-accent: #ffffff;
+    --crm-accent-strong: color-mix(in oklab, var(--crm-accent) 84%, black);
+    --crm-accent-soft: color-mix(in oklab, var(--crm-accent) 9%, white);
+    --crm-canvas: #f5f6f8;
+    --crm-panel: #ffffff;
+    --crm-sunken: #eff1f4;
+    --crm-line: #e2e6ec;
+    --crm-control: #8b95a4;
+    --crm-ink: #141b2b;
+    --crm-soft: #4f5a6d;
+    --crm-faint: #626c7e;
+    --crm-ok: #0f6b46;
+    --crm-ok-soft: #e5f4ec;
+    --crm-warn: #855000;
+    --crm-warn-soft: #fdf1dc;
+    --crm-bad: #b3261e;
+    --crm-bad-soft: #fcebe9;
+    --color-navy: var(--crm-accent);
+    --font-display: 'Manrope', system-ui, sans-serif;
+    background: var(--crm-canvas);
+    color: var(--crm-ink);
+  }
+
+  .desk .crm-select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23626c7e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+  }
+
+  .desk dialog {
+    color: inherit;
+    max-width: none;
+    max-height: none;
+  }
+  .desk dialog::backdrop {
+    background: rgb(20 27 43 / 0.42);
+    animation: crm-fade 160ms ease-out;
+  }
+  .desk .crm-drawer[open] {
+    animation: crm-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .desk .crm-modal[open],
+  .desk .crm-pop {
+    animation: crm-rise 160ms ease-out;
+  }
+  @keyframes crm-fade {
+    from { opacity: 0; }
+  }
+  @keyframes crm-slide {
+    from { transform: translateX(32px); opacity: 0; }
+  }
+  @keyframes crm-rise {
+    from { transform: translateY(6px); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .desk dialog::backdrop,
+    .desk .crm-drawer[open],
+    .desk .crm-modal[open],
+    .desk .crm-pop {
+      animation: none;
+    }
   }
 
   a, button {

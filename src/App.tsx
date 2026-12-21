@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { Footer } from './components/layout/Footer'
 import { Navbar } from './components/layout/Navbar'
 import { CrmDesk } from './components/crm/CrmDesk'
+import { brand } from './config/brand'
+import { TripsPage } from './components/traveler/TripsPage'
 import { DestinationPage } from './components/portal/DestinationPage'
 import { DestinationsPage } from './components/portal/DestinationsPage'
 import { CruisesPage } from './components/portal/CruisesPage'
@@ -57,25 +59,22 @@ function App() {
       groups: 'Group, incentive and corporate travel — JourneyCook',
       destinations: 'Destinations — JourneyCook',
       enquire: 'Ask the desk — JourneyCook',
-      crm: 'Desk — JourneyCook',
+      crm: `${brand.productName} — ${brand.name}`,
+      trips: 'Your trips — JourneyCook',
       'not-found': 'Not found — JourneyCook',
     } as const
     document.title = titles[current.page]
   }, [loc, url.pathname, url.search])
 
-  if (view.page === 'crm') {
+  if (view.page === 'trips') {
     return (
       <div className="min-h-screen bg-background">
-        <a
-          href="#content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-card focus:px-4 focus:py-3"
-        >
-          Skip to content
-        </a>
-        <CrmDesk />
+        <TripsPage token={view.token} />
       </div>
     )
   }
+
+  if (view.page === 'crm') return <CrmDesk />
 
   return (
     <div className="relative min-h-screen bg-background">
