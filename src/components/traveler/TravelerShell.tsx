@@ -96,10 +96,16 @@ export function TravelerShell({
 
   return (
     <div className="min-h-dvh bg-background lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <a
+        href="#content"
+        className="sr-only z-50 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-primary/[0.07] bg-white lg:flex">
-        <div className="flex h-[4.5rem] items-center px-5">
-          <Link href="/" className="flex items-center" aria-label="JourneyCook, home">
+        <div className="flex h-[4.5rem] items-center justify-center px-5">
+          <Link href="/" className="flex items-center justify-center" aria-label="JourneyCook, home">
             <img
               src="/assets/logos/JC - No bg.png"
               alt="JourneyCook"
@@ -141,10 +147,11 @@ export function TravelerShell({
                 {item.badge && item.badge > 0 ? (
                   <span
                     className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                      item.highlight ? 'bg-[#F3D3B8] text-ink' : 'bg-background text-secondary'
+                      item.highlight ? 'bg-accent text-white' : 'bg-background text-secondary'
                     }`}
                   >
                     {item.badge}
+                    <span className="sr-only">{item.highlight ? ' need your attention' : ''}</span>
                   </span>
                 ) : null}
               </button>
@@ -337,14 +344,18 @@ export function TravelerShell({
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => onTab(item.id)}
-              className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] ${
+              className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] transition-colors ${
                 active ? 'font-semibold text-primary' : 'font-medium text-secondary'
               }`}
             >
+              {active ? <span aria-hidden className="absolute top-0 h-0.5 w-8 rounded-full bg-accent-dark" /> : null}
               <span className="relative">
                 <Icon className={`size-5 ${active ? 'text-accent-dark' : 'text-secondary'}`} aria-hidden />
                 {item.highlight ? (
-                  <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent ring-2 ring-white" aria-hidden />
+                  <span className="absolute -top-1 -right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-4 font-bold text-white ring-2 ring-white">
+                    {item.badge}
+                    <span className="sr-only"> need your attention</span>
+                  </span>
                 ) : null}
               </span>
               {item.shortLabel}
@@ -352,6 +363,37 @@ export function TravelerShell({
           )
         })}
       </nav>
+    </div>
+  )
+}
+
+/** Shown while the session is checked, so the page never flashes blank. */
+export function TravelerShellSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Opening your dashboard" className="min-h-dvh bg-background lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <aside className="hidden h-dvh flex-col border-r border-primary/[0.07] bg-white p-4 lg:flex">
+        <div className="flex h-[3.5rem] items-center justify-center">
+          <img src="/assets/logos/JC - No bg.png" alt="" width={801} height={311} className="h-11 w-auto object-contain" />
+        </div>
+        <div className="mt-3 h-11 animate-pulse rounded-full bg-primary/[0.06] motion-reduce:animate-none" />
+        <div className="mt-6 grid gap-2">
+          {[0, 1, 2, 3, 4, 5].map((key) => (
+            <div key={key} className="h-10 animate-pulse rounded-xl bg-primary/[0.04] motion-reduce:animate-none" />
+          ))}
+        </div>
+      </aside>
+      <div className="min-w-0">
+        <div className="flex h-16 items-center justify-between border-b border-primary/[0.07] bg-white px-4 lg:h-[4.5rem] lg:px-8">
+          <img src="/assets/logos/JC - No bg.png" alt="" width={801} height={311} className="h-9 w-auto object-contain lg:hidden" />
+          <span className="ml-auto size-9 animate-pulse rounded-full bg-primary/[0.06] motion-reduce:animate-none" />
+        </div>
+        <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 lg:px-8">
+          <div className="h-3 w-40 animate-pulse rounded bg-primary/[0.06] motion-reduce:animate-none" />
+          <div className="mt-3 h-12 w-72 max-w-full animate-pulse rounded-xl bg-primary/[0.06] motion-reduce:animate-none" />
+          <div className="mt-8 h-72 animate-pulse rounded-[1.75rem] bg-primary/[0.06] motion-reduce:animate-none" />
+          <p className="sr-only">Opening your dashboard…</p>
+        </div>
+      </div>
     </div>
   )
 }

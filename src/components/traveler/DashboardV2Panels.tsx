@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Circle, Plus, Send, ShieldCheck, Trash2, Users } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { JourneyMessage, TravelerTrip } from '../../../shared/journey'
 import {
   saveTravelerCompanions,
@@ -12,13 +12,7 @@ import {
 import { navigate } from '../../lib/navigate'
 import { passportExpiryStatus } from '../../lib/passport'
 
-const panel = 'rounded-[1.75rem] bg-white shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05]'
-const field =
-  'mt-1.5 min-h-11 w-full rounded-xl border border-primary/12 bg-background px-3.5 text-sm text-primary transition-colors focus:border-navy focus:outline-none'
-const cta =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-navy disabled:cursor-not-allowed disabled:opacity-45'
-const quiet =
-  'inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-primary/12 bg-white px-4 text-sm font-semibold text-primary transition-colors hover:border-primary/35 disabled:opacity-45'
+import { cta, eyebrow, field, PageHead, panel, ProgressBar, quiet } from './dashboard/ui'
 
 function formatStamp(iso: string): string {
   const date = new Date(iso)
@@ -82,33 +76,36 @@ export function TravelersRosterTab({
   }
 
   return (
-    <section className={`${panel} p-6 sm:p-8`}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sand text-accent-dark">
-            <Users className="size-5" aria-hidden />
+    <div>
+    <PageHead
+      eyebrow="Family & friends"
+      title="Travelers"
+      description={
+        <>
+          Save the people you travel with for faster bookings and automatic 6-month passport reminders.
+          <span className="mt-2 flex items-center gap-1.5 text-xs text-secondary">
+            <ShieldCheck className="size-3.5 shrink-0 text-navy" aria-hidden />
+            We store only the passport expiry and, if you like, the last 4 characters. Never the full number.
           </span>
-          <div>
-            <h2 className="font-display text-3xl text-primary">Saved travelers & passports</h2>
-            <p className="mt-1 max-w-prose text-sm text-secondary">
-              Store family or frequent co-travelers for faster trip planning and automatic 6-month passport expiry reminders.
-            </p>
-            <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-muted">
-              <ShieldCheck className="size-3.5 text-navy" aria-hidden />
-              For your privacy, we only save passport expiry date and optional last 4 digits — never full passport numbers.
-            </p>
-          </div>
-        </div>
+        </>
+      }
+      actions={
         <button type="button" onClick={addCompanion} disabled={list.length >= 20} className={quiet}>
           <Plus className="size-4" aria-hidden />
           Add traveler
         </button>
-      </div>
-
-      <form onSubmit={(event) => void onSubmit(event)} className="mt-7 grid gap-4">
+      }
+    />
+    <section className={`${panel} p-5 sm:p-7`}>
+      <form onSubmit={(event) => void onSubmit(event)} className="grid gap-4">
         {list.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-primary/15 bg-background/60 p-8 text-center">
-            <p className="text-sm text-secondary">No saved travelers yet. Add family members or friends you travel with often.</p>
+            <Users className="mx-auto size-6 text-accent-dark" aria-hidden />
+            <p className="mt-3 text-sm text-secondary">No saved travelers yet. Add family members or friends you travel with often.</p>
+            <button type="button" onClick={addCompanion} className={`${cta} mt-4`}>
+              <Plus className="size-4" aria-hidden />
+              Add your first traveler
+            </button>
           </div>
         ) : (
           <ul className="grid gap-4">
@@ -117,8 +114,9 @@ export function TravelersRosterTab({
               return (
                 <li key={person.id} className="rounded-2xl border border-primary/[0.08] bg-background/40 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold tracking-[0.14em] text-accent-dark uppercase">
-                      Traveler {index + 1}
+                    <span className="text-sm font-semibold text-primary">
+                      {person.name.trim() || `Traveler ${index + 1}`}
+                      {person.relation.trim() ? <span className="font-normal text-secondary"> · {person.relation}</span> : null}
                     </span>
                     <div className="flex items-center gap-2">
                       {expiry.state === 'expired' || expiry.state === 'soon' ? (
@@ -134,9 +132,9 @@ export function TravelersRosterTab({
                       ) : null}
                       <button
                         type="button"
-                        aria-label={`Remove traveler ${index + 1}`}
+                        aria-label={`Remove ${person.name.trim() || `traveler ${index + 1}`}`}
                         onClick={() => remove(person.id)}
-                        className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-white hover:text-accent-dark"
+                        className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-white hover:text-accent-dark"
                       >
                         <Trash2 className="size-4" aria-hidden />
                       </button>
@@ -216,6 +214,7 @@ export function TravelersRosterTab({
         </div>
       </form>
     </section>
+    </div>
   )
 }
 
@@ -269,17 +268,20 @@ export function TripChecklistPanel({
   const doneCount = checks.filter((item) => item.done).length
 
   return (
-    <section className={`${panel} p-7`}>
+    <section aria-labelledby={`ready-${trip.id}`} className={`${panel} p-5 sm:p-6`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Pre-departure checklist</p>
-          <h3 className="mt-1 font-display text-3xl text-primary">Trip readiness</h3>
+          <p className={eyebrow}>Pre-departure checklist</p>
+          <h3 id={`ready-${trip.id}`} className="mt-1 font-display text-2xl text-primary">Trip readiness</h3>
         </div>
-        <span className="rounded-full bg-sand px-3.5 py-1 text-xs font-semibold text-accent-dark tabular-nums">
-          {doneCount} / {checks.length} ready
+        <span className="text-xs font-semibold text-secondary tabular-nums">
+          {doneCount}/{checks.length} ready
         </span>
       </div>
-      <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4">
+        <ProgressBar value={(doneCount / checks.length) * 100} label={`${doneCount} of ${checks.length} checks ready`} />
+      </div>
+      <ul className="mt-5 grid gap-3">
         {checks.map((item) => (
           <li key={item.label} className="flex items-start gap-2.5 text-sm">
             {item.done ? (
@@ -287,10 +289,11 @@ export function TripChecklistPanel({
             ) : item.warn ? (
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-accent-dark" aria-hidden />
             ) : (
-              <Circle className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+              <Circle className="mt-0.5 size-4 shrink-0 text-primary/25" aria-hidden />
             )}
             <span className={item.done ? 'text-primary' : item.warn ? 'font-semibold text-accent-dark' : 'text-secondary'}>
               {item.label}
+              <span className="sr-only">{item.done ? ' (done)' : item.warn ? ' (needs attention)' : ' (to do)'}</span>
             </span>
           </li>
         ))}
@@ -312,6 +315,12 @@ export function TripMessagesPanel({
 }) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const listRef = useRef<HTMLUListElement>(null)
+
+  useEffect(() => {
+    const list = listRef.current
+    if (list) list.scrollTop = list.scrollHeight
+  }, [messages.length])
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -331,13 +340,15 @@ export function TripMessagesPanel({
   }
 
   return (
-    <section className={`${panel} p-7`}>
-      <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Advisor messages</p>
-      <h3 className="mt-1 font-display text-3xl text-primary">Notes with your desk</h3>
+    <section aria-labelledby={`msgs-${tripId}`} className={`${panel} p-5 sm:p-7`}>
+      <p className={eyebrow}>Advisor messages</p>
+      <h3 id={`msgs-${tripId}`} className="mt-1 font-display text-3xl text-primary">Notes with your desk</h3>
       {messages.length === 0 ? (
-        <p className="mt-4 text-sm text-secondary">Have a question about hotels, transfers, or timings? Write a note directly to your JourneyCook advisor.</p>
+        <p className="mt-4 rounded-2xl bg-background/70 p-4 text-sm leading-relaxed text-secondary">
+          Have a question about hotels, transfers or timings? Write to your JourneyCook advisor here. Replies also arrive by email.
+        </p>
       ) : (
-        <ul className="mt-5 grid gap-3">
+        <ul ref={listRef} className="mt-5 grid max-h-[28rem] gap-3 overflow-y-auto overscroll-contain pr-1" aria-label="Conversation">
           {messages.map((msg) => (
             <li
               key={msg.id}
@@ -361,11 +372,21 @@ export function TripMessagesPanel({
           maxLength={2000}
           placeholder="Write a message to your advisor…"
           aria-label="Message to your advisor"
+          aria-describedby={`msg-hint-${tripId}`}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }
+          }}
           className={`${field} py-3`}
         />
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-3">
+          <p id={`msg-hint-${tripId}`} className="hidden text-xs text-secondary sm:block">
+            Press Ctrl or ⌘ + Enter to send.
+          </p>
           <button type="submit" disabled={sending || !draft.trim()} className={cta}>
             <Send className="size-4" aria-hidden />
             {sending ? 'Sending…' : 'Send message'}

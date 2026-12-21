@@ -4,7 +4,6 @@ import {
   Download,
   ExternalLink,
   FileText,
-  FolderLock,
   Pencil,
   Plus,
   RefreshCw,
@@ -28,8 +27,9 @@ import {
   type TravelerProfile,
 } from '../../lib/travelerClient'
 import { longDate } from '../../lib/tripFormat'
+import { PageHead } from './dashboard/ui'
 
-const panel = 'rounded-[1.75rem] bg-white shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05]'
+const panel = 'rounded-[1.5rem] bg-white shadow-[0_1px_2px_rgba(11,20,38,0.04),0_12px_32px_rgba(11,20,38,0.05)] ring-1 ring-primary/[0.06]'
 const field =
   'mt-1.5 min-h-11 w-full rounded-xl border border-primary/12 bg-background px-3.5 text-sm text-primary transition-colors focus:border-navy focus:outline-none'
 const cta =
@@ -117,35 +117,33 @@ export function DocumentsVaultTab({
   }
 
   return (
-    <div className="grid gap-6">
-      <section className={`${panel} p-6 sm:p-8`}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sand text-accent-dark">
-              <FolderLock className="size-5" aria-hidden />
+    <div>
+      <PageHead
+        eyebrow="Secure vault"
+        title="Documents"
+        description={
+          <>
+            Upload passports, IDs and visas once. They stay with your account, so you and your advisor can reuse them for every booking.
+            <span className="mt-2 flex items-center gap-1.5 text-xs text-secondary">
+              <ShieldCheck className="size-3.5 shrink-0 text-navy" aria-hidden />
+              Private to you and the JourneyCook desk. JPEG, PNG, WebP or PDF, up to 8 MB each.
             </span>
-            <div>
-              <h2 className="font-display text-3xl text-primary sm:text-4xl">Document vault</h2>
-              <p className="mt-1 max-w-prose text-sm text-secondary">
-                Upload images or PDFs once. They stay attached to your account so you and your JourneyCook advisor can reuse them for future bookings.
-              </p>
-              <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-muted">
-                <ShieldCheck className="size-3.5 text-navy" aria-hidden />
-                Stored privately (JPEG, PNG, WebP or PDF, up to 8 MB each). Only you and the JourneyCook desk can access them.
-              </p>
-            </div>
-          </div>
+          </>
+        }
+        actions={
           <button
             type="button"
             onClick={() => setModal({ mode: 'upload', kind: 'other', holderId: activeHolderId })}
             className={cta}
           >
-            <Plus className="size-4" aria-hidden />
+            <Upload className="size-4" aria-hidden />
             Upload document
           </button>
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-subtle pt-5">
+        }
+      />
+    <div className="grid gap-6">
+      <section className={`${panel} p-6 sm:p-8`}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
           {holders.length > 1 ? (
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Traveler documents">
               {holders.map((holder) => {
@@ -318,6 +316,7 @@ export function DocumentsVaultTab({
 
       {preview ? <DocumentPreviewModal doc={preview} onClose={() => setPreview(null)} /> : null}
     </div>
+    </div>
   )
 }
 
@@ -411,7 +410,7 @@ function DocumentSlotCard({
         <p className="mt-1 truncate text-xs text-secondary" title={doc.name}>
           {doc.name}
         </p>
-        <p className="mt-0.5 text-[11px] text-muted">
+        <p className="mt-0.5 text-[11px] text-secondary">
           {[
             formatBytes(doc.size),
             doc.expiresOn ? `Expires ${longDate(doc.expiresOn)}` : `Added ${longDate(doc.uploadedAt.slice(0, 10))}`,
