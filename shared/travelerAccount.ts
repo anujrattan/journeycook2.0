@@ -189,6 +189,36 @@ function isDeskOnly(user: AuthUser): boolean {
   return user.app_metadata?.journeycook_desk === true
 }
 
+/*
+ * The Supabase login table is shared with other products (RealtyCook). A login only counts as a
+ * JourneyCook traveler when JourneyCook marked it (app_metadata.journeycook_traveler, which only the
+ * server can set). Older JourneyCook sign-ups that carry our traveler profile and no other product's
+ * fields are accepted too, and marked the next time they sign in. Logins from other products are
+ * never listed, opened, signed in or sent emails from here, and nothing on them is changed.
+ */
+const PLAIN_APP_FIELDS = new Set(['provider', 'providers'])
+
+function isLegacyTraveler(user: AuthUser): boolean {
+  const app = user.app_metadata ?? {}
+  if (!user.user_metadata?.traveler_profile) return false
+  return Object.keys(app).every((key) => PLAIN_APP_FIELDS.has(key))
+}
+
+function isJourneyCookTraveler(user: AuthUser): boolean {
+  if (isDeskOnly(user)) return false
+  return user.app_metadata?.journeycook_traveler === true || isLegacyTraveler(user)
+}
+
+/** Marks a login as a JourneyCook traveler, keeping every other app field as it is. */
+async function markTraveler(url: string, serviceKey: string, user: AuthUser): Promise<void> {
+  if (user.app_metadata?.journeycook_traveler === true) return
+  await fetch(`${url}/auth/v1/admin/users/${user.id}`, {
+    method: 'PUT',
+    headers: authHeaders(serviceKey),
+    body: JSON.stringify({ app_metadata: { ...(user.app_metadata ?? {}), journeycook_traveler: true } }),
+  }).catch(() => undefined)
+}
+
 function splitName(full: string): { firstName: string; lastName: string } {
   const parts = full.trim().split(/\s+/).filter(Boolean)
   return {
@@ -431,9 +461,21 @@ export async function signupTraveler(
     return { ok: false, status: 400, error: message || 'Could not create your account. Please try again.' }
   }
 
-  const body = (await response.json()) as { user?: AuthUser; email_confirmed_at?: string | null; access_token?: string }
+  const body = (await response.json()) as AuthUser & {
+    user?: AuthUser
+    email_confirmed_at?: string | null
+    access_token?: string
+    identities?: unknown[]
+  }
   if (body.access_token) {
     await signOutToken(resolved.url, resolved.anonKey, body.access_token)
+  }
+  // Supabase answers a sign-up for an email that already has a login with a stand-in user that has no
+  // identities. Only a login created just now is marked as JourneyCook's.
+  const created = body.user ?? (body.id ? body : null)
+  const identities = (created as { identities?: unknown[] } | null)?.identities
+  if (created?.id && Array.isArray(identities) && identities.length > 0) {
+    await markTraveler(resolved.url, resolved.serviceKey, created)
   }
   const confirmed = Boolean(body.user?.email_confirmed_at || body.user?.confirmed_at || body.email_confirmed_at)
   return { ok: true, needsVerification: !confirmed, email }
@@ -455,9 +497,10 @@ export async function loginTravelerWithPassword(
   const grant = await passwordGrant(resolved.url, resolved.anonKey, account, password)
   if (grant?.user) {
     await signOutToken(resolved.url, resolved.anonKey, grant.accessToken)
-    if (isDisabled(grant.user) || isDeskOnly(grant.user)) {
+    if (isDisabled(grant.user) || !isJourneyCookTraveler(grant.user)) {
       return { ok: false, status: 401, error: 'Those details do not match.' }
     }
+    await markTraveler(resolved.url, resolved.serviceKey, grant.user)
     if (!isConfirmed(grant.user)) {
       return {
         ok: false,
@@ -523,6 +566,7 @@ export async function resendVerification(env: Env, email: string, redirectTo: st
   if (!resolved) return
   const target = normalizeEmail(email)
   if (!target.includes('@')) return
+  if (!(await isTravelerEmail(resolved, target))) return
   const endpoint = new URL(`${resolved.url}/auth/v1/resend`)
   if (redirectTo) endpoint.searchParams.set('redirect_to', redirectTo)
   await fetch(endpoint, {
@@ -537,6 +581,8 @@ export async function requestTravelerReset(env: Env, email: string, redirectTo: 
   if (!resolved) return
   const target = normalizeEmail(email)
   if (!target.includes('@')) return
+  // A reset changes the shared password, so it is only sent for JourneyCook traveler logins.
+  if (!(await isTravelerEmail(resolved, target))) return
   const endpoint = new URL(`${resolved.url}/auth/v1/recover`)
   if (redirectTo) endpoint.searchParams.set('redirect_to', redirectTo)
   await fetch(endpoint, {
@@ -544,6 +590,11 @@ export async function requestTravelerReset(env: Env, email: string, redirectTo: 
     headers: authHeaders(resolved.anonKey),
     body: JSON.stringify({ email: target }),
   }).catch(() => undefined)
+}
+
+async function isTravelerEmail(resolved: { url: string; serviceKey: string }, email: string): Promise<boolean> {
+  const found = await findByEmail(resolved.url, resolved.serviceKey, email)
+  return Boolean(found && isJourneyCookTraveler(found))
 }
 
 function companionsFromUser(user: AuthUser | null): SavedCompanion[] {
@@ -597,14 +648,14 @@ function documentsFromUser(user: AuthUser | null): CustomerDocument[] {
   return list.slice(0, 40)
 }
 
-/** List non-desk Supabase Auth traveler accounts so /crm Contacts stays in sync with portal sign-ups. */
+/** List JourneyCook traveler logins so /crm Contacts stays in sync with portal sign-ups. Other products' logins are left out. */
 export async function listTravelerAccounts(env: Env): Promise<PortalContact[]> {
   const resolved = config(env)
   if (!resolved) return []
   const users = await listUsers(resolved.url, resolved.serviceKey)
   if (!users) return []
   return users
-    .filter((user) => !isDeskOnly(user) && Boolean(user.email))
+    .filter((user) => isJourneyCookTraveler(user) && Boolean(user.email))
     .map((user) => {
       const email = normalizeEmail(user.email)
       const profile = profileFromUser(user, email)
@@ -643,7 +694,7 @@ export async function loadTravelerAccount(env: Env, email: string): Promise<Trav
   }
   if (!resolved) return fallback
   const found = await findByEmail(resolved.url, resolved.serviceKey, email)
-  if (!found || isDeskOnly(found)) return fallback
+  if (!found || !isJourneyCookTraveler(found)) return fallback
   const user = (await userById(resolved.url, resolved.serviceKey, found.id)) ?? found
   return {
     profile: profileFromUser(user, email),
@@ -703,7 +754,7 @@ async function ensureTravelerUser(
   email: string,
 ): Promise<AuthUser | null> {
   const found = await findByEmail(resolved.url, resolved.serviceKey, email)
-  if (!found || isDeskOnly(found)) return null
+  if (!found || !isJourneyCookTraveler(found)) return null
   return (await userById(resolved.url, resolved.serviceKey, found.id)) ?? found
 }
 
