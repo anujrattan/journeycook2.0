@@ -1,10 +1,10 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Download, Eye, EyeOff, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Copy, Download, Eye, EyeOff, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2, Upload } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { DeskContact } from '../../../shared/contacts'
 import type { CrmLead } from '../../../shared/crm'
 import type { DayDraft, QuoteDraft } from '../../../shared/itinerary'
 import { DOCUMENT_KINDS, TRIP_STATUSES, type DocumentKind, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripStatus } from '../../../shared/journey'
-import { DeskConflict, DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
+import { DeskConflict, DeskMustChangePassword, DeskSignedOut, markMessagesRead } from '../../lib/crmClient'
 import { currencySymbol, cx, formatDay, fullName, money, whatsappHref, type Tone } from '../../lib/crmFormat'
 import {
   createTripPortalLink,
@@ -307,6 +307,16 @@ export function TripDesk({
       <div className="mt-4 grid gap-4">
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
+        {(lead.inbox?.unread ?? 0) > 0 ? (
+          <Notice tone="accent">
+            <span className="font-bold">
+              {lead.inbox!.unread === 1 ? `${customer} sent a message` : `${customer} sent ${lead.inbox!.unread} messages`} waiting for a reply.
+            </span>{' '}
+            <a href="#trip-messages" className="font-semibold underline underline-offset-2">
+              Read and reply
+            </a>
+          </Notice>
+        ) : null}
         {journey.plan.changeNote ? (
           <Notice tone="warn">
             <span className="font-bold">{customer} asked for changes:</span> {journey.plan.changeNote}
@@ -321,7 +331,7 @@ export function TripDesk({
         {step === 'itinerary' ? (
           daysLocked(journey) ? (
             <Panel>
-              <PanelHead title="Itinerary" hint={journey.plan.status === 'proposed' ? `Waiting for ${customer} to approve it.` : 'Approved by the customer.'}>
+              <PanelHead title="Itinerary" hint={`Approved by ${customer}. Reopen it to change the days.`}>
                 <div className="flex items-center gap-2">
                   <Badge>
                     <Lock className="size-3" aria-hidden />
@@ -340,8 +350,15 @@ export function TripDesk({
               days={days}
               dirty={daysDirty}
               pending={pending}
+              withTraveler={journey.plan.status === 'proposed' ? customer : null}
               onDays={setDays}
-              onSave={() => void run('days', () => saveItinerary(leadId, days.map(toDraft), false, lead.updatedAt), 'Itinerary saved.')}
+              onSave={() =>
+                void run(
+                  'days',
+                  () => saveItinerary(leadId, days.map(toDraft), false, lead.updatedAt),
+                  journey.plan.status === 'proposed' ? `Itinerary updated. ${customer} sees the new days on their dashboard now.` : 'Itinerary saved.',
+                )
+              }
               onSend={() => setSending('itinerary')}
             />
           )
@@ -515,8 +532,31 @@ export function TripDesk({
           }
         />
 
-        <Panel aria-label="Traveler messages">
-          <PanelHead title={`Messages (${journey.messages.length})`} hint={`Direct thread with ${customer}. Replies are emailed too.`} />
+        <Panel id="trip-messages" aria-label="Traveler messages" className="scroll-mt-24">
+          <PanelHead title={`Messages (${journey.messages.length})`} hint={`Direct thread with ${customer}. Replies are emailed too.`}>
+            {(lead.inbox?.unread ?? 0) > 0 ? (
+              <div className="flex items-center gap-2">
+                <Badge tone="warn">Needs reply</Badge>
+                <Button
+                  busy={pending === 'handled'}
+                  disabled={pending !== null}
+                  onClick={() => {
+                    setPending('handled')
+                    markMessagesRead(leadId)
+                      .then((next) => {
+                        setLead(next)
+                        onLead(next)
+                      })
+                      .catch((reason: unknown) => fail(reason, 'The messages could not be marked handled.'))
+                      .finally(() => setPending(null))
+                  }}
+                >
+                  <CheckCheck className="size-4" aria-hidden />
+                  Mark handled
+                </Button>
+              </div>
+            ) : null}
+          </PanelHead>
           <div className="grid gap-4 p-5">
             {journey.messages.length === 0 ? (
               <p className="text-sm text-crm-soft">No messages yet. Any note sent by the traveler from /dashboard appears here.</p>
@@ -607,7 +647,7 @@ export function TripDesk({
           body={
             <>
               An email goes to <span className="font-semibold break-all text-crm-ink">{trip.contactEmail}</span> with a link to read and approve it.
-              {sending === 'itinerary' ? ' You cannot edit the days while they review it.' : quote.amount ? ` The price is ${money(quote.amount)}.` : ''}
+              {sending === 'itinerary' ? ' You can keep editing the days until they approve it.' : quote.amount ? ` The price is ${money(quote.amount)}.` : ''}
             </>
           }
           action="Send"
@@ -630,6 +670,7 @@ function ItineraryEditor({
   days,
   dirty,
   pending,
+  withTraveler,
   onDays,
   onSave,
   onSend,
@@ -637,6 +678,8 @@ function ItineraryEditor({
   days: EditorDay[]
   dirty: boolean
   pending: string | null
+  /** The traveler's name while the itinerary waits for their approval. */
+  withTraveler: string | null
   onDays: (next: (current: EditorDay[]) => EditorDay[]) => void
   onSave: () => void
   onSend: () => void
@@ -711,9 +754,17 @@ function ItineraryEditor({
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault()
-        onSend()
+        if (withTraveler) {
+          if (dirty) onSave()
+        } else onSend()
       }}
     >
+      {withTraveler ? (
+        <Notice tone="accent">
+          <span className="font-bold">With {withTraveler} for approval.</span> You can still edit the days. Saved changes show on their dashboard straight
+          away, and they can approve or ask for changes as before.
+        </Notice>
+      ) : null}
       {days.map((day, index) => (
         <Panel key={day.id} aria-label={`Day ${index + 1}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-crm-line px-4 py-3 sm:px-5">
@@ -818,13 +869,21 @@ function ItineraryEditor({
         />
       ) : null}
       <SaveBar dirty={dirty}>
-        <Button busy={pending === 'days'} disabled={pending !== null || !dirty} onClick={onSave}>
-          Save draft
-        </Button>
-        <Button type="submit" variant="primary" disabled={pending !== null}>
-          <Send className="size-4" aria-hidden />
-          Send to customer
-        </Button>
+        {withTraveler ? (
+          <Button variant="primary" busy={pending === 'days'} disabled={pending !== null || !dirty} onClick={onSave}>
+            Save changes
+          </Button>
+        ) : (
+          <>
+            <Button busy={pending === 'days'} disabled={pending !== null || !dirty} onClick={onSave}>
+              Save draft
+            </Button>
+            <Button type="submit" variant="primary" disabled={pending !== null}>
+              <Send className="size-4" aria-hidden />
+              Send to customer
+            </Button>
+          </>
+        )}
       </SaveBar>
     </form>
   )
@@ -1126,8 +1185,9 @@ function MoneyInput({ id, value, required, onChange }: { id: string; value: numb
   )
 }
 
+/** Days stay editable until the traveler approves them. */
 function daysLocked(journey: Journey): boolean {
-  return journey.plan.status !== 'draft' && journey.plan.status !== 'changes_requested'
+  return journey.plan.status === 'approved' || journey.plan.status === 'dated'
 }
 
 function quoteOpen(journey: Journey): boolean {

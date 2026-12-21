@@ -371,7 +371,9 @@ function applyDeskAction(
     if (!days) return { error: 'The days could not be read.' }
     const saved = saveDays(journey, days)
     if ('error' in saved) return saved
-    if (action === 'save_days') return { journey: saved.journey, note: 'Itinerary saved' }
+    if (action === 'save_days') {
+      return { journey: saved.journey, note: journey.plan.status === 'proposed' ? 'Itinerary updated while with the traveler' : 'Itinerary saved' }
+    }
     const proposed = proposeItinerary(saved.journey, now)
     if ('error' in proposed) return proposed
     const title = proposed.journey.trip?.title || 'your trip'

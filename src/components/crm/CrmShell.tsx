@@ -1,4 +1,4 @@
-import { CalendarCheck, Columns3, ExternalLink, Inbox, LayoutDashboard, Users, UsersRound, type LucideIcon } from 'lucide-react'
+import { CalendarCheck, Columns3, ExternalLink, Inbox, LayoutDashboard, MessagesSquare, Users, UsersRound, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { brand } from '../../config/brand'
 import { cx } from '../../lib/crmFormat'
@@ -8,6 +8,7 @@ type Item = { id: NavSection; label: string; icon: LucideIcon; adminOnly?: boole
 
 const NAV: Item[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'messages', label: 'Messages', icon: MessagesSquare },
   { id: 'pipeline', label: 'Pipeline', icon: Columns3 },
   { id: 'enquiries', label: 'Enquiries', icon: Inbox },
   { id: 'bookings', label: 'Bookings', icon: CalendarCheck },
@@ -18,6 +19,7 @@ const NAV: Item[] = [
 export function CrmShell({
   section,
   unread,
+  messages,
   admin,
   account,
   onSection,
@@ -25,12 +27,16 @@ export function CrmShell({
 }: {
   section: NavSection
   unread: number
+  /** Traveler messages waiting for a reply. */
+  messages: number
   admin: boolean
   account: ReactNode
   onSection: (section: NavSection) => void
   children: ReactNode
 }) {
   const items = NAV.filter((item) => admin || !item.adminOnly)
+  const badge = (item: Item) => (item.id === 'enquiries' ? unread : item.id === 'messages' ? messages : 0)
+  const badgeWord = (item: Item) => (item.id === 'messages' ? 'waiting for a reply' : 'unread')
 
   function link(item: Item, className: string, inner: ReactNode) {
     return (
@@ -67,10 +73,10 @@ export function CrmShell({
               <>
                 <item.icon className="size-[18px] shrink-0" aria-hidden />
                 {item.label}
-                {item.id === 'enquiries' && unread > 0 ? (
+                {badge(item) > 0 ? (
                   <span className="ml-auto rounded-full bg-crm-accent px-2 py-0.5 text-[11px] font-bold text-crm-on-accent tabular-nums">
-                    {unread}
-                    <span className="sr-only"> unread</span>
+                    {badge(item)}
+                    <span className="sr-only"> {badgeWord(item)}</span>
                   </span>
                 ) : null}
               </>,
@@ -109,21 +115,21 @@ export function CrmShell({
 
       <nav
         aria-label="CRM"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-crm-line bg-crm-panel pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-crm-line bg-crm-panel pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {items
           .filter((item) => !item.adminOnly)
           .map((item) =>
             link(
               item,
-              cx('relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px]', section === item.id ? 'font-bold text-crm-accent' : 'font-medium text-crm-soft'),
+              cx('relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 text-[10.5px] sm:text-[11px]', section === item.id ? 'font-bold text-crm-accent' : 'font-medium text-crm-soft'),
               <>
                 <span className="relative">
                   <item.icon className="size-5" aria-hidden />
-                  {item.id === 'enquiries' && unread > 0 ? <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-crm-bad ring-2 ring-crm-panel" aria-hidden /> : null}
+                  {badge(item) > 0 ? <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-crm-bad ring-2 ring-crm-panel" aria-hidden /> : null}
                 </span>
                 {item.label}
-                {item.id === 'enquiries' && unread > 0 ? <span className="sr-only">, {unread} unread</span> : null}
+                {badge(item) > 0 ? <span className="sr-only">, {badge(item)} {badgeWord(item)}</span> : null}
               </>,
             ),
           )}

@@ -180,6 +180,20 @@ export async function openLead(id: string): Promise<CrmLead> {
   return lead
 }
 
+/** Marks the traveler messages on a trip as read. */
+export async function markMessagesRead(id: string): Promise<CrmLead> {
+  const response = await fetch('/api/crm/inbox', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+  })
+  const body = await readBody(response)
+  if (!response.ok) throw refuse(response, body, 'The messages could not be marked read.')
+  const lead = (body as { lead?: CrmLead }).lead
+  if (!lead) throw new Error('The messages could not be marked read.')
+  return lead
+}
+
 export async function createLead(input: DeskCreate): Promise<CrmLead> {
   const response = await fetch('/api/crm', {
     method: 'POST',

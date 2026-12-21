@@ -3,7 +3,7 @@ import { buildContacts } from '../../../shared/contacts'
 import { isEnquiryStage, type CrmLead, type StageId } from '../../../shared/crm'
 import { brand } from '../../config/brand'
 import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchLeadsPage, fetchSession, fetchTeamOptions, openLead, saveLead, signOut, type DeskAssignee, type DeskSession, type PortalContact } from '../../lib/crmClient'
-import { fullName, isUnread, todayYmd } from '../../lib/crmFormat'
+import { fullName, isUnread, todayYmd, unreadMessages } from '../../lib/crmFormat'
 import { readQuery, writeQuery, type CrmQuery, type NavSection } from '../../lib/crmQuery'
 import { navigate, useLocation } from '../../lib/navigate'
 import { ContactsDesk } from './ContactsDesk'
@@ -14,6 +14,7 @@ import { DeskAccount } from './DeskAccount'
 import { ConfirmDialog, Modal } from './DeskModal'
 import { LeadDrawer } from './LeadDrawer'
 import { LeadsView } from './LeadsView'
+import { MessagesDesk } from './MessagesDesk'
 import { NewEnquiryDrawer } from './NewEnquiryDrawer'
 import { OutcomeDialog } from './OutcomeDialog'
 import { PipelineBoard } from './PipelineBoard'
@@ -308,6 +309,7 @@ function CrmApp() {
     <CrmShell
       section={navSection}
       unread={rows.filter(isUnread).length}
+      messages={unreadMessages(rows)}
       admin={admin}
       onSection={(next) => open({ section: next })}
       account={
@@ -367,6 +369,17 @@ function CrmApp() {
         )
       ) : section === 'dashboard' ? (
         <Dashboard leads={rows} name={name} today={today} loading={loading} onQuery={open} onReload={reload} onSelect={select} onOpenTrip={openTripPage} />
+      ) : section === 'messages' ? (
+        <MessagesDesk
+          leads={rows}
+          query={query}
+          loading={loading}
+          onQuery={patch}
+          onReload={reload}
+          onLead={putLead}
+          onOpenTrip={openTripPage}
+          onLocked={lock}
+        />
       ) : section === 'pipeline' ? (
         <PipelineBoard
           leads={rows}
@@ -445,7 +458,7 @@ function CrmApp() {
         />
       ) : null}
 
-      {selected && section !== 'trip' && section !== 'people' && section !== 'contacts' ? (
+      {selected && section !== 'trip' && section !== 'people' && section !== 'contacts' && section !== 'messages' ? (
         <LeadDrawer
           key={selected.id}
           lead={selected}

@@ -1,4 +1,4 @@
-import { ArrowRight, BellRing, CalendarDays, FileText, Inbox, PlaneTakeoff, RefreshCw, type LucideIcon } from 'lucide-react'
+import { ArrowRight, BellRing, CalendarDays, FileText, Inbox, MessagesSquare, PlaneTakeoff, RefreshCw, type LucideIcon } from 'lucide-react'
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { CLOSED_STAGES, STAGES, isEnquiryStage, type CrmLead } from '../../../shared/crm'
 import { ago, cx, daysBetween, formatDay, formatToday, fullName, greeting, isClosed, isDepartingSoon, isDue, isUnread, money, tripName } from '../../lib/crmFormat'
@@ -41,6 +41,9 @@ export function Dashboard({
       soon: open.filter((lead) => isDepartingSoon(lead, today)),
       followUps,
       departures,
+      waiting: leads
+        .filter((lead) => (lead.inbox?.unread ?? 0) > 0)
+        .sort((a, b) => b.inbox!.lastAt.localeCompare(a.inbox!.lastAt)),
       latest: [...leads]
         .filter((lead) => isEnquiryStage(lead.status))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -88,6 +91,38 @@ export function Dashboard({
 
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="grid gap-4">
+          {view.waiting.length > 0 ? (
+            <Panel aria-label="Traveler messages waiting for a reply" className="border-crm-accent/40">
+              <PanelHead title={`Traveler messages (${view.waiting.length})`} hint="Waiting for a reply from the desk">
+                <a {...linkTo({ section: 'messages' }, onQuery)} className="-mr-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-crm-soft hover:bg-crm-sunken hover:text-crm-ink sm:min-h-9">
+                  Open inbox
+                  <ArrowRight className="size-4" aria-hidden />
+                </a>
+              </PanelHead>
+              <ul>
+                {view.waiting.slice(0, 4).map((lead) => (
+                  <li key={lead.id} className="border-b border-crm-line last:border-b-0">
+                    <a
+                      {...linkTo({ section: 'messages', id: lead.id }, onQuery)}
+                      className="flex items-start gap-3 px-5 py-3 transition-colors duration-100 hover:bg-crm-canvas"
+                    >
+                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-crm-accent-soft text-crm-accent-strong">
+                        <MessagesSquare className="size-4" aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="truncate text-sm font-semibold">{fullName(lead)}</span>
+                          <span className="shrink-0 text-[13px] text-crm-faint">{ago(lead.inbox!.lastAt)}</span>
+                        </span>
+                        <span className="block truncate text-[13px] text-crm-faint">{tripName(lead)}</span>
+                        <span className="mt-0.5 line-clamp-2 text-[13px] text-crm-ink">{lead.inbox!.lastText}</span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
           <Panel>
             <PanelHead title="Follow-ups" hint="Oldest first" />
             {view.followUps.length === 0 ? (

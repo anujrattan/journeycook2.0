@@ -360,10 +360,11 @@ export function savePayments(
   }
 }
 
+/** The desk can edit the days until the traveler approves them, including while they review. */
 function daysLocked(journey: Journey): string | null {
   if (!journey.trip) return 'Open a trip before writing the itinerary.'
-  if (journey.plan.status === 'draft' || journey.plan.status === 'changes_requested') return null
-  return 'This itinerary is with the traveler. The wording stays as they approved it.'
+  if (journey.plan.status === 'draft' || journey.plan.status === 'changes_requested' || journey.plan.status === 'proposed') return null
+  return 'The traveler approved this itinerary. Reopen it for revision before changing the days.'
 }
 
 function quoteLocked(journey: Journey): string | null {

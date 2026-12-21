@@ -114,6 +114,16 @@ export function isDue(lead: CrmLead, today: string): boolean {
 }
 
 /** Shared unread definition used by CrmShell, Dashboard, and Enquiries filters. */
+/** Trip threads whose newest message is from the traveler, so the desk owes a reply. */
+export function awaitsReply(lead: CrmLead): boolean {
+  return lead.inbox?.lastSender === 'traveler'
+}
+
+/** Traveler messages the desk has not read or answered. */
+export function unreadMessages(leads: CrmLead[]): number {
+  return leads.reduce((sum, lead) => sum + (lead.inbox?.unread ?? 0), 0)
+}
+
 export function isUnread(lead: CrmLead): boolean {
   return isEnquiryStage(lead.status) && !lead.desk.openedAt
 }

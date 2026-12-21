@@ -1,6 +1,6 @@
 /** The CRM keeps its place in the address bar, so a view can be bookmarked, shared, or reached with Back. */
 
-export const SECTIONS = ['dashboard', 'pipeline', 'enquiries', 'bookings', 'contacts', 'people', 'trip'] as const
+export const SECTIONS = ['dashboard', 'messages', 'pipeline', 'enquiries', 'bookings', 'contacts', 'people', 'trip'] as const
 export type Section = (typeof SECTIONS)[number]
 export type NavSection = Exclude<Section, 'trip'>
 

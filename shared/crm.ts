@@ -98,6 +98,19 @@ export type CrmLead = {
   desk: DeskState
   /** Set once a trip has been opened and assigned to a contact. */
   booking: LeadBooking | null
+  /** The trip's message thread with the traveler, summarised for the desk inbox. */
+  inbox: LeadInbox | null
+}
+
+export type LeadInbox = {
+  count: number
+  lastAt: string
+  lastSender: 'traveler' | 'desk'
+  lastName: string
+  lastText: string
+  /** Traveler messages newer than the desk's last reply and the last time the thread was read. */
+  unread: number
+  readAt: string | null
 }
 
 export type LeadRow = {
@@ -259,6 +272,37 @@ export function shapeLead(row: LeadRow): CrmLead {
     },
     desk: readDesk(row.additional_data),
     booking: readBooking(row.additional_data),
+    inbox: readInbox(row.additional_data),
+  }
+}
+
+/** When the desk last read the trip's messages. Kept apart from the desk state so a read is never an edit. */
+export function inboxReadAt(additional: unknown): string | null {
+  return instantOrNull(text(record(record(additional)?.inbox)?.readAt))
+}
+
+export function withInboxRead(additional: unknown, readAt: string): Record<string, unknown> {
+  const base = record(additional) ? { ...record(additional)! } : {}
+  base.inbox = { readAt }
+  return base
+}
+
+export function readInbox(additional: unknown): LeadInbox | null {
+  const messages = readJourney(additional).messages
+  const last = messages.at(-1)
+  if (!last) return null
+  const readAt = inboxReadAt(additional)
+  const lastDesk = messages.findLast((message) => message.sender === 'desk')?.at ?? null
+  const since = [readAt, lastDesk].filter((value): value is string => value !== null).sort().at(-1) ?? null
+  const unread = messages.filter((message) => message.sender === 'traveler' && (since === null || message.at > since)).length
+  return {
+    count: messages.length,
+    lastAt: last.at,
+    lastSender: last.sender,
+    lastName: last.senderName,
+    lastText: last.text.length > 180 ? `${last.text.slice(0, 177)}…` : last.text,
+    unread,
+    readAt,
   }
 }
 
