@@ -1,11 +1,12 @@
+import { motion } from 'framer-motion'
 import { ArrowDown, ArrowUp, Download, Flag, Inbox, Plus, SearchX } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { STAGES, isEnquiryStage, stageHint, type CrmLead } from '../../../shared/crm'
 import { downloadLeadsCsv } from '../../lib/crmCsv'
-import { ago, cx, dueLabel, formatDay, fullName, isClosed, isDepartingSoon, isDue, isUnread, matchesOwner, matchesSearch, todayYmd, tripName, type Tone } from '../../lib/crmFormat'
+import { ago, cx, dueLabel, formatDay, fullName, isClosed, isDepartingSoon, isDue, isUnread, matchesOwner, matchesSearch, todayYmd, tripName } from '../../lib/crmFormat'
 import { writeQuery, type CrmQuery } from '../../lib/crmQuery'
 import { FilterBar } from './FilterBar'
-import { Avatar, Button, ButtonLink, EmptyState, PageHead, Panel, StageBadge } from './ui'
+import { Avatar, Badge, Button, ButtonLink, EmptyState, Highlight, PageHead, Panel, StageBadge } from './ui'
 
 type SortKey = 'name' | 'stage' | 'owner' | 'follow' | 'received'
 const PAGE = 50
@@ -75,10 +76,10 @@ export function LeadsView({
     const active = sort.key === key
     const Arrow = sort.down ? ArrowDown : ArrowUp
     return (
-      <th scope="col" aria-sort={active ? (sort.down ? 'descending' : 'ascending') : undefined} className={cx('px-3 py-0 font-semibold', className)}>
+      <th scope="col" aria-sort={active ? (sort.down ? 'descending' : 'ascending') : undefined} className={cx('px-3 py-0 font-medium', className)}>
         <button
           type="button"
-          className="-mx-1.5 inline-flex min-h-10 cursor-pointer items-center gap-1 rounded px-1.5 whitespace-nowrap hover:text-crm-ink"
+          className="-mx-1.5 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-1.5 transition-colors whitespace-nowrap hover:text-crm-ink"
           onClick={() => setSort({ key, down: active ? !sort.down : key === 'received' })}
         >
           {label}
@@ -90,26 +91,23 @@ export function LeadsView({
 
   return (
     <>
-      <PageHead
-        title={bookings ? 'Bookings' : 'Enquiries'}
-        hint={bookings ? 'Trips that have been quoted, held or confirmed.' : 'New requests. They move to Bookings once you send a quote.'}
-      >
+      <PageHead page={bookings ? 'bookings' : 'enquiries'} title={bookings ? 'Bookings' : 'Enquiries'}>
         <FilterBar query={query} leads={queue} placeholder="Search name, trip or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
         {visible.length > 0 ? (
           <Button onClick={() => downloadLeadsCsv(visible, `${kind}-${todayYmd()}.csv`)}>
             <Download className="size-4" aria-hidden />
-            Export CSV
+            Export
           </Button>
         ) : null}
         {!bookings && onNewEnquiry ? (
-          <Button variant="primary" onClick={onNewEnquiry}>
+          <Button variant="primary" onClick={onNewEnquiry} className="max-lg:flex-1 lg:hidden">
             <Plus className="size-4" aria-hidden />
             New enquiry
           </Button>
         ) : null}
       </PageHead>
 
-      <div className="mt-6 flex flex-wrap gap-1.5" role="group" aria-label="Filter by stage">
+      <div className="no-scrollbar crm-in -mx-4 mt-5 flex gap-1 overflow-x-auto px-4 py-1 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by stage">
         <Tab pressed={!query.stage && !query.due && !query.unread && !query.soon} count={scoped.length} onClick={() => onQuery({ stage: '', due: false, unread: false, soon: false })}>
           All
         </Tab>
@@ -137,9 +135,9 @@ export function LeadsView({
           Follow-up due
         </Tab>
       </div>
-      {hint ? <p className="mt-3 text-sm text-crm-soft">{hint}</p> : null}
+      {hint ? <p className="mt-2 text-[13px] text-crm-faint">{hint}</p> : null}
 
-      <Panel className="mt-4 overflow-hidden" aria-busy={loading}>
+      <Panel className="crm-in mt-3 overflow-hidden" aria-busy={loading}>
         {visible.length === 0 ? (
           filtered ? (
             <EmptyState
@@ -175,10 +173,10 @@ export function LeadsView({
           <>
             <table className="hidden w-full table-fixed text-left text-sm md:table">
               <caption className="sr-only">{bookings ? 'Bookings' : 'Enquiries'}</caption>
-              <thead className="border-b border-crm-line bg-crm-canvas text-[13px] text-crm-soft">
+              <thead className="border-b border-crm-line text-[13px] text-crm-faint">
                 <tr>
                   {header('name', 'Customer', cx('pl-5!', bookings ? 'w-[24%]' : 'w-[27%]'))}
-                  <th scope="col" className="px-3 font-semibold">
+                  <th scope="col" className="px-3 font-medium">
                     Trip
                   </th>
                   {header('stage', 'Stage', 'w-32')}
@@ -186,7 +184,7 @@ export function LeadsView({
                   {header('follow', 'Follow-up', 'w-36')}
                   {header('received', 'Received', cx('hidden w-32', bookings ? '2xl:table-cell' : 'xl:table-cell'))}
                   {bookings ? (
-                    <th scope="col" className="w-28 px-3 font-semibold">
+                    <th scope="col" className="w-28 px-3 font-medium">
                       Itinerary
                     </th>
                   ) : null}
@@ -194,15 +192,17 @@ export function LeadsView({
               </thead>
               <tbody>
                 {visible.slice(0, limit).map((lead) => (
-                  <tr
+                  <motion.tr
+                    layout="position"
+                    transition={{ type: 'spring', stiffness: 500, damping: 42 }}
                     key={lead.id}
                     onClick={() => onSelect(lead.id)}
                     className={cx(
-                      'cursor-pointer border-b border-crm-line transition-colors duration-100 last:border-b-0',
-                      lead.id === query.id ? 'bg-crm-accent-soft' : 'hover:bg-crm-canvas',
+                      'cursor-pointer border-b border-crm-line/70 transition-colors duration-200 last:border-b-0',
+                      lead.id === query.id ? 'bg-crm-accent-soft' : 'hover:bg-crm-sunken',
                     )}
                   >
-                    <td className="py-3 pr-3 pl-5">
+                    <td className="py-3.5 pr-3 pl-5">
                       <div className="flex items-center gap-3">
                         <Avatar name={fullName(lead)} />
                         <div className="min-w-0">
@@ -219,7 +219,14 @@ export function LeadsView({
                       <StageBadge status={lead.status} />
                     </td>
                     <td className="hidden truncate px-3 py-3 xl:table-cell">
-                      {lead.desk.owner ?? <span className="text-crm-faint">Unassigned</span>}
+                      {lead.desk.owner ? (
+                        <span className="flex items-center gap-2">
+                          <Avatar name={lead.desk.owner} size="sm" />
+                          <span className="truncate">{lead.desk.owner}</span>
+                        </span>
+                      ) : (
+                        <span className="text-crm-faint">Unassigned</span>
+                      )}
                     </td>
                     <td className="px-3 py-3">
                       <Due lead={lead} today={today} />
@@ -242,18 +249,22 @@ export function LeadsView({
                         )}
                       </td>
                     ) : null}
-                  </tr>
+                  </motion.tr>
                 ))}
               </tbody>
             </table>
 
             <ul className="md:hidden">
               {visible.slice(0, limit).map((lead) => (
-                <li key={lead.id} className="border-b border-crm-line last:border-b-0">
-                  <button type="button" onClick={() => onSelect(lead.id)} className="grid w-full cursor-pointer gap-2 px-4 py-3.5 text-left active:bg-crm-sunken">
+                <li key={lead.id} className="border-b border-crm-line/70 last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(lead.id)}
+                    className="grid w-full cursor-pointer grid-cols-1 gap-2.5 px-4 py-4 text-left transition-colors duration-150 active:bg-crm-sunken"
+                  >
                     <span className="flex items-start justify-between gap-3">
                       <span className="min-w-0">
-                        <span className="flex items-center gap-2 text-[15px] font-bold">
+                        <span className="flex items-center gap-2 text-[15px] font-semibold">
                           {lead.desk.openedAt ? null : <Unread />}
                           <span className="truncate">{fullName(lead)}</span>
                         </span>
@@ -297,7 +308,7 @@ function LeadName({ lead, onSelect }: { lead: CrmLead; onSelect: (id: string) =>
           event.preventDefault()
           onSelect(lead.id)
         }}
-        className={cx('truncate text-crm-ink hover:text-crm-accent', lead.desk.openedAt ? 'font-semibold' : 'font-bold')}
+        className={cx('truncate text-crm-ink hover:text-crm-accent-strong', lead.desk.openedAt ? 'font-medium' : 'font-semibold')}
       >
         {fullName(lead)}
       </a>
@@ -313,25 +324,18 @@ function LeadName({ lead, onSelect }: { lead: CrmLead; onSelect: (id: string) =>
 
 function Unread() {
   return (
-    <span title="Unread" className="size-2 shrink-0 rounded-full bg-crm-accent">
+    <span title="Unread" className="crm-ping relative size-2 shrink-0 rounded-full bg-crm-accent">
       <span className="sr-only">Unread</span>
     </span>
   )
 }
 
-const DUE_TEXT: Record<Tone, string> = {
-  accent: 'text-crm-accent',
-  neutral: 'text-crm-soft',
-  ok: 'text-crm-ok',
-  warn: 'font-semibold text-crm-warn',
-  bad: 'font-semibold text-crm-bad',
-}
-
 export function Due({ lead, today }: { lead: CrmLead; today: string }) {
-  if (!lead.desk.followUpOn) return <span className="text-crm-faint">None set</span>
+  if (!lead.desk.followUpOn) return <span className="text-crm-faint">None</span>
   if (isClosed(lead.status)) return <span className="text-crm-faint">{formatDay(lead.desk.followUpOn)}</span>
   const due = dueLabel(lead.desk.followUpOn, today)
-  return <span className={cx('whitespace-nowrap', DUE_TEXT[due.tone])}>{due.text}</span>
+  if (due.tone === 'bad' || due.tone === 'warn') return <Badge tone={due.tone}>{due.text}</Badge>
+  return <span className="whitespace-nowrap text-crm-soft">{due.text}</span>
 }
 
 function tripMeta(lead: CrmLead): string {
@@ -347,12 +351,13 @@ function Tab({ pressed, count, tone, onClick, children }: { pressed: boolean; co
       aria-pressed={pressed}
       onClick={onClick}
       className={cx(
-        'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-colors duration-150 sm:min-h-8 sm:text-[13px]',
-        pressed ? 'bg-crm-ink font-semibold text-white' : 'border border-crm-line bg-crm-panel font-medium text-crm-soft hover:text-crm-ink',
+        'relative isolate inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-200 sm:min-h-8 sm:text-[13px]',
+        pressed ? 'text-white' : 'text-crm-soft hover:bg-crm-accent-soft hover:text-crm-accent-strong',
       )}
     >
+      {pressed ? <Highlight id="stage-filter" className="crm-solid rounded-full bg-crm-deep [--crm-solid:var(--crm-deep)]" /> : null}
       {children}
-      <span className={cx('tabular-nums', pressed ? 'opacity-70' : tone === 'bad' && count > 0 ? 'font-bold text-crm-bad' : 'text-crm-faint')}>{count}</span>
+      <span className={cx('text-xs tabular-nums', pressed ? 'opacity-75' : tone === 'bad' && count > 0 ? 'font-semibold text-crm-bad' : 'text-crm-faint')}>{count}</span>
     </button>
   )
 }

@@ -38,9 +38,6 @@ export function OutcomeDialog({
       }
     >
       <form id="outcome-form" onSubmit={onSubmit} className="grid gap-4">
-        <p className="text-sm leading-relaxed text-crm-soft">
-          Add an optional reason so the team knows why this {stage === 'Lost' ? 'enquiry did not convert' : 'booking was cancelled'}.
-        </p>
         <Field label="Reason" htmlFor="outcome-reason" hint="Optional. Only your team sees this.">
           <Textarea
             id="outcome-reason"

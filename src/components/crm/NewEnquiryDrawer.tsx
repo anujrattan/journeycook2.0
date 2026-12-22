@@ -83,7 +83,6 @@ export function NewEnquiryDrawer({
   return (
     <Drawer
       title="New enquiry"
-      subtitle="Add a phone, WhatsApp or walk-in request."
       onClose={onClose}
       footer={
         <div className="flex justify-end gap-2">
@@ -112,7 +111,7 @@ export function NewEnquiryDrawer({
           </Field>
         </div>
         <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 text-sm font-medium text-crm-soft">
-          <input type="checkbox" className="size-4 accent-crm-accent" checked={whatsappSame} onChange={(event) => setWhatsappSame(event.target.checked)} />
+          <input type="checkbox" className="size-4 accent-crm-accent-strong" checked={whatsappSame} onChange={(event) => setWhatsappSame(event.target.checked)} />
           WhatsApp on this phone number
         </label>
         <div className="grid gap-5 sm:grid-cols-2">

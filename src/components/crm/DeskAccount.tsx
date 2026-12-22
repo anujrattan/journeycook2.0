@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, KeyRound, LogOut, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { ChartNoAxesColumn, ChevronDown, ExternalLink, KeyRound, LogOut, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { brand } from '../../config/brand'
 import { cx } from '../../lib/crmFormat'
@@ -9,6 +9,7 @@ import { Avatar, Button, Field, Input, Notice } from './ui'
 export function DeskAccount({
   fallbackName,
   onTeam,
+  onReports,
   onSignOut,
   onPassword,
   onProfileSaved,
@@ -16,6 +17,8 @@ export function DeskAccount({
   fallbackName: string
   /** Present for admins. On a phone the team page is reached from here. */
   onTeam: (() => void) | null
+  /** Present for admins. On a phone the reports page is reached from here. */
+  onReports: (() => void) | null
   onSignOut: () => void
   onPassword: () => void
   /** Called after the user saves their profile so greetings and "Assign to me" update immediately. */
@@ -70,25 +73,26 @@ export function DeskAccount({
       <button
         ref={trigger}
         type="button"
-        className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 transition-colors duration-150 hover:bg-crm-sunken sm:pr-2.5"
+        className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full p-1 transition-[background-color,box-shadow] duration-200 hover:bg-crm-panel hover:shadow-crm-card aria-expanded:bg-crm-panel aria-expanded:shadow-crm-card sm:pr-3"
         aria-label={`Account, ${name}`}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         <Avatar name={name} photo={photo} />
-        <span className="hidden max-w-40 truncate text-sm font-semibold sm:block">{name}</span>
+        <span className="hidden max-w-40 truncate text-sm font-medium sm:block">{name}</span>
         <ChevronDown className={cx('hidden size-4 text-crm-faint transition-transform duration-150 sm:block', open && 'rotate-180')} aria-hidden />
       </button>
       {open ? (
-        <div className="crm-pop absolute right-0 z-30 mt-2 w-64 rounded-xl border border-crm-line bg-crm-panel p-1.5 shadow-[0_16px_40px_rgb(20_27_43/0.14)]">
+        <div className="crm-pop absolute right-0 z-30 mt-2 w-64 origin-top-right rounded-2xl bg-crm-panel p-2 shadow-crm-float">
           <div className="border-b border-crm-line px-3 pt-2 pb-3">
-            <p className="truncate text-sm font-bold">{name}</p>
+            <p className="truncate text-sm font-semibold">{name}</p>
             {profile?.designation ? <p className="truncate text-[13px] text-crm-soft">{profile.designation}</p> : null}
             {profile && profile.email !== name ? <p className="truncate text-[13px] text-crm-faint">{profile.email}</p> : null}
           </div>
           <div className="pt-1.5">
             {profile ? <MenuItem icon={UserRound} label="Profile" onClick={() => choose(() => setProfileOpen(true))} /> : null}
             <MenuItem icon={KeyRound} label="Change password" onClick={() => choose(onPassword)} />
+            {onReports ? <MenuItem icon={ChartNoAxesColumn} label="Reports" className="lg:hidden" onClick={() => choose(onReports)} /> : null}
             {onTeam ? <MenuItem icon={UsersRound} label="Team" className="lg:hidden" onClick={() => choose(onTeam)} /> : null}
             {brand.websiteUrl ? (
               <a
@@ -96,7 +100,7 @@ export function DeskAccount({
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => setOpen(false)}
-                className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-crm-ink hover:bg-crm-sunken sm:min-h-9 lg:hidden"
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-crm-ink transition-colors duration-150 hover:bg-crm-accent-soft lg:hidden"
               >
                 <ExternalLink className="size-4 text-crm-faint" aria-hidden />
                 View website
@@ -125,7 +129,7 @@ function MenuItem({ icon: Icon, label, className, onClick }: { icon: LucideIcon;
     <button
       type="button"
       onClick={onClick}
-      className={cx('flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-crm-ink hover:bg-crm-sunken sm:min-h-9', className)}
+      className={cx('flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-crm-ink transition-colors duration-150 hover:bg-crm-accent-soft sm:min-h-10', className)}
     >
       <Icon className="size-4 text-crm-faint" aria-hidden />
       {label}
@@ -187,7 +191,7 @@ function ProfileForm({ profile, onClose, onSaved }: { profile: DeskProfile; onCl
       <form id="profile-form" onSubmit={onSubmit} className="grid gap-5">
         <div className="flex items-center gap-4">
           <Avatar name={name || profile.email} photo={photo} size="lg" />
-          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-crm-line px-3.5 text-sm font-semibold hover:bg-crm-sunken has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
+          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-[10px] px-3.5 text-sm font-medium shadow-crm-card transition-colors hover:bg-crm-sunken has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
             {photo ? 'Change photo' : 'Upload photo'}
             <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void onPhoto(event.target.files?.[0])} />
           </label>

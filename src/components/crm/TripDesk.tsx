@@ -1,11 +1,13 @@
+import { motion } from 'framer-motion'
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Copy, Download, Eye, EyeOff, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2, Upload } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { DeskContact } from '../../../shared/contacts'
 import type { CrmLead } from '../../../shared/crm'
 import type { DayDraft, QuoteDraft } from '../../../shared/itinerary'
 import { DOCUMENT_KINDS, TRIP_STATUSES, type DocumentKind, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripStatus } from '../../../shared/journey'
+import { brand } from '../../config/brand'
 import { DeskConflict, DeskMustChangePassword, DeskSignedOut, markMessagesRead } from '../../lib/crmClient'
-import { currencySymbol, cx, formatDay, fullName, money, whatsappHref, type Tone } from '../../lib/crmFormat'
+import { currencySymbol, cx, formatDay, formatStamp, fullName, hueAt, money, whatsappHref, type Tone } from '../../lib/crmFormat'
 import {
   createTripPortalLink,
   dateTrip,
@@ -28,7 +30,7 @@ import { daysFromTemplate, listTripTemplates } from '../../lib/tripTemplates'
 import { ConfirmDialog, Modal } from './DeskModal'
 import { TripPartyPanel } from './TripPartyPanel'
 import { TripPaymentsPanel } from './TripPaymentsPanel'
-import { Badge, Button, ButtonLink, EmptyState, Fact, Field, IconButton, Input, Notice, Panel, PanelHead, Select, Skeleton, Textarea } from './ui'
+import { Badge, Button, ButtonLink, EmptyState, Fact, Field, Highlight, IconButton, Input, Notice, Panel, PanelHead, Select, Skeleton, Textarea } from './ui'
 
 type EditorActivity = { id: string; time: string; title: string; note: string }
 type EditorDay = { id: string; title: string; activities: EditorActivity[] }
@@ -199,8 +201,8 @@ export function TripDesk({
   if (loading) {
     return (
       <div role="status" aria-label="Loading itinerary" className="grid gap-4">
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-16" />
+        <Skeleton className="h-10 w-72" />
+        <Skeleton className="h-20" />
         <Skeleton className="h-96" />
       </div>
     )
@@ -221,17 +223,18 @@ export function TripDesk({
   const customer = fullName(lead)
   const reached = STEPS.findIndex((item) => item.id === currentStep(journey))
   const margin = quote.amount !== null && quote.dmcAmount !== null ? quote.amount - quote.dmcAmount : null
-  const waMessage = `Hi ${lead.firstName || customer}, here is an update on your JourneyCook trip: ${trip.title}.`
+  const waMessage = `Hi ${lead.firstName || customer}, here is an update on your ${brand.name} trip: ${trip.title}.`
   const whatsapp = lead.phone ? whatsappHref(lead.phone, waMessage) : null
 
   return (
     <>
       {back}
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="crm-in mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">{trip.title}</h1>
+          <h1 className="text-[1.75rem] leading-tight font-semibold sm:text-[2rem]">{trip.title}</h1>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-crm-soft">
-            <button type="button" onClick={() => onOpenLead(lead.id)} className="min-h-11 cursor-pointer font-semibold text-crm-accent underline-offset-4 hover:underline sm:min-h-0">
+            <Badge tone={status.tone}>{status.label}</Badge>
+            <button type="button" onClick={() => onOpenLead(lead.id)} className="min-h-11 cursor-pointer font-medium text-crm-accent-strong underline-offset-4 hover:underline sm:min-h-0">
               {customer}
             </button>
             {trip.destination ? <span>· {trip.destination}</span> : null}
@@ -244,7 +247,6 @@ export function TripDesk({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={status.tone}>{status.label}</Badge>
           {whatsapp ? (
             <ButtonLink href={whatsapp} target="_blank" rel="noreferrer">
               <MessageCircle className="size-4" aria-hidden />
@@ -273,7 +275,7 @@ export function TripDesk({
         </div>
       </div>
 
-      <nav aria-label="Trip steps" className="mt-6 grid grid-cols-4 overflow-hidden rounded-xl border border-crm-line bg-crm-panel">
+      <nav aria-label="Trip steps" className="crm-in mt-6 grid grid-cols-4 gap-1 rounded-2xl bg-crm-panel p-1.5 shadow-crm-card">
         {STEPS.map((item, index) => {
           const done = stepDone(journey, item.id)
           const active = step === item.id
@@ -284,13 +286,14 @@ export function TripDesk({
               aria-current={active ? 'step' : undefined}
               onClick={() => setStep(item.id)}
               className={cx(
-                'relative flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1.5 border-l border-crm-line px-1 text-[13px] transition-colors duration-150 first:border-l-0 sm:flex-row sm:gap-2.5 sm:text-sm',
-                active ? 'font-bold text-crm-ink' : 'font-medium text-crm-soft hover:bg-crm-canvas',
+                'relative isolate flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl px-1 text-[13px] font-medium transition-colors duration-200 sm:min-h-13 sm:flex-row sm:gap-2.5 sm:text-sm',
+                active ? 'text-crm-accent-strong' : 'text-crm-soft hover:text-crm-ink',
               )}
             >
+              {active ? <Highlight id="trip-step" className="rounded-xl bg-crm-accent-soft" /> : null}
               <span
                 className={cx(
-                  'inline-flex size-6 items-center justify-center rounded-full text-xs font-bold',
+                  'inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold',
                   done ? 'bg-crm-ok-soft text-crm-ok' : index <= reached ? 'bg-crm-accent text-crm-on-accent' : 'bg-crm-sunken text-crm-faint',
                 )}
               >
@@ -298,18 +301,17 @@ export function TripDesk({
               </span>
               {item.label}
               {done ? <span className="sr-only">, done</span> : null}
-              {active ? <span className="absolute inset-x-0 bottom-0 h-0.5 bg-crm-accent" aria-hidden /> : null}
             </button>
           )
         })}
       </nav>
 
-      <div className="mt-4 grid gap-4">
+      <div className="crm-stagger mt-4 grid grid-cols-1 gap-4">
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
         {(lead.inbox?.unread ?? 0) > 0 ? (
           <Notice tone="accent">
-            <span className="font-bold">
+            <span className="font-semibold">
               {lead.inbox!.unread === 1 ? `${customer} sent a message` : `${customer} sent ${lead.inbox!.unread} messages`} waiting for a reply.
             </span>{' '}
             <a href="#trip-messages" className="font-semibold underline underline-offset-2">
@@ -319,12 +321,12 @@ export function TripDesk({
         ) : null}
         {journey.plan.changeNote ? (
           <Notice tone="warn">
-            <span className="font-bold">{customer} asked for changes:</span> {journey.plan.changeNote}
+            <span className="font-semibold">{customer} asked for changes:</span> {journey.plan.changeNote}
           </Notice>
         ) : null}
         {journey.quote?.responseNote ? (
           <Notice tone="warn">
-            <span className="font-bold">{customer} on the quote:</span> {journey.quote.responseNote}
+            <span className="font-semibold">{customer} on the quote:</span> {journey.quote.responseNote}
           </Notice>
         ) : null}
 
@@ -385,22 +387,22 @@ export function TripDesk({
                 <Fact label="Valid until">{journey.quote.validUntil ? formatDay(journey.quote.validUntil, true) : null}</Fact>
               </dl>
               {journey.quote.summary || journey.quote.includes || journey.quote.dmcNote ? (
-                <div className="grid gap-4 border-t border-crm-line p-5 text-sm">
+                <div className="grid gap-4 mx-5 border-t border-crm-line py-5 text-sm">
                   {journey.quote.summary ? (
                     <div>
-                      <p className="text-[13px] font-semibold text-crm-faint">Summary</p>
+                      <p className="text-[13px] text-crm-faint">Summary</p>
                       <p className="mt-1 whitespace-pre-wrap text-crm-ink">{journey.quote.summary}</p>
                     </div>
                   ) : null}
                   {journey.quote.includes ? (
                     <div>
-                      <p className="text-[13px] font-semibold text-crm-faint">What’s included</p>
+                      <p className="text-[13px] text-crm-faint">What’s included</p>
                       <p className="mt-1 whitespace-pre-wrap text-crm-ink">{journey.quote.includes}</p>
                     </div>
                   ) : null}
                   {journey.quote.dmcNote ? (
                     <div>
-                      <p className="text-[13px] font-semibold text-crm-faint">Internal supplier note</p>
+                      <p className="text-[13px] text-crm-faint">Internal supplier note</p>
                       <p className="mt-1 whitespace-pre-wrap text-crm-soft">{journey.quote.dmcNote}</p>
                     </div>
                   ) : null}
@@ -420,7 +422,7 @@ export function TripDesk({
                   {journey.quote?.status === 'sent' ? <Badge tone="warn">Waiting for approval</Badge> : null}
                   {journey.quote?.status === 'declined' ? <Badge tone="bad">Changes requested</Badge> : null}
                 </PanelHead>
-                <div className="grid gap-5 p-5">
+                <div className="grid gap-5 px-5 pt-1 pb-5">
                   <Field label="Title" htmlFor="quote-title">
                     <Input id="quote-title" required value={quote.title} onChange={(event) => setQuote({ ...quote, title: event.target.value })} />
                   </Field>
@@ -444,7 +446,7 @@ export function TripDesk({
                 <PanelHead title="Supplier cost" hint="Only your team sees this.">
                   <Lock className="size-4 text-crm-faint" aria-hidden />
                 </PanelHead>
-                <div className="grid gap-5 p-5">
+                <div className="grid gap-5 px-5 pt-1 pb-5">
                   <Field label="Supplier or DMC" htmlFor="dmc-name">
                     <Input id="dmc-name" value={quote.dmcName ?? ''} onChange={(event) => setQuote({ ...quote, dmcName: event.target.value || null })} />
                   </Field>
@@ -459,7 +461,7 @@ export function TripDesk({
                     {margin === null ? (
                       <span className="text-sm text-crm-faint">Add price and cost</span>
                     ) : (
-                      <span className={cx('text-lg font-bold', margin < 0 ? 'text-crm-bad' : 'text-crm-ink')}>
+                      <span className={cx('crm-figure text-xl font-semibold', margin < 0 ? 'text-crm-bad' : 'text-crm-ink')}>
                         {money(margin)}
                         {quote.amount ? <span className="ml-2 text-sm font-medium text-crm-soft">{Math.round((margin / quote.amount) * 100)}%</span> : null}
                       </span>
@@ -534,7 +536,7 @@ export function TripDesk({
         />
 
         <Panel id="trip-messages" aria-label="Traveler messages" className="scroll-mt-24">
-          <PanelHead title={`Messages (${journey.messages.length})`} hint={`Direct thread with ${customer}. Replies are emailed too.`}>
+          <PanelHead title="Messages" count={journey.messages.length}>
             {(lead.inbox?.unread ?? 0) > 0 ? (
               <div className="flex items-center gap-2">
                 <Badge tone="warn">Needs reply</Badge>
@@ -558,21 +560,21 @@ export function TripDesk({
               </div>
             ) : null}
           </PanelHead>
-          <div className="grid gap-4 p-5">
+          <div className="grid gap-4 px-5 pt-1 pb-5">
             {journey.messages.length === 0 ? (
-              <p className="text-sm text-crm-soft">No messages yet. Any note sent by the traveler from /dashboard appears here.</p>
+              <p className="text-sm text-crm-soft">No messages yet.</p>
             ) : (
               <ul className="grid gap-3">
                 {journey.messages.map((msg) => (
                   <li
                     key={msg.id}
                     className={cx(
-                      'max-w-[85%] rounded-xl px-4 py-3 text-sm',
-                      msg.sender === 'desk' ? 'ml-auto bg-crm-accent-soft text-crm-ink' : 'mr-auto bg-crm-sunken text-crm-ink',
+                      'crm-in max-w-[80%] rounded-2xl px-4 py-3 text-sm',
+                      msg.sender === 'desk' ? 'ml-auto rounded-br-md bg-crm-deep text-white' : 'mr-auto rounded-bl-md bg-crm-sunken text-crm-ink',
                     )}
                   >
-                    <p className="text-[12px] font-semibold text-crm-soft">
-                      {msg.senderName} · {new Date(msg.at).toLocaleString()}
+                    <p className={cx('text-xs', msg.sender === 'desk' ? 'opacity-80' : 'text-crm-faint')}>
+                      {msg.senderName} · {formatStamp(msg.at)}
                     </p>
                     <p className="mt-1 whitespace-pre-wrap">{msg.text}</p>
                   </li>
@@ -700,7 +702,7 @@ function ItineraryEditor({
   if (days.length === 0) {
     return (
       <Panel>
-        <EmptyState title="How long is the trip?" body="Start with a blank number of days, or copy a route from your catalog templates.">
+        <EmptyState title="How long is the trip?" body="Start blank, or copy a route from your packages.">
           <div className="grid w-full max-w-lg gap-4 text-left">
             <form
               className="flex items-end gap-2"
@@ -752,7 +754,7 @@ function ItineraryEditor({
 
   return (
     <form
-      className="grid gap-3"
+      className="grid min-w-0 grid-cols-1 gap-3"
       onSubmit={(event) => {
         event.preventDefault()
         if (withTraveler) {
@@ -762,15 +764,16 @@ function ItineraryEditor({
     >
       {withTraveler ? (
         <Notice tone="accent">
-          <span className="font-bold">With {withTraveler} for approval.</span> You can still edit the days. Saved changes show on their dashboard straight
-          away, and they can approve or ask for changes as before.
+          <span className="font-semibold">With {withTraveler} for approval.</span> Saved changes reach their dashboard straight away.
         </Notice>
       ) : null}
       {days.map((day, index) => (
-        <Panel key={day.id} aria-label={`Day ${index + 1}`}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-crm-line px-4 py-3 sm:px-5">
-            <span className="shrink-0 rounded-md bg-crm-accent-soft px-2 py-1 text-[13px] font-bold text-crm-accent-strong">Day {index + 1}</span>
+        <motion.div key={day.id} layout="position" transition={{ type: 'spring', stiffness: 420, damping: 38 }}>
+        <Panel aria-label={`Day ${index + 1}`}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-4 pb-1 sm:px-5">
+            <span data-hue={hueAt(index)} className="crm-soft-hue shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold">Day {index + 1}</span>
             <Input
+              quiet
               aria-label={`Day ${index + 1} title`}
               placeholder="Title for the day"
               value={day.title}
@@ -794,12 +797,14 @@ function ItineraryEditor({
               {day.activities.map((activity, position) => (
                 <li key={activity.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-b border-crm-line pb-3 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_auto] sm:border-b-0 sm:pb-0">
                   <Input
+                    quiet
                     type="time"
                     aria-label={`Day ${index + 1}, activity ${position + 1} time`}
                     value={activity.time}
                     onChange={(event) => patchActivity(day.id, activity.id, { time: event.target.value })}
                   />
                   <Input
+                    quiet
                     aria-label={`Day ${index + 1}, activity ${position + 1}`}
                     placeholder="Activity"
                     value={activity.title}
@@ -807,6 +812,7 @@ function ItineraryEditor({
                     className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto"
                   />
                   <Input
+                    quiet
                     aria-label={`Day ${index + 1}, activity ${position + 1} note`}
                     placeholder="Note for the customer"
                     value={activity.note}
@@ -834,6 +840,7 @@ function ItineraryEditor({
             </Button>
           </div>
         </Panel>
+        </motion.div>
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={days.length >= MAX_DAYS} onClick={() => onDays((current) => [...current, blankDay(current.length)])}>
@@ -895,14 +902,19 @@ function SaveBar({ dirty, className, children }: { dirty: boolean; className?: s
   return (
     <div
       className={cx(
-        'sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-3 rounded-xl border border-crm-line bg-crm-panel px-4 py-3 shadow-[0_8px_24px_rgb(20_27_43/0.1)] lg:bottom-4',
+        'sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl bg-crm-panel/90 px-4 py-3 shadow-crm-float backdrop-blur-xl lg:bottom-4',
         className,
       )}
     >
       <p role="status" className="min-w-0 text-[13px] text-crm-soft sm:text-sm">
-        {dirty ? 'Unsaved changes' : ''}
+        {dirty ? (
+          <span className="flex items-center gap-2">
+            <span className="crm-ping relative size-2 rounded-full bg-crm-warn" aria-hidden />
+            Unsaved changes
+          </span>
+        ) : null}
       </p>
-      <div className="flex gap-2">{children}</div>
+      <div className="ml-auto flex gap-2">{children}</div>
     </div>
   )
 }
@@ -911,20 +923,20 @@ function DayList({ days }: { days: JourneyDay[] }) {
   return (
     <ol>
       {days.map((day, index) => (
-        <li key={day.id} className="grid gap-x-6 gap-y-2 border-b border-crm-line px-5 py-5 last:border-b-0 sm:grid-cols-[7rem_minmax(0,1fr)]">
+        <li key={day.id} className="grid gap-x-6 gap-y-2 border-b border-crm-line/70 px-5 py-5 last:border-b-0 sm:grid-cols-[7rem_minmax(0,1fr)]">
           <div>
-            <p className="text-[13px] font-bold text-crm-accent-strong">Day {index + 1}</p>
+            <p className="text-[13px] font-semibold text-crm-accent-strong">Day {index + 1}</p>
             {day.date ? <p className="text-[13px] text-crm-faint">{formatDay(day.date, true)}</p> : null}
           </div>
           <div className="min-w-0">
-            <h3 className="text-[15px] font-bold">{day.title || `Day ${index + 1}`}</h3>
+            <h3 className="text-[15px] font-semibold">{day.title || `Day ${index + 1}`}</h3>
             {day.activities.length === 0 ? (
               <p className="mt-1 text-sm text-crm-faint">Nothing planned.</p>
             ) : (
               <ul className="mt-2 grid gap-2">
                 {day.activities.map((activity) => (
                   <li key={activity.id} className="grid grid-cols-[3.5rem_minmax(0,1fr)] text-sm">
-                    <span className="font-semibold text-crm-soft tabular-nums">{activity.time ?? ''}</span>
+                    <span className="font-medium text-crm-accent-strong tabular-nums">{activity.time ?? ''}</span>
                     <span>
                       {activity.title}
                       {activity.note ? <span className="block text-[13px] text-crm-faint">{activity.note}</span> : null}
@@ -1051,12 +1063,12 @@ function Documents({
 
   return (
     <Panel>
-      <PanelHead title="Documents" hint={`Shared documents are available for ${customer} to download.`} />
+      <PanelHead title="Documents" />
       {journey.documents.length > 0 ? (
         <ul>
           {journey.documents.map((document) => (
-            <li key={document.id} className="flex items-center gap-3 border-b border-crm-line px-5 py-3">
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-crm-sunken text-crm-soft">
+            <li key={document.id} className="flex items-center gap-3 border-b border-crm-line/70 px-5 py-3">
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-crm-accent-soft text-crm-accent-strong">
                 <FileText className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -1077,7 +1089,7 @@ function Documents({
               <a
                 href={`/api/crm/journey/file?lead=${leadId}&doc=${document.id}`}
                 aria-label={`Download ${document.name}`}
-                className="inline-flex size-11 items-center justify-center rounded-lg text-crm-soft hover:bg-crm-sunken hover:text-crm-ink sm:size-9"
+                className="inline-flex size-11 items-center justify-center rounded-[10px] text-crm-soft transition-colors duration-200 hover:bg-crm-accent-soft hover:text-crm-accent-strong sm:size-9"
               >
                 <Download className="size-4" aria-hidden />
               </a>
@@ -1114,8 +1126,8 @@ function Documents({
             </Select>
           </Field>
           <div className="min-w-0">
-            <span className="mb-1.5 block text-[13px] font-semibold">File</span>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-crm-control px-3 text-sm text-crm-soft hover:border-crm-accent has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
+            <span className="mb-1.5 block text-[13px] font-medium text-crm-soft">File</span>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[10px] border border-dashed border-crm-control px-3 text-sm text-crm-soft transition-colors duration-200 hover:border-crm-accent hover:bg-crm-accent-soft hover:text-crm-accent-strong has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
               <Upload className="size-4 shrink-0" aria-hidden />
               <span className="truncate">{file ? file.name : 'Choose a PDF or image, up to 8 MB'}</span>
               <input
@@ -1135,7 +1147,7 @@ function Documents({
           </Button>
         </div>
         <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium text-crm-soft">
-          <input type="checkbox" className="size-4 accent-crm-accent" checked={shared} onChange={(event) => setShared(event.target.checked)} />
+          <input type="checkbox" className="size-4 accent-crm-accent-strong" checked={shared} onChange={(event) => setShared(event.target.checked)} />
           Share with {customer} right away
         </label>
       </form>

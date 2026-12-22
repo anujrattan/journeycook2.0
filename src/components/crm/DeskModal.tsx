@@ -33,7 +33,7 @@ function Dialog({ title, subtitle, onClose, children, footer, className }: Dialo
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className={cx('flex-col overflow-hidden border-0 bg-crm-panel p-0 shadow-[0_24px_64px_rgb(20_27_43/0.24)] open:flex', className)}
+      className={cx('flex-col overflow-hidden border-0 bg-crm-panel p-0 shadow-crm-float open:flex', className)}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.preventDefault()
@@ -50,9 +50,9 @@ function Dialog({ title, subtitle, onClose, children, footer, className }: Dialo
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <header className="flex items-start justify-between gap-4 border-b border-crm-line px-5 py-4">
+      <header className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
         <div className="min-w-0 pt-1">
-          <h2 id={titleId} className="text-lg leading-snug font-bold tracking-tight text-crm-ink">
+          <h2 id={titleId} className="text-xl leading-snug font-semibold text-crm-ink">
             {title}
           </h2>
           {subtitle ? <div className="mt-1 text-sm text-crm-soft">{subtitle}</div> : null}
@@ -61,18 +61,18 @@ function Dialog({ title, subtitle, onClose, children, footer, className }: Dialo
           <X className="size-5" aria-hidden />
         </IconButton>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
-      {footer ? <footer className="border-t border-crm-line bg-crm-panel px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">{footer}</footer> : null}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-6">{children}</div>
+      {footer ? <footer className="border-t border-crm-line bg-crm-panel px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</footer> : null}
     </dialog>
   )
 }
 
 export function Drawer(props: DialogProps) {
-  return <Dialog {...props} className="crm-drawer ml-auto h-dvh w-full sm:w-[34rem]" />
+  return <Dialog {...props} className="crm-drawer ml-auto h-dvh w-full sm:my-3 sm:mr-3 sm:h-[calc(100dvh-1.5rem)] sm:w-[35rem] sm:rounded-[1.25rem]" />
 }
 
 export function Modal(props: DialogProps) {
-  return <Dialog {...props} className="crm-modal m-auto max-h-[calc(100dvh-2rem)]! w-[calc(100%-2rem)] max-w-md! rounded-2xl" />
+  return <Dialog {...props} className="crm-modal m-auto max-h-[calc(100dvh-2rem)]! w-[calc(100%-2rem)] max-w-md! rounded-[1.25rem]" />
 }
 
 export function ConfirmDialog({

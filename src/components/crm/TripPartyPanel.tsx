@@ -115,12 +115,13 @@ export function TripPartyPanel({
   return (
     <Panel aria-label="Travelers">
       <PanelHead
-        title={`Travelers (${members.length})`}
-        hint="One lead traveler and the people coming along. Pick from the customer's saved travelers to bring in their passport details and documents. Anyone with an email sees this trip on /dashboard."
+        title="Travelers"
+        count={members.length}
+        hint="Anyone with an email sees this trip on their dashboard."
       >
         <div className="flex flex-wrap items-center gap-2">
           {unpicked.length > 0 && members.length < MAX_PARTY ? (
-            <Select aria-label="Add from the customer's saved travelers" value="" onChange={(event) => addSaved(event.target.value)} className="w-auto! min-h-9! max-w-[16rem]">
+            <Select aria-label="Add from the customer's saved travelers" value="" onChange={(event) => addSaved(event.target.value)} className="w-auto! min-h-11! sm:min-h-9! max-w-[16rem]">
               <option value="">Add from saved travelers…</option>
               {unpicked.map((person) => (
                 <option key={person.ref} value={person.ref}>
@@ -135,7 +136,7 @@ export function TripPartyPanel({
               aria-label="Add traveler from contacts"
               value=""
               onChange={(event) => addFromContact(event.target.value)}
-              className="w-auto! min-h-9! max-w-[14rem]"
+              className="w-auto! min-h-11! sm:min-h-9! max-w-[14rem]"
             >
               <option value="">Add from contacts…</option>
               {availableContacts.map((contact) => (
@@ -146,7 +147,7 @@ export function TripPartyPanel({
               ))}
             </Select>
           ) : null}
-          <Select aria-label="Default role for new traveler" value={newRole} onChange={(event) => setNewRole(event.target.value as PartyRole)} className="w-auto! min-h-9!">
+          <Select aria-label="Default role for new traveler" value={newRole} onChange={(event) => setNewRole(event.target.value as PartyRole)} className="w-auto! min-h-11! sm:min-h-9!">
             <option value="traveler">Traveler</option>
             <option value="organizer">Lead traveler</option>
           </Select>
@@ -163,6 +164,7 @@ export function TripPartyPanel({
           {members.map((member, index) => (
             <li key={member.id} className="grid gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_9.5rem_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] lg:items-center">
               <Input
+                quiet
                 aria-label={`Traveler ${index + 1} name`}
                 placeholder="Full name"
                 maxLength={120}
@@ -170,6 +172,7 @@ export function TripPartyPanel({
                 onChange={(event) => patchMember(member.id, { name: event.target.value })}
               />
               <Input
+                quiet
                 aria-label={`Traveler ${index + 1} email`}
                 type="email"
                 placeholder="Email (optional)"
@@ -178,6 +181,7 @@ export function TripPartyPanel({
                 onChange={(event) => patchMember(member.id, { email: event.target.value || null })}
               />
               <Input
+                quiet
                 aria-label={`Traveler ${index + 1} phone`}
                 type="tel"
                 placeholder="Phone"
@@ -186,6 +190,7 @@ export function TripPartyPanel({
                 onChange={(event) => patchMember(member.id, { phone: event.target.value || null })}
               />
               <Select
+                quiet
                 aria-label={`Traveler ${index + 1} role`}
                 value={member.role}
                 onChange={(event) => patchMember(member.id, { role: event.target.value === 'organizer' ? 'organizer' : 'traveler' })}
@@ -194,6 +199,7 @@ export function TripPartyPanel({
                 <option value="organizer">Lead traveler</option>
               </Select>
               <Input
+                quiet
                 aria-label={`Traveler ${index + 1} meal preference`}
                 placeholder="Meal"
                 maxLength={80}
@@ -201,6 +207,7 @@ export function TripPartyPanel({
                 onChange={(event) => patchMember(member.id, { meal: event.target.value || null })}
               />
               <Input
+                quiet
                 aria-label={`Traveler ${index + 1} room`}
                 placeholder="Room"
                 maxLength={80}
@@ -252,7 +259,7 @@ function SavedDetails({
     ['Gender', gender ?? ''],
   ] as const
   return (
-    <div className="rounded-lg bg-crm-canvas px-3.5 py-3 lg:col-span-full">
+    <div className="rounded-xl bg-crm-sunken px-4 py-3.5 lg:col-span-full">
       <div className="flex flex-wrap items-center gap-2">
         {readiness.ready ? (
           <Badge tone="ok">
@@ -268,7 +275,7 @@ function SavedDetails({
         {facts.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-crm-faint">{label}</dt>
-            <dd className={value ? 'truncate font-semibold text-crm-ink' : 'text-crm-faint'}>{value || '—'}</dd>
+            <dd className={value ? 'truncate font-medium text-crm-ink' : 'text-crm-faint'}>{value || '—'}</dd>
           </div>
         ))}
       </dl>
@@ -278,7 +285,7 @@ function SavedDetails({
             <li key={doc.id}>
               <a
                 href={`/api/crm/contact-file?email=${encodeURIComponent(account.email)}&doc=${encodeURIComponent(doc.id)}`}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-crm-line bg-crm-panel px-2.5 text-xs font-semibold text-crm-ink hover:bg-crm-sunken"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-crm-panel px-3 text-xs font-medium text-crm-ink shadow-crm-card transition-colors hover:text-crm-accent-strong"
               >
                 <FileText className="size-3.5 text-crm-soft" aria-hidden />
                 {CUSTOMER_DOC_KINDS.find((item) => item.id === doc.kind)?.label ?? doc.name}

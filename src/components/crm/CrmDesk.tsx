@@ -1,3 +1,5 @@
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { buildContacts } from '../../../shared/contacts'
 import { isEnquiryStage, type CrmLead, type StageId } from '../../../shared/crm'
@@ -6,6 +8,7 @@ import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchLeadsPage, fetc
 import { fullName, isUnread, todayYmd, unreadMessages } from '../../lib/crmFormat'
 import { readQuery, writeQuery, type CrmQuery, type NavSection } from '../../lib/crmQuery'
 import { navigate, useLocation } from '../../lib/navigate'
+import { CommandPalette } from './CommandPalette'
 import { ContactsDesk } from './ContactsDesk'
 import { AuthLayout, LoginForm, PasswordForm } from './CrmAuth'
 import { CrmShell } from './CrmShell'
@@ -17,7 +20,7 @@ import { LeadsView } from './LeadsView'
 import { MessagesDesk } from './MessagesDesk'
 import { NewEnquiryDrawer } from './NewEnquiryDrawer'
 import { OutcomeDialog } from './OutcomeDialog'
-import { PipelineBoard } from './PipelineBoard'
+import { ReportsDesk } from './ReportsDesk'
 import { StaffDesk } from './StaffDesk'
 import { TripDesk } from './TripDesk'
 import { Button, EmptyState, Notice, Panel, Skeleton } from './ui'
@@ -25,17 +28,27 @@ import { Button, EmptyState, Notice, Panel, Skeleton } from './ui'
 type Gate = 'checking' | 'signed-out' | 'password' | 'failed' | 'open'
 type Toast = { text: string; tone: 'ok' | 'bad' }
 
-const BLANK: CrmQuery = { section: 'dashboard', stage: '', q: '', id: '', due: false, unread: false, soon: false, owner: '', contact: '', trip: '' }
-const THEME = { '--crm-accent': brand.colors.accent, '--crm-on-accent': brand.colors.onAccent } as CSSProperties
+const BLANK: CrmQuery = { section: 'dashboard', view: '', stage: '', q: '', id: '', due: false, unread: false, soon: false, owner: '', contact: '', trip: '' }
+const THEME = {
+  '--crm-accent': brand.colors.accent,
+  '--crm-on-accent': brand.colors.onAccent,
+  '--crm-deep': brand.colors.deep,
+  ...Object.fromEntries(Object.entries(brand.colors.bright).map(([hue, value]) => [`--crm-${hue}`, value])),
+  '--crm-font-display': brand.fonts.display,
+  '--crm-font-body': brand.fonts.body,
+} as CSSProperties
 
-/** Sets the brand colours for everything in the CRM. */
+/** Sets the brand colours and fonts for everything in the CRM. */
 export function CrmDesk() {
   return (
     <div className="desk min-h-dvh" style={THEME}>
+      <link rel="stylesheet" href={brand.fonts.href} />
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-crm-panel focus:px-4 focus:py-3">
         Skip to content
       </a>
-      <CrmApp />
+      <MotionConfig reducedMotion="user">
+        <CrmApp />
+      </MotionConfig>
     </div>
   )
 }
@@ -54,6 +67,7 @@ function CrmApp() {
   const [loading, setLoading] = useState(true)
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [outcomeMove, setOutcomeMove] = useState<{ id: string; name: string; stage: 'Lost' | 'Cancelled' } | null>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
   const [toast, setToast] = useState<Toast | null>(null)
@@ -123,6 +137,19 @@ function CrmApp() {
     const timer = window.setTimeout(() => setToast(null), toast.tone === 'bad' ? 8000 : 4000)
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  // ⌘K or Ctrl+K opens search, unless a drawer or dialog already has the keyboard.
+  const ready = gate === 'open'
+  useEffect(() => {
+    if (!ready) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      setSearchOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ready])
 
   function reload() {
     setLoading(true)
@@ -205,7 +232,7 @@ function CrmApp() {
   }
 
   const admin = session?.role === 'admin'
-  const section = query.section === 'people' && !admin ? 'dashboard' : query.section
+  const section = (query.section === 'people' || query.section === 'reports') && !admin ? 'dashboard' : query.section
   const contacts = useMemo(() => buildContacts(leads ?? [], portalAccounts), [leads, portalAccounts])
   const selected = leads?.find((lead) => lead.id === query.id) ?? null
   const selectedId = selected?.id
@@ -261,7 +288,7 @@ function CrmApp() {
   if (gate === 'password') {
     return (
       <AuthLayout>
-        <h1 className="text-2xl font-bold tracking-tight">Choose your password</h1>
+        <h1 className="text-3xl font-semibold">Choose your password</h1>
         <p className="mt-1.5 mb-8 text-sm text-crm-soft">Replace the temporary password to continue.</p>
         <PasswordForm
           forced
@@ -303,7 +330,7 @@ function CrmApp() {
       ...rows.flatMap((lead) => lead.desk.owner ?? []),
     ]),
   ].sort((a, b) => a.localeCompare(b))
-  const navSection: NavSection = section === 'trip' ? 'bookings' : section
+  const navSection: NavSection = section === 'trip' ? 'bookings' : section === 'pipeline' ? 'reports' : section
 
   return (
     <CrmShell
@@ -312,10 +339,13 @@ function CrmApp() {
       messages={unreadMessages(rows)}
       admin={admin}
       onSection={(next) => open({ section: next })}
+      onSearch={() => setSearchOpen(true)}
+      onNewEnquiry={() => setNewOpen(true)}
       account={
         <DeskAccount
           fallbackName={name}
           onTeam={admin ? () => open({ section: 'people' }) : null}
+          onReports={admin ? () => open({ section: 'reports' }) : null}
           onPassword={() => setPasswordOpen(true)}
           onSignOut={endSession}
           onProfileSaved={(profile) => {
@@ -340,6 +370,25 @@ function CrmApp() {
 
       {section === 'people' && session ? (
         <StaffDesk email={session.email} onLocked={lock} />
+      ) : section === 'reports' && leads ? (
+        <ReportsDesk
+          leads={rows}
+          query={query}
+          today={today}
+          loading={loading}
+          moving={moving}
+          onQuery={patch}
+          onReload={reload}
+          onSelect={select}
+          onMove={(id, stage) => {
+            const lead = rows.find((item) => item.id === id)
+            if (lead && lead.status !== stage && (stage === 'Lost' || stage === 'Cancelled')) {
+              setOutcomeMove({ id, name: fullName(lead), stage })
+              return
+            }
+            void moveLead(id, stage)
+          }}
+        />
       ) : section === 'trip' ? (
         <TripDesk
           key={query.trip}
@@ -362,13 +411,18 @@ function CrmApp() {
           </Panel>
         ) : (
           <div role="status" aria-label="Loading" className="grid gap-4">
-            <Skeleton className="h-9 w-56" />
-            <Skeleton className="h-28" />
+            <Skeleton className="h-10 w-56" />
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              <Skeleton className="h-36" />
+              <Skeleton className="h-36" />
+              <Skeleton className="h-36" />
+              <Skeleton className="h-36" />
+            </div>
             <Skeleton className="h-96" />
           </div>
         )
       ) : section === 'dashboard' ? (
-        <Dashboard leads={rows} name={name} today={today} loading={loading} onQuery={open} onReload={reload} onSelect={select} onOpenTrip={openTripPage} />
+        <Dashboard leads={rows} name={name} today={today} loading={loading} admin={admin} onQuery={open} onReload={reload} onSelect={select} onOpenTrip={openTripPage} />
       ) : section === 'messages' ? (
         <MessagesDesk
           leads={rows}
@@ -379,25 +433,6 @@ function CrmApp() {
           onLead={putLead}
           onOpenTrip={openTripPage}
           onLocked={lock}
-        />
-      ) : section === 'pipeline' ? (
-        <PipelineBoard
-          leads={rows}
-          query={query}
-          today={today}
-          loading={loading}
-          moving={moving}
-          onQuery={patch}
-          onReload={reload}
-          onSelect={select}
-          onMove={(id, stage) => {
-            const lead = rows.find((item) => item.id === id)
-            if (lead && lead.status !== stage && (stage === 'Lost' || stage === 'Cancelled')) {
-              setOutcomeMove({ id, name: fullName(lead), stage })
-              return
-            }
-            void moveLead(id, stage)
-          }}
         />
       ) : section === 'contacts' ? (
         <ContactsDesk
@@ -432,6 +467,17 @@ function CrmApp() {
         />
       ) : null}
 
+      {searchOpen ? (
+        <CommandPalette
+          leads={rows}
+          contacts={contacts}
+          admin={admin}
+          onOpen={open}
+          onNewEnquiry={() => setNewOpen(true)}
+          onClose={() => setSearchOpen(false)}
+        />
+      ) : null}
+
       {newOpen ? (
         <NewEnquiryDrawer
           me={session?.name ?? ''}
@@ -458,7 +504,7 @@ function CrmApp() {
         />
       ) : null}
 
-      {selected && section !== 'trip' && section !== 'people' && section !== 'contacts' && section !== 'messages' ? (
+      {selected && section !== 'trip' && section !== 'people' && (section !== 'reports' || query.view === 'pipeline') && section !== 'contacts' && section !== 'messages' ? (
         <LeadDrawer
           key={selected.id}
           lead={selected}
@@ -499,12 +545,22 @@ function CrmApp() {
         />
       ) : null}
 
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-20 z-40 flex justify-center lg:bottom-6">
-        {toast ? (
-          <p className={`crm-pop pointer-events-auto rounded-lg px-4 py-3 text-sm font-semibold text-white shadow-[0_12px_32px_rgb(20_27_43/0.28)] ${toast.tone === 'bad' ? 'bg-crm-bad' : 'bg-crm-ink'}`}>
-            {toast.text}
-          </p>
-        ) : null}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-28 z-40 flex justify-center lg:bottom-8">
+        <AnimatePresence>
+          {toast ? (
+            <motion.p
+              key={toast.text}
+              initial={{ opacity: 0, y: 20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.97, transition: { duration: 0.16 } }}
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              className={`pointer-events-auto absolute bottom-0 flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-crm-float ${toast.tone === 'bad' ? 'bg-crm-bad' : 'bg-crm-ink'}`}
+            >
+              {toast.tone === 'bad' ? <CircleAlert className="size-4 shrink-0" aria-hidden /> : <CircleCheck className="size-4 shrink-0" aria-hidden />}
+              {toast.text}
+            </motion.p>
+          ) : null}
+        </AnimatePresence>
       </div>
     </CrmShell>
   )

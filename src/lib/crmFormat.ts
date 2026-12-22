@@ -1,4 +1,4 @@
-import { brand } from '../config/brand'
+import { brand, type CrmHue } from '../config/brand'
 import { CLOSED_STAGES, isEnquiryStage, type CrmLead } from '../../shared/crm'
 
 const { locale, timeZone, currency, dialCode } = brand.region
@@ -94,6 +94,20 @@ export function initials(value: string): string {
   return letters.toUpperCase()
 }
 
+const HUES: CrmHue[] = ['coral', 'mango', 'leaf', 'lagoon', 'orchid', 'violet']
+
+/** The nth bright hue, starting over after the last. */
+export function hueAt(index: number): CrmHue {
+  return HUES[index % HUES.length]!
+}
+
+/** The same person always gets the same colour. */
+export function hueOf(value: string): CrmHue {
+  let sum = 0
+  for (const letter of value.trim().toLowerCase()) sum = (sum * 33 + letter.charCodeAt(0)) % 1009
+  return hueAt(sum)
+}
+
 export function whatsappHref(phone: string, text?: string): string | null {
   let digits = phone.replace(/\D/g, '')
   if (digits.length === 10) digits = `${dialCode}${digits}`
@@ -133,14 +147,6 @@ export function isDepartingSoon(lead: CrmLead, today: string): boolean {
   if (isClosed(lead.status)) return false
   const start = lead.booking?.start
   return Boolean(start && start >= today && start <= shiftYmd(today, 30))
-}
-
-export function stageTone(status: string): Tone {
-  if (status === 'New') return 'accent'
-  if (status === 'Quoted' || status === 'Holding') return 'warn'
-  if (status === 'Booked' || status === 'Traveling') return 'ok'
-  if (status === 'Lost' || status === 'Cancelled') return 'bad'
-  return 'neutral'
 }
 
 export function matchesSearch(lead: CrmLead, needle: string): boolean {

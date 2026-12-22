@@ -1,41 +1,47 @@
-import { Eye, EyeOff } from 'lucide-react'
+import { CalendarCheck, Eye, EyeOff, Inbox, Route } from 'lucide-react'
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { brand } from '../../config/brand'
 import { changePassword, DeskSignedOut, signIn, type DeskSession } from '../../lib/crmClient'
+import { cx } from '../../lib/crmFormat'
 import { Button, Field, IconButton, Input, Notice } from './ui'
 
-/** Form on the left, the agency's colour on the right. Phones get the form alone. */
+const PREVIEW = [
+  { icon: Inbox, hue: 'mango', className: 'left-[8%] top-[13%] w-[58%]', delay: '0s' },
+  { icon: Route, hue: 'lagoon', className: 'right-[7%] top-[31%] w-[52%]', delay: '-2.6s' },
+  { icon: CalendarCheck, hue: 'orchid', className: 'left-[17%] top-[49%] w-[56%]', delay: '-5.2s' },
+] as const
+
+/** Form on the left, a floating accent card on the right. Phones get the form alone. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <main id="content" className="grid min-h-dvh bg-crm-panel lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="flex flex-col px-6 py-8 sm:px-12">
-        <img src={brand.logo.src} alt={brand.name} width={brand.logo.width} height={brand.logo.height} className="h-14 w-auto self-start object-contain" />
-        <div className="m-auto w-full max-w-sm py-12">{children}</div>
+    <main id="content" className="grid min-h-dvh p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="flex flex-col px-4 py-6 sm:px-12">
+        <img src={brand.logo.src} alt={brand.name} width={brand.logo.width} height={brand.logo.height} className="crm-in h-14 w-auto self-start object-contain" />
+        <div className="crm-in m-auto w-full max-w-sm py-12">{children}</div>
         {brand.supportEmail ? (
           <p className="text-sm text-crm-soft">
             Trouble signing in?{' '}
-            <a className="font-semibold text-crm-accent underline-offset-4 hover:underline" href={`mailto:${brand.supportEmail}`}>
+            <a className="font-medium text-crm-accent-strong underline-offset-4 hover:underline" href={`mailto:${brand.supportEmail}`}>
               {brand.supportEmail}
             </a>
           </p>
         ) : null}
       </div>
-      <div className="relative hidden flex-col justify-end overflow-hidden bg-crm-accent p-14 text-crm-on-accent lg:flex" aria-hidden>
-        <svg viewBox="0 0 600 600" className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor">
-          <g opacity="0.16">
-            {[90, 170, 250, 330, 410, 490].map((radius) => (
-              <circle key={radius} cx="420" cy="190" r={radius} />
-            ))}
-          </g>
-          <path d="M70 330C170 130 330 90 420 190S560 330 620 250" strokeWidth="2" strokeDasharray="2 9" strokeLinecap="round" opacity="0.75" />
-          <g fill="currentColor" stroke="none">
-            <circle cx="70" cy="330" r="6" />
-            <circle cx="420" cy="190" r="6" />
-            <circle cx="420" cy="190" r="15" opacity="0.2" />
-          </g>
-        </svg>
-        <p className="relative text-sm font-semibold opacity-80">{brand.productName}</p>
-        <p className="relative mt-3 max-w-md text-4xl leading-[1.15] font-bold tracking-tight text-balance">{brand.tagline}</p>
+      <div className="relative hidden flex-col justify-end overflow-hidden rounded-[1.75rem] bg-crm-deep p-14 text-white shadow-crm-float lg:flex" aria-hidden>
+        <div className="absolute inset-0 bg-[radial-gradient(40rem_30rem_at_95%_-5%,color-mix(in_oklab,var(--crm-coral)_45%,transparent),transparent_68%),radial-gradient(38rem_30rem_at_105%_85%,color-mix(in_oklab,var(--crm-violet)_32%,transparent),transparent_70%),radial-gradient(26rem_20rem_at_-5%_20%,color-mix(in_oklab,var(--crm-orchid)_18%,transparent),transparent_70%)]" />
+        {PREVIEW.map((card) => (
+          <div key={card.className} data-hue={card.hue} className={cx('crm-drift absolute flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-5 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.4)] backdrop-blur-xl', card.className)} style={{ animationDelay: card.delay }}>
+            <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl crm-bright">
+              <card.icon className="size-5" />
+            </span>
+            <span className="grid flex-1 gap-2.5">
+              <span className="h-2.5 w-3/5 rounded-full bg-white/80" />
+              <span className="h-2 w-4/5 rounded-full bg-white/35" />
+            </span>
+          </div>
+        ))}
+        <p className="relative text-sm font-medium opacity-80">{brand.productName}</p>
+        <p className="relative mt-3 max-w-md font-display text-[2.75rem] leading-[1.08] font-semibold text-balance">{brand.tagline}</p>
       </div>
     </main>
   )
@@ -78,8 +84,8 @@ export function LoginForm({ onSuccess }: { onSuccess: (session: DeskSession) => 
 
   return (
     <form onSubmit={onSubmit}>
-      <h1 className="text-2xl font-bold tracking-tight">Sign in</h1>
-      <p className="mt-1.5 text-sm text-crm-soft">Use your work email and password.</p>
+      <h1 className="text-3xl font-semibold">Welcome back</h1>
+      <p className="mt-1.5 text-sm text-crm-soft">Sign in with your work email.</p>
       <div className="mt-8 grid gap-5">
         <Field label="Email" htmlFor="crm-email">
           <Input id="crm-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />

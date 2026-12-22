@@ -58,7 +58,7 @@ export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind:
 
   return (
     <>
-      <PageHead title="Team" hint="Who can sign in, and what they can do.">
+      <PageHead page="people" title="Team">
         <Button variant="primary" onClick={() => setAdding(true)} disabled={!people}>
           <Plus className="size-4" aria-hidden />
           Add member
@@ -75,15 +75,15 @@ export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind:
             </div>
           )
         ) : (
-          <Panel className="overflow-hidden">
+          <Panel className="crm-in overflow-hidden">
             <table className="hidden w-full table-fixed text-left text-sm md:table">
               <caption className="sr-only">Team</caption>
-              <thead className="h-10 border-b border-crm-line bg-crm-canvas text-[13px] text-crm-soft">
+              <thead className="h-11 border-b border-crm-line text-[13px] text-crm-faint">
                 <tr>
-                  <th scope="col" className="w-[40%] pl-5 font-semibold">Member</th>
-                  <th scope="col" className="px-3 font-semibold">Job title</th>
-                  <th scope="col" className="w-24 px-3 font-semibold">Role</th>
-                  <th scope="col" className="w-40 px-3 font-semibold">Status</th>
+                  <th scope="col" className="w-[40%] pl-5 font-medium">Member</th>
+                  <th scope="col" className="px-3 font-medium">Job title</th>
+                  <th scope="col" className="w-24 px-3 font-medium">Role</th>
+                  <th scope="col" className="w-40 px-3 font-medium">Status</th>
                   <th scope="col" className="w-28 px-3">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -91,7 +91,7 @@ export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind:
               </thead>
               <tbody>
                 {people.map((person) => (
-                  <tr key={person.id} className="border-b border-crm-line last:border-b-0">
+                  <tr key={person.id} className="border-b border-crm-line/70 transition-colors duration-200 last:border-b-0 hover:bg-crm-sunken">
                     <td className="py-3 pr-3 pl-5">
                       <Member person={person} me={me} />
                     </td>
@@ -176,10 +176,10 @@ function StarterPassword({ value }: { value: string }) {
   const [copied, setCopied] = useState(false)
   if (!value) return null
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg bg-crm-sunken py-2 pr-2 pl-4">
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-crm-sunken py-3 pr-3 pl-4">
       <div className="min-w-0">
         <p className="text-[13px] text-crm-faint">Temporary password</p>
-        <p className="truncate text-sm font-bold">{value}</p>
+        <p className="truncate text-sm font-semibold">{value}</p>
       </div>
       <Button
         onClick={() => {
@@ -258,7 +258,6 @@ function AddMember({
   return (
     <Drawer
       title="Add a team member"
-      subtitle="They start with a temporary password and replace it at first sign-in."
       onClose={onClose}
       footer={
         <div className="flex justify-end gap-2">
@@ -386,7 +385,7 @@ function ManageMember({
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {done ? <Notice tone="ok">{done}</Notice> : null}
         {person.mustChangePassword && !person.disabled ? <StarterPassword value={starterPassword} /> : null}
-        <ul className="rounded-xl border border-crm-line">
+        <ul className="rounded-2xl shadow-crm-card">
           {actions.map((item) => (
             <li key={item.label} className="flex items-center justify-between gap-4 border-b border-crm-line px-4 py-3.5 last:border-b-0">
               <p className="text-[13px] text-crm-soft">{item.hint}</p>

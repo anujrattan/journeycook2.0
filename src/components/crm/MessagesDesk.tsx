@@ -3,17 +3,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import type { JourneyMessage } from '../../../shared/journey'
 import { DeskConflict, DeskMustChangePassword, DeskSignedOut, markMessagesRead } from '../../lib/crmClient'
-import { ago, cx, fullName, tripName, whatsappHref } from '../../lib/crmFormat'
+import { ago, cx, formatStamp, fullName, tripName, whatsappHref } from '../../lib/crmFormat'
 import type { CrmQuery } from '../../lib/crmQuery'
 import { loadTrip, sendDeskTripMessage } from '../../lib/journeyClient'
-import { Avatar, Badge, Button, ButtonLink, EmptyState, IconButton, Notice, PageHead, Panel, Skeleton, StageBadge, Textarea } from './ui'
+import { Avatar, Badge, Button, ButtonLink, EmptyState, IconButton, Notice, PageHead, Panel, Segmented, Skeleton, StageBadge, Textarea } from './ui'
 
 type Filter = 'reply' | 'all'
 
 const QUICK_REPLIES = [
-  'Thanks for your message. I am looking into this and will get back to you shortly.',
-  'Done. I have updated your trip. Please take a look on your dashboard.',
-  'Could you share a good time to call you? It will be quicker to sort this out on a call.',
+  { label: 'Looking into it', text: 'Thanks for your message. I am looking into this and will get back to you shortly.' },
+  { label: 'Trip updated', text: 'Done. I have updated your trip. Please take a look on your dashboard.' },
+  { label: 'Ask for a call', text: 'Could you share a good time to call you? It will be quicker to sort this out on a call.' },
 ]
 
 /** Every trip conversation with travelers in one place, newest first. */
@@ -49,46 +49,36 @@ export function MessagesDesk({
 
   return (
     <>
-      <PageHead title="Messages" hint="Notes travelers send from their trip page. A conversation stays under Needs reply until you answer it or mark it handled.">
-        <IconButton label="Refresh" onClick={onReload} disabled={loading} className="border border-crm-line bg-crm-panel">
-          <RefreshCw className={cx('size-4', loading && 'animate-spin motion-reduce:animate-none')} aria-hidden />
+      <PageHead page="messages" title="Messages">
+        <IconButton label="Refresh" onClick={onReload} disabled={loading} className="bg-crm-panel shadow-crm-card">
+          <RefreshCw className={cx('size-4', loading && 'animate-spin')} aria-hidden />
         </IconButton>
       </PageHead>
 
-      <div className="mt-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="crm-stagger mt-6 grid grid-cols-1 gap-4 lg:min-h-[calc(100dvh-13rem)] lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Panel className={cx('overflow-hidden', selected && 'hidden lg:block')}>
-          <div role="group" aria-label="Show" className="flex gap-1 border-b border-crm-line p-2">
-            {(
-              [
-                ['reply', 'Needs reply', waiting.length],
-                ['all', 'All', threads.length],
-              ] as const
-            ).map(([id, label, count]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={filter === id}
-                onClick={() => setChosen(id)}
-                className={cx(
-                  'inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg text-sm transition-colors duration-150',
-                  filter === id ? 'bg-crm-accent-soft font-bold text-crm-accent-strong' : 'font-medium text-crm-soft hover:bg-crm-sunken',
-                )}
-              >
-                {label}
-                <span className="tabular-nums">{count}</span>
-              </button>
-            ))}
+          <div className="p-3">
+            <Segmented
+              label="Show"
+              value={filter}
+              onChange={setChosen}
+              className="flex w-full"
+              options={[
+                { id: 'reply', label: 'Needs reply', count: waiting.length },
+                { id: 'all', label: 'All', count: threads.length },
+              ]}
+            />
           </div>
           {threads.length === 0 ? (
             <EmptyState
               icon={<MessagesSquare />}
               title="No messages yet"
-              body="When a traveler writes from their trip page, the conversation appears here and the desk gets an email."
+              body="Conversations start when a traveler writes from their trip page."
             />
           ) : shown.length === 0 ? (
             <EmptyState icon={<CheckCheck />} title="All caught up" body="Every traveler message has a reply or is marked handled." />
           ) : (
-            <ul className="max-h-[70dvh] overflow-y-auto">
+            <ul className="grid max-h-[70dvh] gap-0.5 overflow-y-auto px-2 pb-2">
               {shown.map((lead) => (
                 <ThreadRow key={lead.id} lead={lead} active={lead.id === selected?.id} onSelect={() => onQuery({ id: lead.id })} />
               ))}
@@ -106,8 +96,8 @@ export function MessagesDesk({
             onLocked={onLocked}
           />
         ) : (
-          <Panel className="hidden lg:block">
-            <EmptyState icon={<MessageCircle />} title="Pick a conversation" body="Read the thread, reply to the traveler, or open the full trip." />
+          <Panel className="hidden place-content-center lg:grid">
+            <EmptyState icon={<MessageCircle />} title="Pick a conversation" body="Read it and reply here." />
           </Panel>
         )}
       </div>
@@ -119,21 +109,21 @@ function ThreadRow({ lead, active, onSelect }: { lead: CrmLead; active: boolean;
   const inbox = lead.inbox!
   const name = fullName(lead)
   return (
-    <li className="border-b border-crm-line last:border-b-0">
+    <li>
       <button
         type="button"
         onClick={onSelect}
         aria-current={active || undefined}
         className={cx(
-          'flex w-full cursor-pointer gap-3 px-4 py-3.5 text-left transition-colors duration-100',
-          active ? 'bg-crm-accent-soft' : 'hover:bg-crm-canvas',
+          'flex w-full cursor-pointer gap-3 rounded-xl px-3 py-3 text-left transition-colors duration-200',
+          active ? 'bg-crm-accent-soft' : 'hover:bg-crm-sunken',
         )}
       >
         <Avatar name={name} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
-            <span className={cx('truncate text-sm', inbox.unread > 0 ? 'font-bold text-crm-ink' : 'font-semibold text-crm-ink')}>{name}</span>
-            <span className="shrink-0 text-[12px] text-crm-faint">{ago(inbox.lastAt)}</span>
+            <span className={cx('truncate text-sm', inbox.unread > 0 ? 'font-semibold' : 'font-medium')}>{name}</span>
+            <span className="shrink-0 text-xs text-crm-faint">{ago(inbox.lastAt)}</span>
           </span>
           <span className="block truncate text-[13px] text-crm-soft">{tripName(lead)}</span>
           <span className="mt-1 flex items-start gap-2">
@@ -142,7 +132,7 @@ function ThreadRow({ lead, active, onSelect }: { lead: CrmLead; active: boolean;
               {inbox.lastText}
             </span>
             {inbox.unread > 0 ? (
-              <span className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-crm-accent px-1.5 text-[11px] font-bold text-crm-on-accent tabular-nums">
+              <span className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-crm-accent px-1.5 text-[11px] font-semibold text-crm-on-accent tabular-nums">
                 {inbox.unread}
                 <span className="sr-only"> waiting for a reply</span>
               </span>
@@ -251,13 +241,13 @@ function Thread({
 
   return (
     <Panel aria-label={`Conversation with ${name}`} className="flex min-h-[28rem] min-w-0 flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-crm-line px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-4 pb-3 sm:px-5">
         <IconButton label="Back to conversations" onClick={onBack} className="-ml-2 lg:hidden">
           <ArrowLeft className="size-4" aria-hidden />
         </IconButton>
         <Avatar name={name} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-bold text-crm-ink">{name}</h2>
+          <h2 className="truncate text-base font-semibold">{name}</h2>
           <p className="truncate text-[13px] text-crm-faint">
             {tripName(lead)}
             {lead.email ? ` · ${lead.email}` : ''}
@@ -269,7 +259,7 @@ function Thread({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-crm-line px-4 py-2.5 sm:px-5">
+      <div className="flex flex-wrap gap-2 border-b border-crm-line px-4 pb-4 sm:px-5">
         <Button onClick={() => onOpenTrip(lead.id)}>
           <ExternalLink className="size-4" aria-hidden />
           Open trip
@@ -295,20 +285,20 @@ function Thread({
           <Skeleton className="h-14 w-3/5" />
         </div>
       ) : (
-        <ol ref={listRef} aria-label="Messages" className="grid max-h-[52dvh] flex-1 content-start gap-3 overflow-y-auto p-4 sm:p-5">
+        <ol ref={listRef} aria-label="Messages" className="grid max-h-[52dvh] flex-1 content-start gap-3 overflow-y-auto bg-crm-sunken p-4 sm:p-5">
           {(messages ?? []).map((message) => (
             <li
               key={message.id}
               className={cx(
-                'max-w-[85%] rounded-xl px-4 py-3 text-sm',
-                message.sender === 'desk' ? 'ml-auto bg-crm-accent-soft' : 'mr-auto bg-crm-sunken',
+                'crm-in max-w-[80%] px-4 py-3 text-sm',
+                message.sender === 'desk' ? 'ml-auto rounded-2xl rounded-br-md bg-crm-deep text-white' : 'mr-auto rounded-2xl rounded-bl-md bg-crm-panel shadow-crm-card',
               )}
             >
-              <p className="text-[12px] font-semibold text-crm-soft">
-                {message.sender === 'desk' ? message.senderName : `${message.senderName} (traveler)`} ·{' '}
-                <time dateTime={message.at}>{new Date(message.at).toLocaleString()}</time>
+              <p className={cx('text-xs', message.sender === 'desk' ? 'opacity-80' : 'text-crm-faint')}>
+                {message.senderName} ·{' '}
+                <time dateTime={message.at}>{formatStamp(message.at)}</time>
               </p>
-              <p className="mt-1 whitespace-pre-wrap text-crm-ink">{message.text}</p>
+              <p className="mt-1 leading-relaxed whitespace-pre-wrap">{message.text}</p>
             </li>
           ))}
         </ol>
@@ -327,12 +317,12 @@ function Thread({
         <div className="flex flex-wrap gap-1.5" aria-label="Quick replies">
           {QUICK_REPLIES.map((reply) => (
             <button
-              key={reply}
+              key={reply.label}
               type="button"
-              onClick={() => setText(reply)}
-              className="max-w-full cursor-pointer truncate rounded-full border border-crm-line px-3 py-1.5 text-[12px] text-crm-soft transition-colors hover:bg-crm-sunken hover:text-crm-ink"
+              onClick={() => setText(reply.text)}
+              className="max-w-full min-h-10 cursor-pointer truncate rounded-full bg-crm-accent-soft px-3 text-xs font-medium text-crm-accent-strong transition-[background-color,transform] duration-200 hover:bg-crm-accent/15 active:scale-95 motion-reduce:active:scale-100 sm:min-h-8"
             >
-              {reply}
+              {reply.label}
             </button>
           ))}
         </div>
@@ -351,7 +341,7 @@ function Thread({
           }}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[12px] text-crm-faint">Shows on their dashboard and is emailed to them. Ctrl or ⌘ + Enter sends.</p>
+          <p className="text-[12px] text-crm-faint">Also sent by email. Ctrl or ⌘ + Enter sends.</p>
           <Button type="submit" variant="primary" busy={busy === 'send'} disabled={busy !== null || !text.trim() || messages === null}>
             <Send className="size-4" aria-hidden />
             Send reply

@@ -32,7 +32,7 @@ export function FilterBar({
           placeholder={placeholder}
           value={query.q}
           onChange={(event) => onQuery({ q: event.target.value })}
-          className="pr-10 pl-9 [&::-webkit-search-cancel-button]:hidden"
+          className="pr-10 border-transparent pl-9 shadow-crm-card [&::-webkit-search-cancel-button]:hidden"
         />
         {query.q ? (
           <IconButton label="Clear search" onClick={() => onQuery({ q: '' })} className="absolute! top-1/2 right-0 -translate-y-1/2">
@@ -41,7 +41,7 @@ export function FilterBar({
         ) : null}
       </div>
       {leads ? (
-        <Select aria-label="Assignee" value={query.owner} onChange={(event) => onQuery({ owner: event.target.value })} className="w-auto! min-w-0 flex-1 sm:w-40! sm:flex-none">
+        <Select aria-label="Assignee" value={query.owner} onChange={(event) => onQuery({ owner: event.target.value })} className="w-auto! min-w-0 flex-1 border-transparent shadow-crm-card sm:w-40! sm:flex-none">
           <option value="">Everyone</option>
           <option value={UNASSIGNED}>Unassigned</option>
           {owners.map((owner) => (
@@ -49,8 +49,8 @@ export function FilterBar({
           ))}
         </Select>
       ) : null}
-      <IconButton label="Refresh" onClick={onReload} disabled={loading} className="border border-crm-line bg-crm-panel">
-        <RefreshCw className={cx('size-4', loading && 'animate-spin motion-reduce:animate-none')} aria-hidden />
+      <IconButton label="Refresh" onClick={onReload} disabled={loading} className="bg-crm-panel shadow-crm-card">
+        <RefreshCw className={cx('size-4', loading && 'animate-spin')} aria-hidden />
       </IconButton>
     </div>
   )

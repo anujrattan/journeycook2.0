@@ -91,6 +91,13 @@
   }
 }
 
+/* Registered so the page glow can fade from one hue to the next. */
+@property --crm-hue {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f59a7e;
+}
+
 /* CRM utilities, such as bg-crm-accent. Values live on .desk so a brand can change them. */
 @theme inline {
   --color-crm-accent: var(--crm-accent);
@@ -111,6 +118,12 @@
   --color-crm-warn-soft: var(--crm-warn-soft);
   --color-crm-bad: var(--crm-bad);
   --color-crm-bad-soft: var(--crm-bad-soft);
+  --color-crm-shade: var(--crm-shade);
+  --color-crm-deep: var(--crm-deep);
+  --color-crm-hue: var(--crm-hue);
+  --shadow-crm-card: var(--crm-shadow-card);
+  --shadow-crm-lift: var(--crm-shadow-lift);
+  --shadow-crm-float: var(--crm-shadow-float);
 }
 
 @layer base {
@@ -147,32 +160,121 @@
   }
 
   /*
-    CRM at /crm. Neutral surfaces, one accent. The accent comes from src/config/brand.ts,
-    set on .desk by CrmRoot, and every tint below is mixed from it.
+    CRM at /crm. White cards on a warm canvas, one accent for actions, one deep colour for
+    the sidebar and text, and six bright hues. All of them come from src/config/brand.ts,
+    set on .desk by CrmDesk. Neutrals and shadows are mixed from the deep colour.
   */
   .desk {
-    --crm-accent: #2b3990;
-    --crm-on-accent: #ffffff;
-    --crm-accent-strong: color-mix(in oklab, var(--crm-accent) 84%, black);
-    --crm-accent-soft: #e5f6fd;
-    --crm-canvas: #e7f4fb;
+    --crm-accent: #f07a55;
+    --crm-on-accent: #251b31;
+    --crm-deep: #251b31;
+    --crm-coral: #f59a7e;
+    --crm-mango: #f2c46b;
+    --crm-leaf: #86cfa3;
+    --crm-lagoon: #78cdc5;
+    --crm-orchid: #eba6c6;
+    --crm-violet: #b5a8ec;
+    --crm-hue: var(--crm-coral);
+    --crm-accent-strong: color-mix(in oklab, var(--crm-accent) 66%, black);
+    --crm-accent-soft: color-mix(in oklab, var(--crm-coral) 16%, white);
+    --crm-canvas: color-mix(in oklab, var(--crm-coral) 2%, #faf9f8);
     --crm-panel: #ffffff;
-    --crm-sunken: #f3fafd;
-    --crm-line: #d5e6f0;
-    --crm-control: #8b95a4;
-    --crm-ink: #141b2b;
-    --crm-soft: #4f5a6d;
-    --crm-faint: #626c7e;
-    --crm-ok: #0f6b46;
-    --crm-ok-soft: #e5f4ec;
+    --crm-sunken: color-mix(in oklab, var(--crm-deep) 4%, white);
+    --crm-line: color-mix(in oklab, var(--crm-deep) 10%, white);
+    --crm-control: color-mix(in oklab, var(--crm-deep) 52%, white);
+    --crm-ink: var(--crm-deep);
+    --crm-soft: color-mix(in oklab, var(--crm-deep) 78%, white);
+    --crm-faint: color-mix(in oklab, var(--crm-deep) 68%, white);
+    --crm-ok: #0c6a45;
+    --crm-ok-soft: #e4f5ec;
     --crm-warn: #855000;
-    --crm-warn-soft: #fdf1dc;
-    --crm-bad: #b3261e;
-    --crm-bad-soft: #fcebe9;
-    --color-navy: var(--crm-accent);
-    --font-display: 'Manrope', system-ui, sans-serif;
-    background: var(--crm-canvas);
+    --crm-warn-soft: #fdf2de;
+    --crm-bad: #b0124a;
+    --crm-bad-soft: #fde6ee;
+
+    /* Depth: resting card, hovered card, and anything floating over the page. */
+    --crm-shade: var(--crm-deep);
+    --crm-shadow-card:
+      0 0 0 1px color-mix(in oklab, var(--crm-shade) 5%, transparent),
+      0 1px 2px color-mix(in oklab, var(--crm-shade) 5%, transparent),
+      0 8px 24px -10px color-mix(in oklab, var(--crm-shade) 14%, transparent);
+    --crm-shadow-lift:
+      0 0 0 1px color-mix(in oklab, var(--crm-shade) 9%, transparent),
+      0 2px 4px color-mix(in oklab, var(--crm-shade) 5%, transparent),
+      0 20px 40px -14px color-mix(in oklab, var(--crm-shade) 26%, transparent);
+    --crm-shadow-float:
+      0 0 0 1px color-mix(in oklab, var(--crm-shade) 7%, transparent),
+      0 32px 80px -16px color-mix(in oklab, var(--crm-shade) 38%, transparent);
+
+    --crm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --color-navy: var(--crm-accent-strong);
+    --font-display: var(--crm-font-display, 'Bricolage Grotesque', system-ui, sans-serif);
+    --font-body: var(--crm-font-body, 'Geist', system-ui, sans-serif);
+
+    font-family: var(--font-body);
+    letter-spacing: -0.006em;
     color: var(--crm-ink);
+    background:
+      radial-gradient(48rem 34rem at 20% 110%, color-mix(in oklab, var(--crm-violet) 10%, transparent), transparent 70%),
+      radial-gradient(40rem 30rem at 105% 90%, color-mix(in oklab, var(--crm-lagoon) 8%, transparent), transparent 70%),
+      var(--crm-canvas);
+    background-attachment: fixed;
+  }
+
+  .desk h1,
+  .desk h2,
+  .desk .crm-figure {
+    font-family: var(--font-display);
+    letter-spacing: -0.022em;
+  }
+  .desk .crm-figure {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* One colour per stage, always shown with the stage name. */
+  .desk { --stage: #6f6880; }
+  .desk [data-stage='New'] { --stage: #ea4f1c; }
+  .desk [data-stage='Contacted'] { --stage: #0a94a0; }
+  .desk [data-stage='Qualifying'] { --stage: #7d4fe3; }
+  .desk [data-stage='Quoted'] { --stage: #c47d00; }
+  .desk [data-stage='Holding'] { --stage: #d43f93; }
+  .desk [data-stage='Booked'] { --stage: #0f9a57; }
+  .desk [data-stage='Traveling'] { --stage: #2f7fe0; }
+  .desk [data-stage='Completed'] { --stage: #6f6880; }
+  .desk [data-stage='Lost'] { --stage: #b0124a; }
+  .desk [data-stage='Cancelled'] { --stage: #8d5a6e; }
+
+  /* A bright hue for a page, a figure or a person. Text on it is always the deep colour. */
+  .desk [data-hue='coral'] { --crm-hue: var(--crm-coral); }
+  .desk [data-hue='mango'] { --crm-hue: var(--crm-mango); }
+  .desk [data-hue='leaf'] { --crm-hue: var(--crm-leaf); }
+  .desk [data-hue='lagoon'] { --crm-hue: var(--crm-lagoon); }
+  .desk [data-hue='orchid'] { --crm-hue: var(--crm-orchid); }
+  .desk [data-hue='violet'] { --crm-hue: var(--crm-violet); }
+  .desk .crm-bright {
+    background: linear-gradient(150deg, color-mix(in oklab, var(--crm-hue) 80%, white), var(--crm-hue) 80%);
+    color: var(--crm-deep);
+  }
+  /* Between a tint and a full fill, for initials and small labels. */
+  .desk .crm-soft-hue {
+    background: color-mix(in oklab, var(--crm-hue) 48%, white);
+    color: var(--crm-deep);
+  }
+  .desk .crm-tint {
+    background: color-mix(in oklab, var(--crm-hue) 20%, white);
+    color: var(--crm-deep);
+  }
+  /* The light behind the page changes with the page. */
+  .desk .crm-glow {
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--crm-hue) 20%, transparent), transparent);
+    transition: --crm-hue 700ms var(--crm-ease);
+  }
+  .desk .crm-stage-bar {
+    background: color-mix(in oklab, var(--stage) 78%, #8a8496);
+  }
+  .desk .crm-stage {
+    background: color-mix(in oklab, var(--stage) 10%, white);
+    color: color-mix(in oklab, var(--stage) 62%, black);
   }
 
   .desk .crm-select {
@@ -182,37 +284,121 @@
     background-repeat: no-repeat;
   }
 
+  /* Filled buttons catch a little light along the top edge. */
+  .desk .crm-solid {
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.1), transparent 70%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 1px 2px color-mix(in oklab, var(--crm-shade) 24%, transparent),
+      0 6px 16px -6px color-mix(in oklab, var(--crm-solid, var(--crm-accent)) 55%, transparent);
+  }
+
+  /* The top bar fades into the page instead of ending in a line. */
+  .desk .crm-veil::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1rem;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(to bottom, color-mix(in oklab, var(--crm-canvas) 70%, transparent) 35%, transparent);
+    backdrop-filter: blur(14px);
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+  }
+
+  .desk .crm-lift {
+    transition: transform 260ms var(--crm-ease), box-shadow 260ms var(--crm-ease);
+  }
+  @media (hover: hover) {
+    .desk .crm-lift:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--crm-shadow-lift);
+    }
+  }
+
+  /* Entrances. Children of .crm-stagger arrive one after another. */
+  .desk .crm-in,
+  .desk .crm-stagger > * {
+    animation: crm-in 460ms var(--crm-ease) backwards;
+  }
+  .desk .crm-stagger > :nth-child(2) { animation-delay: 45ms; }
+  .desk .crm-stagger > :nth-child(3) { animation-delay: 90ms; }
+  .desk .crm-stagger > :nth-child(4) { animation-delay: 135ms; }
+  .desk .crm-stagger > :nth-child(5) { animation-delay: 180ms; }
+  .desk .crm-stagger > :nth-child(6) { animation-delay: 225ms; }
+  .desk .crm-stagger > :nth-child(n + 7) { animation-delay: 260ms; }
+  .desk .crm-grow {
+    transform-origin: left;
+    animation: crm-grow 800ms var(--crm-ease) 160ms backwards;
+  }
+  .desk .crm-shimmer {
+    background: linear-gradient(100deg, var(--crm-line) 35%, color-mix(in oklab, var(--crm-line) 40%, white) 50%, var(--crm-line) 65%) 0 0 / 220% 100%;
+    animation: crm-shimmer 1.5s linear infinite;
+  }
+  .desk .crm-ping::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: inherit;
+    animation: crm-ping 2.4s var(--crm-ease) infinite;
+  }
+  .desk .crm-drift {
+    animation: crm-drift 8s ease-in-out infinite;
+  }
+
   .desk dialog {
     color: inherit;
     max-width: none;
     max-height: none;
   }
   .desk dialog::backdrop {
-    background: rgb(20 27 43 / 0.42);
-    animation: crm-fade 160ms ease-out;
+    background: color-mix(in oklab, var(--crm-shade) 36%, transparent);
+    backdrop-filter: blur(3px);
+    animation: crm-fade 200ms ease-out;
   }
   .desk .crm-drawer[open] {
-    animation: crm-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: crm-slide 380ms var(--crm-ease);
   }
   .desk .crm-modal[open],
   .desk .crm-pop {
-    animation: crm-rise 160ms ease-out;
+    animation: crm-rise 240ms var(--crm-ease);
   }
   @keyframes crm-fade {
     from { opacity: 0; }
   }
+  @keyframes crm-in {
+    from { transform: translateY(12px); opacity: 0; }
+  }
+  @keyframes crm-grow {
+    from { transform: scaleX(0); }
+  }
   @keyframes crm-slide {
-    from { transform: translateX(32px); opacity: 0; }
+    from { transform: translateX(56px); opacity: 0; }
   }
   @keyframes crm-rise {
-    from { transform: translateY(6px); opacity: 0; }
+    from { transform: translateY(8px) scale(0.97); opacity: 0; }
+  }
+  @keyframes crm-shimmer {
+    from { background-position: 120% 0; }
+    to { background-position: -100% 0; }
+  }
+  @keyframes crm-ping {
+    from { transform: scale(1); opacity: 0.55; }
+    60%, to { transform: scale(2.6); opacity: 0; }
+  }
+  @keyframes crm-drift {
+    50% { transform: translateY(-10px); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .desk dialog::backdrop,
-    .desk .crm-drawer[open],
-    .desk .crm-modal[open],
-    .desk .crm-pop {
-      animation: none;
+    .desk *,
+    .desk *::after,
+    .desk dialog::backdrop {
+      animation: none !important;
+    }
+    .desk .crm-lift,
+    .desk .crm-lift:hover {
+      transform: none;
+      transition: none;
     }
   }
 

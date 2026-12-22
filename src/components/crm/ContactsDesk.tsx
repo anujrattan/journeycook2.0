@@ -1,9 +1,10 @@
-import { ChevronRight, Download, FilePlus2, Mail, MessageCircle, Phone, SearchX, Users } from 'lucide-react'
+import { ChevronRight, Download, FilePlus2, Mail, MessageCircle, SearchX, Users } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import { buildContacts, leadForNewTrip, tripsFor, type DeskContact } from '../../../shared/contacts'
 import { TRIP_STATUSES } from '../../../shared/journey'
 import { CUSTOMER_DOC_KINDS } from '../../../shared/travelerAccount'
+import { brand } from '../../config/brand'
 import {
   copyContactDocumentToTrip,
   DeskMustChangePassword,
@@ -57,17 +58,17 @@ export function ContactsDesk({
 
   return (
     <>
-      <PageHead title="Contacts" hint="Customers from enquiries and website portal sign-ups.">
+      <PageHead page="contacts" title="Contacts">
         <FilterBar query={query} placeholder="Search name, email or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
         {visible.length > 0 ? (
           <Button onClick={() => downloadContactsCsv(visible, leads, `contacts-${todayYmd()}.csv`)}>
             <Download className="size-4" aria-hidden />
-            Export CSV
+            Export
           </Button>
         ) : null}
       </PageHead>
 
-      <Panel className="mt-6 overflow-hidden">
+      <Panel className="crm-in mt-6 overflow-hidden">
         {visible.length === 0 ? (
           <EmptyState
             icon={needle ? <SearchX aria-hidden /> : <Users aria-hidden />}
@@ -80,24 +81,24 @@ export function ContactsDesk({
           <>
             <table className="hidden w-full table-fixed text-left text-sm md:table">
               <caption className="sr-only">Contacts</caption>
-              <thead className="h-10 border-b border-crm-line bg-crm-canvas text-[13px] text-crm-soft">
+              <thead className="h-11 border-b border-crm-line text-[13px] text-crm-faint">
                 <tr>
-                  <th scope="col" className="w-[32%] pl-5 font-semibold">Name</th>
-                  <th scope="col" className="px-3 font-semibold">Email</th>
-                  <th scope="col" className="w-44 px-3 font-semibold">Phone</th>
-                  <th scope="col" className="w-28 px-3 font-semibold">Enquiries</th>
-                  <th scope="col" className="w-24 px-3 font-semibold">Trips</th>
+                  <th scope="col" className="w-[32%] pl-5 font-medium">Name</th>
+                  <th scope="col" className="px-3 font-medium">Email</th>
+                  <th scope="col" className="w-44 px-3 font-medium">Phone</th>
+                  <th scope="col" className="w-28 px-3 font-medium">Enquiries</th>
+                  <th scope="col" className="w-24 px-3 font-medium">Trips</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.slice(0, limit).map((contact) => (
-                  <tr key={contact.email} onClick={() => onSelect(contact.email)} className="cursor-pointer border-b border-crm-line transition-colors duration-100 last:border-b-0 hover:bg-crm-canvas">
+                  <tr key={contact.email} onClick={() => onSelect(contact.email)} className="cursor-pointer border-b border-crm-line/70 transition-colors duration-200 last:border-b-0 hover:bg-crm-sunken">
                     <td className="py-3 pr-3 pl-5">
                       <div className="flex items-center gap-3">
                         <Avatar name={contact.name} />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <button type="button" className="block max-w-full cursor-pointer truncate font-semibold hover:text-crm-accent" onClick={(event) => {
+                            <button type="button" className="block max-w-full cursor-pointer truncate font-medium transition-colors hover:text-crm-accent-strong" onClick={(event) => {
                               event.stopPropagation()
                               onSelect(contact.email)
                             }}>
@@ -124,7 +125,7 @@ export function ContactsDesk({
                     <Avatar name={contact.name} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
-                        <span className="block truncate text-[15px] font-bold">{contact.name}</span>
+                        <span className="block truncate text-[15px] font-semibold">{contact.name}</span>
                         {contact.hasAccount ? <Badge tone="accent">{contact.isDemo ? 'Demo' : 'Portal'}</Badge> : null}
                       </span>
                       <span className="block truncate text-sm text-crm-soft">{contact.phone || contact.email}</span>
@@ -193,7 +194,7 @@ function ContactDrawer({
   const enquiries = leads.filter((lead) => (lead.email ?? '').trim().toLowerCase() === contact.email)
   const target = leadForNewTrip(leads, contact.email)
   const firstWord = contact.name.split(' ')[0] || contact.name
-  const whatsapp = contact.phone ? whatsappHref(contact.phone, `Hi ${firstWord}, reaching out from JourneyCook regarding your trip.`) : null
+  const whatsapp = contact.phone ? whatsappHref(contact.phone, `Hi ${firstWord}, reaching out from ${brand.name} regarding your trip.`) : null
   const activeTripId = targetTripId || trips[0]?.lead.id || ''
 
   useEffect(() => {
@@ -296,18 +297,12 @@ function ContactDrawer({
     >
       <div className="flex flex-wrap gap-2">
         {whatsapp ? (
-          <ButtonLink href={whatsapp} target="_blank" rel="noreferrer">
+          <ButtonLink href={whatsapp} target="_blank" rel="noreferrer" variant="whatsapp">
             <MessageCircle className="size-4" aria-hidden />
             WhatsApp
           </ButtonLink>
         ) : null}
-        {contact.phone ? (
-          <ButtonLink href={`tel:${contact.phone}`}>
-            <Phone className="size-4" aria-hidden />
-            Call
-          </ButtonLink>
-        ) : null}
-        <ButtonLink href={`mailto:${contact.email}`}>
+        <ButtonLink href={`mailto:${contact.email}`} variant="email">
           <Mail className="size-4" aria-hidden />
           Email
         </ButtonLink>
@@ -316,9 +311,9 @@ function ContactDrawer({
         {[contact.phone, contact.email].filter(Boolean).join(' · ')}
       </p>
 
-      <section className="mt-7 border-t border-crm-line pt-6">
+      <section className="mt-8">
         <div className="flex items-center justify-between gap-4">
-          <h3 className="text-[15px] font-bold">Trips</h3>
+          <h3 className="text-[15px] font-semibold">Trips</h3>
           <Button busy={pending} onClick={() => void createTrip()}>
             Create trip
           </Button>
@@ -329,12 +324,12 @@ function ContactDrawer({
           </div>
         ) : null}
         {trips.length === 0 ? (
-          <p className="mt-3 text-sm text-crm-soft">No trips yet. Create one to build an itinerary and quote.</p>
+          <p className="mt-3 text-sm text-crm-soft">No trips yet.</p>
         ) : (
           <ul className="mt-3 grid gap-2">
             {trips.map(({ lead, booking }) => (
               <li key={lead.id}>
-                <button type="button" onClick={() => onOpenTrip(lead.id)} className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-crm-line px-4 py-3 text-left transition-colors duration-150 hover:border-crm-control">
+                <button type="button" onClick={() => onOpenTrip(lead.id)} className="flex w-full cursor-pointer items-center gap-3 crm-lift rounded-xl bg-crm-panel px-4 py-3 text-left shadow-crm-card">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{booking.title}</span>
                     <span className="block truncate text-[13px] text-crm-faint">{[booking.destination, lead.desk.owner].filter(Boolean).join(' · ') || 'No destination yet'}</span>
@@ -349,9 +344,9 @@ function ContactDrawer({
       </section>
 
       {contact.hasAccount ? (
-        <section className="mt-7 border-t border-crm-line pt-6">
+        <section className="mt-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[15px] font-bold">Saved documents</h3>
+            <h3 className="text-[15px] font-semibold">Saved documents</h3>
             <Badge>{vaultDocs ? vaultDocs.length : contact.documentCount}</Badge>
           </div>
           {vaultError ? (
@@ -367,7 +362,7 @@ function ContactDrawer({
           {vaultDocs === null ? (
             <p className="mt-3 text-sm text-crm-soft">Loading saved documents…</p>
           ) : vaultDocs.length === 0 ? (
-            <p className="mt-3 text-sm text-crm-soft">No documents uploaded by this traveler yet. Files they add in /dashboard → Documents appear here.</p>
+            <p className="mt-3 text-sm text-crm-soft">No documents uploaded yet.</p>
           ) : (
             <div className="mt-3 grid gap-2">
               {trips.length > 1 ? (
@@ -389,7 +384,7 @@ function ContactDrawer({
                 {vaultDocs.map((doc) => {
                   const label = CUSTOMER_DOC_KINDS.find((k) => k.id === doc.kind)?.label ?? doc.kind
                   return (
-                    <li key={doc.id} className="grid gap-2 rounded-lg border border-crm-line px-3.5 py-3">
+                    <li key={doc.id} className="grid gap-3 rounded-xl bg-crm-panel px-4 py-3.5 shadow-crm-card">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">{label}</p>
                         <p className="truncate text-[13px] text-crm-faint">
@@ -417,15 +412,15 @@ function ContactDrawer({
         </section>
       ) : null}
 
-      <section className="mt-7 border-t border-crm-line pt-6">
-        <h3 className="text-[15px] font-bold">Enquiries</h3>
+      <section className="mt-8">
+        <h3 className="text-[15px] font-semibold">Enquiries</h3>
         {enquiries.length === 0 ? (
-          <p className="mt-3 text-sm text-crm-soft">No website enquiries yet. Trips created here appear live in their /dashboard.</p>
+          <p className="mt-3 text-sm text-crm-soft">No website enquiries yet.</p>
         ) : (
           <ul className="mt-3 grid gap-2">
             {enquiries.map((lead) => (
               <li key={lead.id}>
-                <button type="button" onClick={() => onOpenEnquiry(lead.id)} className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-crm-line px-4 py-2 text-left text-sm font-semibold transition-colors duration-150 hover:border-crm-control">
+                <button type="button" onClick={() => onOpenEnquiry(lead.id)} className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 crm-lift rounded-xl bg-crm-panel px-4 py-2 text-left text-sm font-medium shadow-crm-card">
                   <span className="truncate">{lead.trip.title || lead.trip.ask || 'General enquiry'}</span>
                   <StageBadge status={lead.status} />
                 </button>

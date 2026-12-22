@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { PAYMENT_MODES, type JourneyPayment, type PaymentMode } from '../../../shared/journey'
 import { currencySymbol, cx, money, todayYmd } from '../../lib/crmFormat'
-import { Button, Field, IconButton, Input, Panel, PanelHead, Select } from './ui'
+import { Bar, Button, Field, IconButton, Input, Panel, PanelHead, Select } from './ui'
 
 const MAX_PAYMENTS = 40
 
@@ -54,13 +54,13 @@ export function TripPaymentsPanel({
 
   return (
     <Panel aria-label="Payments">
-      <PanelHead title="Payments" hint="Track total price, received installments and balance due.">
+      <PanelHead title="Payments">
         <Button disabled={payments.length >= MAX_PAYMENTS} onClick={addPayment}>
           <Plus className="size-4" aria-hidden />
           Record payment
         </Button>
       </PanelHead>
-      <div className="grid gap-5 p-5 sm:grid-cols-3">
+      <div className="grid gap-5 px-5 pt-1 pb-5 sm:grid-cols-3">
         <Field label="Total price" htmlFor="pay-total">
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-crm-faint" aria-hidden>
@@ -80,14 +80,14 @@ export function TripPaymentsPanel({
           {quoteAmount !== null && total !== quoteAmount ? (
             <button
               type="button"
-              className="mt-1.5 cursor-pointer text-[13px] font-semibold text-crm-accent underline-offset-4 hover:underline"
+              className="mt-1.5 cursor-pointer text-[13px] font-medium text-crm-accent-strong underline-offset-4 hover:underline"
               onClick={() => onChangeTotal(quoteAmount)}
             >
               Use quote ({money(quoteAmount)})
             </button>
           ) : null}
         </Field>
-        <Field label="Paid" htmlFor="pay-paid" hint={payments.length > 0 ? 'Auto-summed from recorded payments.' : 'Or add a payment row below.'}>
+        <Field label="Paid" htmlFor="pay-paid" hint={payments.length > 0 ? 'Sum of the payments below.' : undefined}>
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-crm-faint" aria-hidden>
               {currencySymbol}
@@ -105,11 +105,12 @@ export function TripPaymentsPanel({
             />
           </div>
         </Field>
-        <div className="rounded-lg bg-crm-sunken px-4 py-3">
-          <p className="text-[13px] font-semibold text-crm-faint">Balance due</p>
-          <p className={cx('mt-1 text-xl font-bold tabular-nums', balance !== null && balance <= 0 ? 'text-crm-ok' : balance !== null && balance > 0 ? 'text-crm-warn' : 'text-crm-soft')}>
+        <div className="rounded-xl bg-crm-sunken px-4 py-3">
+          <p className="text-[13px] text-crm-faint">Balance due</p>
+          <p className={cx('crm-figure mt-1 font-semibold', balance === null ? 'text-base' : 'text-2xl', balance !== null && balance <= 0 ? 'text-crm-ok' : balance !== null && balance > 0 ? 'text-crm-warn' : 'text-crm-soft')}>
             {balance === null ? 'Set total price' : balance <= 0 ? 'Settled' : money(balance)}
           </p>
+          {total ? <Bar tone="ok" share={effectivePaid / total} className="mt-3" /> : null}
         </div>
       </div>
       {payments.length > 0 ? (
@@ -117,6 +118,7 @@ export function TripPaymentsPanel({
           {payments.map((payment, index) => (
             <li key={payment.id} className="grid gap-3 px-4 py-3 sm:px-5 lg:grid-cols-[10.5rem_10rem_10rem_minmax(0,1fr)_auto] lg:items-center">
               <Input
+                quiet
                 type="date"
                 aria-label={`Payment ${index + 1} date`}
                 value={payment.date}
@@ -127,6 +129,7 @@ export function TripPaymentsPanel({
                   {currencySymbol}
                 </span>
                 <Input
+                  quiet
                   type="number"
                   inputMode="numeric"
                   min={1}
@@ -139,6 +142,7 @@ export function TripPaymentsPanel({
                 />
               </div>
               <Select
+                quiet
                 aria-label={`Payment ${index + 1} mode`}
                 value={payment.mode}
                 onChange={(event) => patchPayment(payment.id, { mode: event.target.value as PaymentMode })}
@@ -150,6 +154,7 @@ export function TripPaymentsPanel({
                 ))}
               </Select>
               <Input
+                quiet
                 aria-label={`Payment ${index + 1} note`}
                 placeholder="Reference / note (e.g. UTR or deposit)"
                 maxLength={200}
