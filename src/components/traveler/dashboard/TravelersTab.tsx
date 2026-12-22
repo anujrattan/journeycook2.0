@@ -465,7 +465,7 @@ function TravelerForm({
       </datalist>
 
       {problem ? (
-        <p role="alert" className="rounded-xl bg-accent/10 px-4 py-3 text-sm font-semibold text-accent-dark">
+        <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-semibold text-danger">
           {problem}
         </p>
       ) : null}

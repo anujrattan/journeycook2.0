@@ -275,7 +275,7 @@ export function EnquirePage({
                 />
               </Field>
               {submitError && (
-                <p className="text-sm text-accent-dark" role="alert">
+                <p className="text-sm text-danger" role="alert">
                   {submitError}
                 </p>
               )}
@@ -367,7 +367,7 @@ export function EnquirePage({
                 { icon: ShieldCheck, text: 'Nothing is held or charged until you say yes.' },
               ].map(({ icon: Icon, text }) => (
                 <li key={text} className="flex items-start gap-3 text-white/80">
-                  <Icon className="mt-0.5 size-4 shrink-0 text-[#F3D3B8]" aria-hidden />
+                  <Icon className="mt-0.5 size-4 shrink-0 text-[#7DD3FC]" aria-hidden />
                   {text}
                 </li>
               ))}
@@ -541,7 +541,7 @@ function Field({
       </label>
       {children}
       {error && (
-        <p className="mt-2 text-sm text-accent-dark" role="alert">
+        <p className="mt-2 text-sm text-danger" role="alert">
           {error}
         </p>
       )}

@@ -146,7 +146,7 @@ export function TravelerShell({
                 {item.badge && item.badge > 0 ? (
                   <span
                     className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                      item.highlight ? 'bg-accent text-white' : 'bg-background text-secondary'
+                      item.highlight ? 'bg-danger text-white' : 'bg-background text-secondary'
                     }`}
                   >
                     {item.badge}
@@ -345,7 +345,7 @@ export function TravelerShell({
               <span className="relative">
                 <Icon className={`size-5 ${active ? 'text-accent-dark' : 'text-secondary'}`} aria-hidden />
                 {item.highlight ? (
-                  <span className="absolute -top-1 -right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-4 font-bold text-white ring-2 ring-white">
+                  <span className="absolute -top-1 -right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-4 font-bold text-white ring-2 ring-white">
                     {item.badge}
                     <span className="sr-only"> need your attention</span>
                   </span>

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion'
-import { ArrowUpRight, Pause, Play, Shuffle, Star, X } from 'lucide-react'
+import { ArrowUpRight, Star, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type Ref } from 'react'
 import type { GoogleReview } from '../../data/reviews'
 import { useGoogleReviews } from '../../hooks/useGoogleReviews'
@@ -27,8 +27,9 @@ const slots: { style: CSSProperties; z: number; tilt: number; tail: Tail; from: 
 
 /**
  * Google reviews as speech bubbles orbiting the JourneyCook mark.
- * Each visit shuffles the comments; batches of five swap in on a timer, the way new comments
- * would arrive. Every bubble keeps its real date: the motion is live, the reviews are as written.
+ * Five comments show at a time and swap on their own. Each swap draws a new set, so the
+ * list feels fresh rather than like the next page of the same sequence.
+ * Every bubble keeps its real date: the motion is live, the reviews are as written.
  */
 export function GoogleReviews({
   kicker = 'Reviews',
@@ -43,15 +44,25 @@ export function GoogleReviews({
   const data = useGoogleReviews()
   const reduce = useReducedMotion() ?? false
   const total = data.reviews.length
-  const batches = Math.max(1, Math.ceil(total / BATCH))
   const cycling = total > BATCH
 
-  const [batch, setBatch] = useState(0)
-  const [userPaused, setUserPaused] = useState(false)
+  const [shown, setShown] = useState<GoogleReview[]>([])
+  const [round, setRound] = useState(0)
   const [hovering, setHovering] = useState(false)
   const [inView, setInView] = useState(false)
   const [open, setOpen] = useState<GoogleReview | null>(null)
   const section = useRef<HTMLElement>(null)
+  const seen = useRef<Set<string>>(new Set())
+  const shownRef = useRef<GoogleReview[]>([])
+  shownRef.current = shown
+
+  useEffect(() => {
+    seen.current = new Set()
+    const next = pickFresh(data.reviews, seen.current)
+    next.forEach((review) => seen.current.add(review.id))
+    setShown(next)
+    setRound(0)
+  }, [data.reviews])
 
   // Only run while the section is on screen.
   useEffect(() => {
@@ -62,95 +73,62 @@ export function GoogleReviews({
     return () => observer.disconnect()
   }, [])
 
-  const paused = userPaused || reduce || hovering || !inView || open !== null || !cycling
+  const paused = reduce || hovering || !inView || open !== null || !cycling
   useEffect(() => {
     if (paused) return
     const timer = window.setInterval(() => {
-      if (!document.hidden) setBatch((index) => (index + 1) % batches)
+      if (document.hidden) return
+      const next = pickFresh(data.reviews, seen.current, shownRef.current)
+      next.forEach((review) => seen.current.add(review.id))
+      shownRef.current = next
+      setShown(next)
+      setRound((value) => value + 1)
     }, BATCH_MS)
     return () => window.clearInterval(timer)
-  }, [paused, batches])
-
-  const current = batchAt(data.reviews, batch % batches)
-  const first = total ? (batch % batches) * BATCH + 1 : 0
-  const last = Math.min(first + BATCH - 1, total)
+  }, [paused, data.reviews])
 
   return (
-    <section ref={section} className="relative overflow-hidden bg-[radial-gradient(ellipse_at_50%_58%,#FFFFFF_0%,#F1F7FC_38%,#E2EEF8_72%,#F5F3EF_100%)] py-20 text-primary lg:py-28" aria-labelledby="reviews-title">
+    <section ref={section} className="relative overflow-hidden bg-[radial-gradient(ellipse_at_50%_58%,#FFFFFF_0%,#F1F7FC_38%,#E2EEF8_72%,#F2F7FB_100%)] py-20 text-primary lg:py-28" aria-labelledby="reviews-title">
       <div className="pointer-events-none absolute top-1/3 left-1/2 size-[44rem] -translate-x-1/2 rounded-full bg-brand/10 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute top-[44%] left-1/2 size-[26rem] -translate-x-1/2 rounded-full bg-white blur-3xl" aria-hidden />
 
       <div className={`${wrap} relative`}>
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-          <div id="reviews-title" className="max-w-2xl">
-            <Heading
-              kicker={kicker}
-              title={
-                title ?? (
-                  <>
-                    Rated {data.rating.toFixed(1)} on Google, <span className="accent text-accent-dark">in their own words.</span>
-                  </>
-                )
-              }
-            />
-            <a
-              href={data.mapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-5 inline-flex items-center gap-3 text-sm text-secondary hover:text-primary"
-            >
-              <Stars value={data.rating} />
-              <span>
-                <strong className="font-semibold text-primary">{data.rating.toFixed(1)}</strong> from {data.count} Google reviews
-              </span>
-              <ArrowUpRight className="size-3.5" aria-hidden />
-            </a>
-          </div>
-
-          {total > 0 && (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="mr-1 inline-flex items-center gap-2 text-xs text-secondary">
-                <span className="relative flex size-2">
-                  {!paused && <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand opacity-75" />}
-                  <span className="relative inline-flex size-2 rounded-full bg-brand" />
-                </span>
-                {cycling ? `Comments ${first}–${last} of ${total}` : 'Comments from Google'}
-              </span>
-              {cycling && (
+        <div id="reviews-title" className="max-w-2xl">
+          <Heading
+            kicker={kicker}
+            title={
+              title ?? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setUserPaused((value) => !value)}
-                    aria-pressed={userPaused}
-                    aria-label={userPaused ? 'Play the comments' : 'Pause the comments'}
-                    className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-primary/15 bg-white text-primary transition-colors hover:border-primary/40"
-                  >
-                    {userPaused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBatch((index) => (index + 1) % batches)}
-                    className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-primary/15 bg-white px-4 text-sm font-medium text-primary transition-colors hover:border-primary/40"
-                  >
-                    <Shuffle className="size-4" aria-hidden /> Next five
-                  </button>
+                  Rated {data.rating.toFixed(1)} on Google, <span className="accent text-accent-dark">in their own words.</span>
                 </>
-              )}
-            </div>
-          )}
+              )
+            }
+          />
+          <a
+            href={data.mapsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-5 inline-flex items-center gap-3 text-sm text-secondary hover:text-primary"
+          >
+            <Stars value={data.rating} />
+            <span>
+              <strong className="font-semibold text-primary">{data.rating.toFixed(1)}</strong> from {data.count} Google reviews
+            </span>
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </a>
         </div>
 
         {total > 0 ? (
           <>
             <Stage
-              reviews={current}
-              batch={batch}
+              reviews={shown}
+              batch={round}
               reduce={reduce}
               onHover={setHovering}
               onOpen={setOpen}
               centre={<Nucleus rating={data.rating} count={data.count} />}
             />
-            <MobileStack reviews={current.slice(0, 3)} reduce={reduce} onOpen={setOpen} rating={data.rating} count={data.count} />
+            <MobileStack reviews={shown.slice(0, 3)} reduce={reduce} onOpen={setOpen} rating={data.rating} count={data.count} />
           </>
         ) : (
           <EmptyStage rating={data.rating} count={data.count} mapsUrl={data.mapsUrl} summary={summary} />
@@ -162,11 +140,35 @@ export function GoogleReviews({
   )
 }
 
-function batchAt(reviews: GoogleReview[], index: number): GoogleReview[] {
-  const start = index * BATCH
-  const slice = reviews.slice(start, start + BATCH)
-  // A short last batch borrows from the start so all five bubbles stay filled.
-  return reviews.length > BATCH && slice.length < BATCH ? [...slice, ...reviews.slice(0, BATCH - slice.length)] : slice
+/** Fisher–Yates, so each swap is a new mix rather than the next slice of the same order. */
+function shuffle<T>(list: T[]): T[] {
+  const copy = [...list]
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const pick = Math.floor(Math.random() * (index + 1))
+    ;[copy[index], copy[pick]] = [copy[pick], copy[index]]
+  }
+  return copy
+}
+
+/**
+ * Draw up to five comments the visitor has not just seen.
+ * Once every comment has had a turn, the deck is reshuffled, keeping the current five out
+ * of the next draw so the same set does not land twice in a row.
+ */
+function pickFresh(reviews: GoogleReview[], seen: Set<string>, current: GoogleReview[] = []): GoogleReview[] {
+  const want = Math.min(BATCH, reviews.length)
+  if (want === 0) return []
+
+  const currentIds = new Set(current.map((review) => review.id))
+  let pool = reviews.filter((review) => !seen.has(review.id) && !currentIds.has(review.id))
+  if (pool.length < want) {
+    seen.clear()
+    current.forEach((review) => seen.add(review.id))
+    pool = reviews.filter((review) => !currentIds.has(review.id))
+  }
+  if (pool.length < want) pool = reviews.filter((review) => !currentIds.has(review.id))
+  if (pool.length < want) pool = reviews
+  return shuffle(pool).slice(0, want)
 }
 
 // ---------- Wide screens: the 3D stage ----------
@@ -328,7 +330,7 @@ function Atom({
             />
             {/* A short contrail of fading dots behind each plane */}
             {[0.9, 0.6, 0.3].map((lag, dot) => (
-              <circle key={lag} r={3 - dot * 0.7} fill={index === 2 ? '#B86B3F' : '#29ABE2'} opacity={0.55 - dot * 0.15}>
+              <circle key={lag} r={3 - dot * 0.7} fill={index === 2 ? '#2B3990' : '#29ABE2'} opacity={0.55 - dot * 0.15}>
                 {!reduce && (
                   <animateMotion dur={`${orbit.duration}s`} begin={`${orbit.begin - lag * 0.35}s`} repeatCount="indefinite" path={ORBIT_PATH} />
                 )}

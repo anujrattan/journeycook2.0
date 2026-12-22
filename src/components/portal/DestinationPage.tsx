@@ -160,7 +160,7 @@ export function DestinationPage({ slug }: { slug: string }) {
             <ul className="mt-6 grid gap-3">
               {place.places.map((stop) => (
                 <li key={stop.name} className="flex items-start gap-4 rounded-[1.25rem] border border-primary/[0.07] bg-white px-5 py-4">
-                  <MapPin className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-accent-dark" aria-hidden />
                   <span className="min-w-0">
                     <span className="block text-base font-medium text-primary">{stop.name}</span>
                     <span className="mt-0.5 block text-sm text-secondary">{stop.note}</span>
@@ -239,7 +239,7 @@ function Fact({
   return (
     <div className="min-w-0">
       <dt className="flex items-center gap-1.5 text-xs font-medium text-secondary">
-        <Icon className="size-3.5 text-accent" aria-hidden />
+        <Icon className="size-3.5 text-accent-dark" aria-hidden />
         {label}
       </dt>
       <dd className="mt-1 text-[15px] font-medium text-primary">{value}</dd>
@@ -261,7 +261,7 @@ function SeasonGrid({ place }: { place: Destination }) {
                 level === 'best'
                   ? 'bg-ink text-white'
                   : level === 'good'
-                    ? 'bg-[#F3D3B8] text-ink'
+                    ? 'bg-[#7DD3FC] text-ink'
                     : 'bg-white text-muted'
               }`}
             >

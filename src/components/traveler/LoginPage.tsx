@@ -125,7 +125,7 @@ export function LoginPage({ verified, next }: { verified: boolean; next: string 
           ) : null}
 
           {error ? (
-            <div role="alert" className="mt-5 rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent-dark">
+            <div role="alert" className="mt-5 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
               <p>{error}</p>
               {needsResend ? (
                 <button
@@ -283,7 +283,7 @@ export function LoginPage({ verified, next }: { verified: boolean; next: string 
         ) : null}
         <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/40 to-ink/15" />
         <div className="relative flex h-full flex-col justify-end p-14 text-white">
-          <p className="text-xs font-semibold tracking-[0.18em] text-[#F3D3B8] uppercase">One place for every holiday</p>
+          <p className="text-xs font-semibold tracking-[0.18em] text-[#7DD3FC] uppercase">One place for every holiday</p>
           <p className="mt-4 max-w-md font-display text-5xl leading-[1.05]">
             Your routes, quotes, payments, and vouchers together.
           </p>

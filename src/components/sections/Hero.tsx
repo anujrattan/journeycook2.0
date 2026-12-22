@@ -176,7 +176,7 @@ export function Hero() {
         {/* 3 stacked images — no individual dark overlay so they appear vivid */}
         <div
           className="grid h-full grid-rows-3"
-          style={{ gap: '3px', background: '#F5F3EF' }}
+          style={{ gap: '3px', background: '#F2F7FB' }}
         >
           {heroImages.map((img, i) => (
             <motion.div

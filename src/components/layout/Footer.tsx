@@ -9,55 +9,59 @@ export function Footer() {
 
   return (
     <footer className="bg-ink text-white">
-      <div className={`${wrap} pt-20 pb-10 lg:pt-24`}>
-        <div className="flex flex-col gap-8 border-b border-white/10 pb-14 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-xl">
-            <span className="inline-flex rounded-2xl bg-white px-5 py-3">
+      <div className={`${wrap} pt-20 lg:pt-24`}>
+        <div className="border-b border-white/10 pb-14">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
+            <span className="inline-flex shrink-0 self-start rounded-2xl bg-white px-5 py-3">
               <img src="/assets/logos/JC - No bg.png" alt="JourneyCook" width={801} height={311} className="h-14 w-auto object-contain" />
             </span>
-            <p className="mt-6 font-display text-4xl leading-tight lg:text-5xl">
-              Holidays planned by people, <span className="italic text-[#F3D3B8]">priced in the open.</span>
+            <p className="font-display text-4xl leading-tight lg:text-5xl">
+              Holidays planned by people, <span className="italic text-[#7DD3FC]">priced in the open.</span>
             </p>
           </div>
-          <Link
-            href="/enquire"
-            className="inline-flex min-h-14 items-center gap-2 self-start rounded-full bg-white px-7 text-sm font-semibold text-ink transition-colors hover:bg-sand lg:self-auto"
-          >
-            Plan my trip <ArrowRight className="size-4" aria-hidden />
-          </Link>
+          <div className="mt-10 flex lg:justify-end">
+            <Link
+              href="/enquire"
+              className="inline-flex min-h-14 items-center gap-2 rounded-full bg-white px-7 text-sm font-semibold text-ink transition-colors hover:bg-sand"
+            >
+              Plan my trip <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </div>
         </div>
+      </div>
 
-        <div className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-5">
-          {destinationGroups.map((group) => (
-            <FooterColumn key={group.id} title={group.title}>
-              {destinations
-                .filter((place) => place.group === group.id)
-                .map((place) => (
-                  <FooterLink key={place.slug} href={`/destinations/${place.slug}`}>
-                    {place.name}
-                  </FooterLink>
-                ))}
-            </FooterColumn>
+      <div className="grid w-full gap-10 px-6 py-14 sm:grid-cols-2 lg:grid-cols-4 lg:px-10 xl:px-16">
+        {destinationGroups.map((group) => (
+          <FooterColumn key={group.id} title={group.title}>
+            {destinations
+              .filter((place) => place.group === group.id)
+              .map((place) => (
+                <FooterLink key={place.slug} href={`/destinations/${place.slug}`}>
+                  {place.name}
+                </FooterLink>
+              ))}
+          </FooterColumn>
+        ))}
+        <FooterColumn title="Popular trips">
+          {listed.map((item) => (
+            <FooterLink key={item.slug} href={`/packages/${item.slug}`}>
+              {item.title}
+            </FooterLink>
           ))}
-          <FooterColumn title="Popular trips">
-            {listed.map((item) => (
-              <FooterLink key={item.slug} href={`/packages/${item.slug}`}>
-                {item.title}
-              </FooterLink>
-            ))}
-          </FooterColumn>
-          <FooterColumn title="The desk">
-            <FooterLink href="/packages">All trips</FooterLink>
-            <FooterLink href="/cruises">Cruises</FooterLink>
-            <FooterLink href="/destinations">All destinations</FooterLink>
-            <FooterLink href="/destinations?entry=easy">Visa-free for Indians</FooterLink>
-            <FooterLink href="/offers">Offers</FooterLink>
-            <FooterLink href="/groups">Groups and corporate</FooterLink>
-            <FooterLink href="/enquire">Ask the desk</FooterLink>
-            <FooterLink href="/trips">Your trips</FooterLink>
-          </FooterColumn>
-        </div>
+        </FooterColumn>
+        <FooterColumn title="The desk">
+          <FooterLink href="/packages">All trips</FooterLink>
+          <FooterLink href="/cruises">Cruises</FooterLink>
+          <FooterLink href="/destinations">All destinations</FooterLink>
+          <FooterLink href="/destinations?entry=easy">Visa-free for Indians</FooterLink>
+          <FooterLink href="/offers">Offers</FooterLink>
+          <FooterLink href="/groups">Groups and corporate</FooterLink>
+          <FooterLink href="/enquire">Ask the desk</FooterLink>
+          <FooterLink href="/trips">Your trips</FooterLink>
+        </FooterColumn>
+      </div>
 
+      <div className={`${wrap} pb-10`}>
         <div className="flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-3">
             <img src="/assets/logos/journeycook-mark-256.jpg" alt="" width={28} height={28} className="size-7 rounded-full" />

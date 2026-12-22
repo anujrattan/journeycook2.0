@@ -161,7 +161,7 @@ export function TripsPage({ token }: { token: string }) {
                 </button>
               </form>
             )}
-            {error ? <p className="mt-4 text-sm text-accent-dark">{error}</p> : null}
+            {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
           </div>
         ) : null}
         {email && !trips ? <p className="text-sm text-secondary">Opening your trips…</p> : null}
@@ -186,7 +186,7 @@ export function TripsPage({ token }: { token: string }) {
                   {trip.end ? ` to ${longDate(trip.end)}` : ''}
                 </p>
               ) : null}
-              {error ? <p className="mt-3 text-sm text-accent-dark">{error}</p> : null}
+              {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
             </header>
             {trips && trips.length > 1 ? (
               <label className="text-sm font-semibold text-primary" htmlFor="which-trip">

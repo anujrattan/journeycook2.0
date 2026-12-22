@@ -125,7 +125,7 @@ export function PackagePage({ slug }: { slug: string }) {
             {item.title}
           </h1>
           <p className="mt-4 flex flex-wrap items-center gap-x-2 text-base text-white/85 sm:text-lg">
-            <MapPin className="size-4 text-[#F3D3B8]" aria-hidden />
+            <MapPin className="size-4 text-[#7DD3FC]" aria-hidden />
             {routeLine(item).split(' > ').map((stop, index, all) => (
               <span key={stop} className="inline-flex items-center gap-2">
                 {stop}
@@ -223,7 +223,7 @@ export function PackagePage({ slug }: { slug: string }) {
                 <img src={place.image.replace('w=1800', 'w=1400')} alt="" className="photo-zoom absolute inset-0 h-full w-full object-cover opacity-60" loading="lazy" />
                 <span className="absolute inset-0 bg-gradient-to-r from-ink via-ink/60 to-transparent" aria-hidden />
                 <span className="relative max-w-md">
-                  <span className="block text-xs font-semibold tracking-[0.18em] text-[#F3D3B8] uppercase">Know before you go</span>
+                  <span className="block text-xs font-semibold tracking-[0.18em] text-[#7DD3FC] uppercase">Know before you go</span>
                   <span className="mt-2 block font-display text-4xl leading-tight">{place.name} guide</span>
                   <span className="mt-2 block text-sm text-white/80">Best months, where to land, visa, and what is worth doing.</span>
                   <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold">
@@ -292,10 +292,10 @@ export function PackagePage({ slug }: { slug: string }) {
               </button>
               <ul className="grid gap-2 border-t border-subtle pt-4 text-[13px] text-secondary">
                 <li className="flex items-center gap-2">
-                  <Clock3 className="size-3.5 text-accent" aria-hidden /> A written plan, usually within 6 hours
+                  <Clock3 className="size-3.5 text-accent-dark" aria-hidden /> A written plan, usually within 6 hours
                 </li>
                 <li className="flex items-center gap-2">
-                  <ShieldCheck className="size-3.5 text-accent" aria-hidden /> Nothing is held or charged to ask
+                  <ShieldCheck className="size-3.5 text-accent-dark" aria-hidden /> Nothing is held or charged to ask
                 </li>
               </ul>
             </form>
@@ -339,7 +339,7 @@ function Pill({ children, accent = false }: { children: ReactNode; accent?: bool
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold backdrop-blur ${
-        accent ? 'bg-[#F3D3B8] text-ink' : 'bg-white/15 text-white ring-1 ring-white/25'
+        accent ? 'bg-[#7DD3FC] text-ink' : 'bg-white/15 text-white ring-1 ring-white/25'
       }`}
     >
       {children}
@@ -351,7 +351,7 @@ function Fact({ icon: Icon, label, value }: { icon: typeof Clock3; label: string
   return (
     <div className="bg-white px-5 py-5">
       <dt className="flex items-center gap-1.5 text-xs font-semibold text-secondary">
-        <Icon className="size-3.5 text-accent" aria-hidden />
+        <Icon className="size-3.5 text-accent-dark" aria-hidden />
         {label}
       </dt>
       <dd className="mt-1.5 text-sm font-semibold text-primary">{value}</dd>

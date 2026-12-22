@@ -97,7 +97,7 @@ export function CorePillars() {
                   <button
                     type="button"
                     onClick={() => scrollToSection('#intake')}
-                    className="group/cta inline-flex items-center gap-2 font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-accent transition-colors hover:text-accent-dark"
+                    className="group/cta inline-flex items-center gap-2 font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-accent-dark transition-colors hover:text-navy"
                   >
                     {pillar.cta}
                     <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/cta:translate-x-1" />

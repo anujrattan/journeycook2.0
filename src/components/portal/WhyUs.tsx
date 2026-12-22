@@ -49,7 +49,7 @@ export function WhyUs() {
               kicker="Why JourneyCook"
               title={
                 <>
-                  A travel desk, <span className="italic text-[#F3D3B8]">not a booking engine.</span>
+                  A travel desk, <span className="italic text-[#7DD3FC]">not a booking engine.</span>
                 </>
               }
             />
@@ -66,7 +66,7 @@ export function WhyUs() {
               <li key={row.topic} className="rounded-[1.5rem] bg-white/[0.05] p-5 ring-1 ring-white/10">
                 <p className="text-xs font-semibold tracking-[0.14em] text-white/50 uppercase">{row.topic}</p>
                 <p className="mt-3 flex items-start gap-2 text-[15px] font-medium text-white">
-                  <Check className="mt-0.5 size-4 shrink-0 text-[#F3D3B8]" aria-hidden />
+                  <Check className="mt-0.5 size-4 shrink-0 text-[#7DD3FC]" aria-hidden />
                   <span>
                     <span className="sr-only">JourneyCook: </span>
                     {row.us}
@@ -120,7 +120,7 @@ export function WhyUs() {
                     </td>
                     <td className="bg-white/[0.07] px-6 py-5 font-medium text-white">
                       <span className="flex items-start gap-2">
-                        <Check className="mt-0.5 size-4 shrink-0 text-[#F3D3B8]" aria-hidden />
+                        <Check className="mt-0.5 size-4 shrink-0 text-[#7DD3FC]" aria-hidden />
                         {row.us}
                       </span>
                     </td>

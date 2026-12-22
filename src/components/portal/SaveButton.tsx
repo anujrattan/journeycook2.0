@@ -51,7 +51,7 @@ export function SaveButton({
         onClick={(event) => void onClick(event)}
         className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors disabled:opacity-60 ${
           isSaved
-            ? 'bg-[#F3D3B8] text-ink'
+            ? 'bg-[#7DD3FC] text-ink'
             : 'bg-white/90 text-ink ring-1 ring-primary/10 backdrop-blur hover:bg-white'
         } ${className}`}
       >

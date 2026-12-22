@@ -45,7 +45,7 @@ export function Heading({
 }) {
   return (
     <>
-      <p className={light ? 'text-xs font-semibold tracking-[0.18em] text-[#F3D3B8] uppercase' : kickerClass}>{kicker}</p>
+      <p className={light ? 'text-xs font-semibold tracking-[0.18em] text-[#7DD3FC] uppercase' : kickerClass}>{kicker}</p>
       <h2 className={`mt-4 ${titleClass} ${light ? '!text-white' : ''}`}>{title}</h2>
       {lede && (
         <p className={`mt-4 max-w-xl text-[15px] leading-relaxed ${light ? 'text-white/75' : 'text-secondary'}`}>{lede}</p>

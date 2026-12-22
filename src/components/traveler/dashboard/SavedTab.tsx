@@ -260,7 +260,7 @@ export function SavedTab({
       {compareSlugs.length > 0 ? (
         <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 px-4 pb-3 lg:bottom-6 lg:left-64 lg:pb-0">
           <div className="mx-auto flex max-w-xl items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-white shadow-[0_18px_44px_rgba(11,20,38,0.3)]">
-            <Bookmark className="size-4 shrink-0 text-[#F3D3B8]" aria-hidden />
+            <Bookmark className="size-4 shrink-0 text-[#7DD3FC]" aria-hidden />
             <p className="flex-1 text-sm">
               <span className="font-semibold">{compareSlugs.length} of 3</span> selected
               {compareSlugs.length < 2 ? <span className="text-white/70"> · pick one more</span> : null}

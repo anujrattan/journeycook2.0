@@ -4,16 +4,16 @@
   JourneyCook Brand Colors — Light Theme
   ──────────────────────────────────────
   Navy  #2B3990  — logo, structure, CTAs
-  Cyan  #29ABE2  — logo highlight, cool accent
-  Copper #B86B3F — warm contrast accent (editorial, eyebrows, highlights)
+  Cyan  #29ABE2  — logo highlight, travel accent
+  Lagoon #0B6E99 — accent text on light surfaces
 */
 
 @theme {
   /* ── Light backgrounds (warm-neutral base) ─────────────────── */
-  --color-background: #F5F3EF;   /* soft warm gray page bg        */
+  --color-background: #F2F7FB;   /* cool sky page bg              */
   --color-surface:    #FFFFFF;   /* pure white section bg         */
   --color-card:       #FFFFFF;   /* card bg                       */
-  --color-card-hover: #F5EDE6;   /* warm card hover               */
+  --color-card-hover: #E5F4FB;   /* cyan card hover               */
 
   /* ── Text — dark navy tones ─────────────────────────────────── */
   --color-primary:   #0B1426;    /* near-black navy — headlines   */
@@ -26,20 +26,22 @@
   --color-navy:        #2B3990;  /* JourneyCook dark navy         */
   --color-navy-light:  #3D50B8;
 
-  /* ── Warm contrast accent ───────────────────────────────────── */
-  --color-accent:       #B86B3F;  /* copper — contrasts cool blues */
-  --color-accent-light: #D48B62;
-  --color-accent-dark:  #8F5230;
+  /* ── Travel accent, drawn from the logo cyan ────────────────── */
+  --color-accent:       #29ABE2;
+  --color-accent-light: #52C7F5;
+  --color-accent-dark:  #0B6E99;
+  --color-danger:       #C2362F;
+  --color-danger-soft:  #FDECEC;
 
-  /* Aliases: bronze = warm accent, emerald = cyan */
-  --color-bronze:       #B86B3F;
-  --color-bronze-light: #D48B62;
+  /* Aliases kept for older class names */
+  --color-bronze:       #29ABE2;
+  --color-bronze-light: #52C7F5;
   --color-emerald:      #29ABE2;
 
   /* ── Ink: deep navy-black for premium dark sections ────────── */
   --color-ink:       #0E1726;
   --color-ink-soft:  #17233A;
-  --color-sand:      #EDE7DE;
+  --color-sand:      #E3F4FB;
 
   /* ── Fonts: Instrument Serif for display, Instrument Sans for the nav, Manrope for reading ─ */
   --font-display: 'Instrument Serif', 'Times New Roman', serif;
@@ -152,11 +154,11 @@
     --crm-accent: #2b3990;
     --crm-on-accent: #ffffff;
     --crm-accent-strong: color-mix(in oklab, var(--crm-accent) 84%, black);
-    --crm-accent-soft: color-mix(in oklab, var(--crm-accent) 9%, white);
-    --crm-canvas: #f5f6f8;
+    --crm-accent-soft: #e5f6fd;
+    --crm-canvas: #e7f4fb;
     --crm-panel: #ffffff;
-    --crm-sunken: #eff1f4;
-    --crm-line: #e2e6ec;
+    --crm-sunken: #f3fafd;
+    --crm-line: #d5e6f0;
     --crm-control: #8b95a4;
     --crm-ink: #141b2b;
     --crm-soft: #4f5a6d;
@@ -243,13 +245,13 @@
   }
 
   ::selection {
-    background-color: rgba(184, 107, 63, 0.22);
+    background-color: rgba(41, 171, 226, 0.22);
     color: #0B1426;
   }
 
   /* Scrollbar — light theme */
   ::-webkit-scrollbar       { width: 5px; }
-  ::-webkit-scrollbar-track { background: #F5F3EF; }
+  ::-webkit-scrollbar-track { background: #F2F7FB; }
   ::-webkit-scrollbar-thumb {
     background: rgba(43, 57, 144, 0.22);
     border-radius: 99px;
@@ -311,20 +313,20 @@
     background: linear-gradient(
       to right,
       transparent,
-      rgba(184, 107, 63, 0.22) 35%,
+      rgba(41, 171, 226, 0.28) 35%,
       rgba(43, 57, 144, 0.12) 65%,
       transparent
     );
   }
 
-  /* Vertical hero accent — copper */
+  /* Vertical hero accent — cyan */
   .brand-line,
   .bronze-line {
     background: linear-gradient(
       to bottom,
       transparent,
-      rgba(184, 107, 63, 0.45) 25%,
-      rgba(184, 107, 63, 0.55) 75%,
+      rgba(41, 171, 226, 0.45) 25%,
+      rgba(41, 171, 226, 0.7) 75%,
       transparent
     );
   }
@@ -340,16 +342,16 @@
     );
   }
 
-  /* Subtle card lift — navy + warm tint */
+  /* Subtle card lift — navy + cyan */
   .card-shadow {
     box-shadow:
       0 1px 3px rgba(43, 57, 144, 0.05),
-      0 4px 16px rgba(184, 107, 63, 0.04);
+      0 4px 16px rgba(41, 171, 226, 0.08);
   }
   .card-shadow-hover:hover {
     box-shadow:
       0 4px 12px rgba(43, 57, 144, 0.08),
-      0 12px 32px rgba(184, 107, 63, 0.08);
+      0 12px 32px rgba(41, 171, 226, 0.14);
   }
 
   /* Soft bubble sitting above the page */

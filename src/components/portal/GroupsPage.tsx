@@ -150,7 +150,7 @@ export function GroupsPage() {
           <ul className="grid gap-x-8 gap-y-8 sm:grid-cols-2">
             {groupNeeds.map(({ icon: Icon, title, detail }) => (
               <li key={title} className="flex gap-4 border-t border-subtle pt-6">
-                <Icon className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />
+                <Icon className="mt-0.5 size-5 shrink-0 text-accent-dark" aria-hidden />
                 <span>
                   <span className="block text-[15px] font-semibold text-primary">{title}</span>
                   <span className="mt-1 block text-sm leading-relaxed text-secondary">{detail}</span>
@@ -244,11 +244,11 @@ function GroupsHero() {
 
       <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end px-6 pt-[calc(var(--nav-height)+6rem)] pb-16 lg:px-8 lg:pb-20">
         <div className="max-w-3xl">
-          <p className="text-xs font-semibold tracking-[0.22em] text-[#F3D3B8] uppercase">Groups, incentives and corporate</p>
+          <p className="text-xs font-semibold tracking-[0.22em] text-[#7DD3FC] uppercase">Groups, incentives and corporate</p>
           <h1 className="mt-4 font-display text-[3rem] leading-[0.98] text-white sm:text-6xl lg:text-[5.25rem]">
             Group travel,
             <br />
-            <span className="italic text-[#F3D3B8]">run like clockwork.</span>
+            <span className="italic text-[#7DD3FC]">run like clockwork.</span>
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-white/85 sm:text-[17px]">
             Dealer and channel-partner incentives, company offsites, weddings and big family trips. Planned with you, then
@@ -466,7 +466,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
               />
             </Field>
             {submitError && (
-              <p className="text-sm text-accent-dark sm:col-span-2" role="alert">
+              <p className="text-sm text-danger sm:col-span-2" role="alert">
                 {submitError}
               </p>
             )}
@@ -507,7 +507,7 @@ function Field({
       </label>
       {children}
       {error && (
-        <p id={`${htmlFor}-error`} className="mt-2 text-sm text-accent-dark" role="alert">
+        <p id={`${htmlFor}-error`} className="mt-2 text-sm text-danger" role="alert">
           {error}
         </p>
       )}

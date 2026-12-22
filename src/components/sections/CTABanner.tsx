@@ -24,14 +24,14 @@ export function CTABanner() {
         className="absolute inset-x-0 top-0 h-[3px]"
         style={{
           background:
-            'linear-gradient(to right, rgba(184,107,63,0.85), rgba(41,171,226,0.65) 50%, transparent)',
+            'linear-gradient(to right, rgba(43,57,144,0.9), rgba(41,171,226,0.75) 50%, transparent)',
         }}
       />
 
       <div className="relative z-10 mx-auto max-w-4xl px-6 text-center lg:px-8">
         <FadeIn>
           <p className="font-mono text-[12px] font-medium uppercase tracking-[0.2em]"
-             style={{ color: 'rgba(212, 139, 98, 0.95)' }}>
+             style={{ color: 'rgba(125, 211, 252, 0.95)' }}>
             — Ready to Begin
           </p>
           <h2 className="mt-5 font-display text-4xl font-medium leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl"

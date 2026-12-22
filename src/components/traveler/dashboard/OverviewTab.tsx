@@ -144,7 +144,7 @@ export function OverviewTab({
       ? `${attention.length} ${attention.length === 1 ? 'thing needs' : 'things need'} your attention.`
       : nextTrip?.start && daysUntil(nextTrip.start) >= 0
         ? `${daysUntil(nextTrip.start)} days until ${nextTrip.title}.`
-        : 'You are all caught up.'
+        : null
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -156,26 +156,31 @@ export function OverviewTab({
           <h1 className="mt-1 font-display text-[2.5rem] leading-[1.05] text-primary sm:text-5xl">
             {greetingFor(now)}, {name}.
           </h1>
-          <p className="mt-2 text-sm text-secondary sm:text-[15px]">{status}</p>
+          {status ? <p className="mt-2 text-sm text-secondary sm:text-[15px]">{status}</p> : null}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/enquire" className={cta}>
-            <Sparkles className="size-4" aria-hidden />
-            Plan a trip
-          </Link>
-          <a href={whatsappHref(interestMessage({ kind: 'trip' }))} target="_blank" rel="noreferrer" className={quiet}>
-            <MessageCircle className="size-4 text-[#1DA851]" aria-hidden />
-            <span className="sm:hidden">WhatsApp</span>
-            <span className="hidden sm:inline">WhatsApp the desk</span>
-          </a>
-        </div>
+        <Link href="/enquire" className={`${cta} shrink-0 whitespace-nowrap`}>
+          <Sparkles className="size-4" aria-hidden />
+          Plan a trip
+        </Link>
       </header>
+
+      <section aria-labelledby="glance-title">
+        <h2 id="glance-title" className="sr-only">
+          At a glance
+        </h2>
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <Stat icon={PlaneTakeoff} label="Trips" value={trips.length} hint={activeTrips.length ? `${activeTrips.length} active` : 'None yet'} tone="navy" onClick={() => onTab('trips')} />
+          <Stat icon={Sparkles} label="Enquiries" value={enquiries.length} hint={openEnquiries ? `${openEnquiries} open` : 'All closed'} tone="lagoon" onClick={() => onTab('enquiries')} />
+          <Stat icon={Bookmark} label="Saved" value={savedCount} hint="Holidays & places" tone="cyan" onClick={() => onTab('saved')} />
+          <Stat icon={FolderLock} label="Documents" value={documentCount} hint="Vault & vouchers" tone="indigo" onClick={() => onTab('documents')} />
+        </ul>
+      </section>
 
       {attention.length > 0 ? (
         <section aria-labelledby="attention-title" className={`${panel} overflow-hidden`}>
           <div className="flex items-center justify-between gap-3 border-b border-primary/[0.06] px-5 py-4 sm:px-6">
             <h2 id="attention-title" className="flex items-center gap-2 text-sm font-semibold text-primary">
-              <span className="inline-flex size-6 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-white tabular-nums">
+              <span className="inline-flex size-6 items-center justify-center rounded-full bg-danger text-[11px] font-bold text-white tabular-nums">
                 {attention.length}
               </span>
               Needs your attention
@@ -220,7 +225,7 @@ export function OverviewTab({
         </section>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
         <div className="grid min-w-0 content-start gap-6 lg:gap-8">
           {tripsLoading ? (
             <div className={`${panel} p-6`} aria-busy="true" aria-label="Loading your trips">
@@ -255,18 +260,6 @@ export function OverviewTab({
               </ul>
             </section>
           ) : null}
-
-          <section aria-labelledby="glance-title">
-            <h2 id="glance-title" className="sr-only">
-              At a glance
-            </h2>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat icon={PlaneTakeoff} label="Trips" value={trips.length} hint={activeTrips.length ? `${activeTrips.length} active` : 'None yet'} onClick={() => onTab('trips')} />
-              <Stat icon={Sparkles} label="Enquiries" value={enquiries.length} hint={openEnquiries ? `${openEnquiries} open` : 'All closed'} onClick={() => onTab('enquiries')} />
-              <Stat icon={Bookmark} label="Saved" value={savedCount} hint="Holidays & places" onClick={() => onTab('saved')} />
-              <Stat icon={FolderLock} label="Documents" value={documentCount} hint="Vault & vouchers" onClick={() => onTab('documents')} />
-            </ul>
-          </section>
 
           {activity.length > 0 ? (
             <section className={`${panel} p-5 sm:p-6`}>
@@ -390,7 +383,7 @@ export function OverviewTab({
           )}
 
           <section className="rounded-[1.5rem] bg-ink p-5 text-white sm:p-6">
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-[#F3D3B8] uppercase">Your travel desk</p>
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-[#7DD3FC] uppercase">Your travel desk</p>
             <h2 className="mt-2 font-display text-2xl leading-tight">Real people, replying on WhatsApp</h2>
             <p className="mt-2 text-sm leading-relaxed text-white/75">
               Ask about visas, hotels or a change of plan. Custom routes are written within six hours.
@@ -421,28 +414,41 @@ export function OverviewTab({
   )
 }
 
+const STAT_TONES = {
+  navy: 'bg-navy text-white',
+  lagoon: 'bg-accent-dark text-white',
+  cyan: 'bg-[#0E7490] text-white',
+  indigo: 'bg-navy-light text-white',
+} as const
+
 function Stat({
   icon: Icon,
   label,
   value,
   hint,
+  tone,
   onClick,
 }: {
   icon: LucideIcon
   label: string
   value: number
   hint: string
+  tone: keyof typeof STAT_TONES
   onClick: () => void
 }) {
   return (
     <li>
-      <button type="button" onClick={onClick} className={`${panel} ${panelHover} w-full cursor-pointer p-4 text-left`}>
-        <span className="flex items-center justify-between gap-2 text-xs font-semibold text-secondary">
+      <button
+        type="button"
+        onClick={onClick}
+        className={`${STAT_TONES[tone]} w-full cursor-pointer rounded-2xl px-3.5 py-3 text-left shadow-[0_8px_20px_rgba(11,20,38,0.08)] transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:hover:translate-y-0`}
+      >
+        <span className="flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-white/80 uppercase">
           {label}
-          <Icon className="size-4 text-accent" aria-hidden />
+          <Icon className="size-3.5 text-white/85" aria-hidden />
         </span>
-        <span className="mt-1.5 block font-display text-4xl leading-none text-primary tabular-nums">{value}</span>
-        <span className="mt-1.5 block truncate text-xs text-secondary">{hint}</span>
+        <span className="mt-1 block font-display text-2xl leading-none tabular-nums">{value}</span>
+        <span className="mt-1 block truncate text-[11px] text-white/75">{hint}</span>
       </button>
     </li>
   )
@@ -472,7 +478,7 @@ function NextTripHero({ trip, onOpen, onNotice }: { trip: TravelerTrip; onOpen: 
       <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgba(14,23,38,0.95)_0%,rgba(14,23,38,0.82)_45%,rgba(14,23,38,0.45)_100%)]" />
       <div className="p-6 sm:p-8 lg:p-10">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.18em] text-[#F3D3B8] uppercase">
+          <span className="text-[11px] font-semibold tracking-[0.18em] text-[#7DD3FC] uppercase">
             {bucket === 'travelling' ? 'On the trip' : bucket === 'upcoming' ? 'Your next trip' : 'In planning'}
           </span>
           {countdownLabel ? (

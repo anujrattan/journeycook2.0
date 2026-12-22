@@ -141,7 +141,7 @@ export function HeroSearch() {
             <h1 className="font-display sm:mt-4 text-[3rem] leading-[0.98] text-white [text-shadow:0_2px_30px_rgba(14,23,38,0.35)] sm:text-6xl lg:text-[5.25rem]">
               Tell us where.
               <br />
-              <span className="italic text-[#F3D3B8]">We write the trip.</span>
+              <span className="italic text-[#7DD3FC]">We write the trip.</span>
             </h1>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-white/85 sm:text-[17px]">
               Named hotels, the route night by night, and a price per person, usually within six hours.
@@ -150,7 +150,7 @@ export function HeroSearch() {
             <form onSubmit={submit} className="relative mt-6 max-w-3xl text-left sm:mt-8" role="search">
               <div className="flex items-stretch gap-1 rounded-full bg-white/95 p-1.5 sm:p-2 shadow-[0_24px_60px_rgba(0,0,0,0.3)] ring-1 ring-white/40 backdrop-blur-xl ">
                 <label className="relative flex min-w-0 flex-1 items-center gap-3 rounded-full px-3 py-1 sm:px-4 sm:py-0">
-                  <MapPin className="size-5 shrink-0 text-accent" aria-hidden />
+                  <MapPin className="size-5 shrink-0 text-accent-dark" aria-hidden />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-xs font-medium text-secondary">Where to?</span>
                     <input
@@ -190,9 +190,9 @@ export function HeroSearch() {
                   </span>
                 </label>
                 <Divider />
-                <SelectField icon={<CalendarDays className="size-5 shrink-0 text-accent" aria-hidden />} label="When" value={month} onChange={setMonth} options={months} />
+                <SelectField icon={<CalendarDays className="size-5 shrink-0 text-accent-dark" aria-hidden />} label="When" value={month} onChange={setMonth} options={months} />
                 <Divider />
-                <SelectField icon={<Users className="size-5 shrink-0 text-accent" aria-hidden />} label="Travellers" value={party} onChange={setParty} options={[...partySizes]} narrow />
+                <SelectField icon={<Users className="size-5 shrink-0 text-accent-dark" aria-hidden />} label="Travellers" value={party} onChange={setParty} options={[...partySizes]} narrow />
                 <button
                   type="submit"
                   className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white transition-colors duration-200 hover:bg-navy sm:size-auto sm:min-h-14 sm:px-6 lg:px-7"
@@ -269,7 +269,7 @@ export function HeroSearch() {
               </span>
               <span className="mt-1.5 block font-display text-2xl leading-tight">{current.name}</span>
               <span className="mt-1 block text-[13px] leading-snug text-white/75">{current.line}</span>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#F3D3B8]">
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#7DD3FC]">
                 Explore {current.name}
                 <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
               </span>

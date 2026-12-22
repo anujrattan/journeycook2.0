@@ -294,9 +294,9 @@ function ClosingCta() {
         <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/75 to-ink/20" aria-hidden />
         <div className="relative flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-[0.18em] text-[#F3D3B8] uppercase">Not sure where yet?</p>
+            <p className="text-xs font-semibold tracking-[0.18em] text-[#7DD3FC] uppercase">Not sure where yet?</p>
             <h2 className="mt-4 font-display text-5xl leading-[1.02] text-white lg:text-7xl">
-              Tell us the month and the mood. <span className="italic text-[#F3D3B8]">We write the plan.</span>
+              Tell us the month and the mood. <span className="italic text-[#7DD3FC]">We write the plan.</span>
             </h2>
           </div>
           <Link

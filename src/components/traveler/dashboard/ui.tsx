@@ -51,7 +51,7 @@ export function SectionTitle({ kicker, title, action }: { kicker?: string; title
 export function ProgressBar({ value, label, tone = 'navy' }: { value: number; label: string; tone?: 'navy' | 'accent' | 'light' }) {
   const clamped = Math.max(0, Math.min(100, Math.round(value)))
   const track = tone === 'light' ? 'bg-white/20' : 'bg-primary/[0.08]'
-  const bar = tone === 'accent' ? 'bg-accent' : tone === 'light' ? 'bg-[#F3D3B8]' : 'bg-navy'
+  const bar = tone === 'accent' ? 'bg-accent' : tone === 'light' ? 'bg-[#7DD3FC]' : 'bg-navy'
   return (
     <div
       role="progressbar"
@@ -69,13 +69,13 @@ export function ProgressBar({ value, label, tone = 'navy' }: { value: number; la
 const stepDot: Record<StepState, string> = {
   done: 'bg-navy text-white',
   current: 'bg-white text-navy ring-2 ring-navy',
-  attention: 'bg-accent text-white ring-4 ring-accent/20',
+  attention: 'bg-danger text-white ring-4 ring-danger/20',
   todo: 'bg-white text-muted ring-1 ring-primary/15',
 }
 
 const stepDotDark: Record<StepState, string> = {
-  done: 'bg-[#F3D3B8] text-ink',
-  current: 'bg-transparent text-white ring-2 ring-[#F3D3B8]',
+  done: 'bg-[#7DD3FC] text-ink',
+  current: 'bg-transparent text-white ring-2 ring-[#7DD3FC]',
   attention: 'bg-accent-light text-ink ring-4 ring-accent-light/30',
   todo: 'bg-transparent text-white/50 ring-1 ring-white/30',
 }
@@ -120,7 +120,7 @@ export function StepTrack({
                 <span
                   aria-hidden
                   className={`ml-1.5 h-0.5 flex-1 rounded-full sm:ml-2 ${
-                    step.state === 'done' ? (dark ? 'bg-[#F3D3B8]/70' : 'bg-navy/60') : dark ? 'bg-white/15' : 'bg-primary/10'
+                    step.state === 'done' ? (dark ? 'bg-[#7DD3FC]/70' : 'bg-navy/60') : dark ? 'bg-white/15' : 'bg-primary/10'
                   } mr-1.5 sm:mr-2`}
                 />
               ) : null}
@@ -133,7 +133,7 @@ export function StepTrack({
               {step.detail ? (
                 <p
                   className={`hidden text-xs sm:block ${
-                    step.state === 'attention' ? (dark ? 'font-semibold text-[#F3D3B8]' : 'font-semibold text-accent-dark') : dark ? 'text-white/70' : 'text-secondary'
+                    step.state === 'attention' ? (dark ? 'font-semibold text-[#7DD3FC]' : 'font-semibold text-danger') : dark ? 'text-white/70' : 'text-secondary'
                   }`}
                 >
                   {step.detail}
@@ -223,9 +223,9 @@ function Toast({ item, onDismiss }: { item: ToastMessage; onDismiss: (id: number
       }`}
     >
       {item.tone === 'error' ? (
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#F3D3B8]" aria-hidden />
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#7DD3FC]" aria-hidden />
       ) : (
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#F3D3B8]" aria-hidden />
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#7DD3FC]" aria-hidden />
       )}
       <p className="flex-1 leading-relaxed">{item.text}</p>
       {item.action ? (
@@ -235,7 +235,7 @@ function Toast({ item, onDismiss }: { item: ToastMessage; onDismiss: (id: number
             item.action?.run()
             onDismiss(item.id)
           }}
-          className="-my-1 min-h-8 cursor-pointer rounded-full px-2.5 font-semibold text-[#F3D3B8] hover:bg-white/10"
+          className="-my-1 min-h-8 cursor-pointer rounded-full px-2.5 font-semibold text-[#7DD3FC] hover:bg-white/10"
         >
           {item.action.label}
         </button>
@@ -255,7 +255,7 @@ function Toast({ item, onDismiss }: { item: ToastMessage; onDismiss: (id: number
 export function StatusPill({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'attention' | 'ok' | 'live' }) {
   const tones = {
     neutral: 'bg-background text-secondary ring-1 ring-primary/10',
-    attention: 'bg-accent/12 text-accent-dark ring-1 ring-accent/25',
+    attention: 'bg-danger-soft text-danger ring-1 ring-danger/25',
     ok: 'bg-navy/[0.07] text-navy ring-1 ring-navy/15',
     live: 'bg-[#E6F6EC] text-[#1C6B3A] ring-1 ring-[#1C6B3A]/20',
   }

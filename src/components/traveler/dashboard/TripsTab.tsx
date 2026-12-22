@@ -417,7 +417,7 @@ function TripDetail({
         <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(14,23,38,0.55)_0%,rgba(14,23,38,0.9)_100%)] sm:bg-[linear-gradient(100deg,rgba(14,23,38,0.95)_0%,rgba(14,23,38,0.8)_50%,rgba(14,23,38,0.4)_100%)]" />
         <div className="p-6 sm:p-8 lg:p-10">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.18em] text-[#F3D3B8] uppercase">{BUCKET_LABELS[bucket]}</span>
+            <span className="text-[11px] font-semibold tracking-[0.18em] text-[#7DD3FC] uppercase">{BUCKET_LABELS[bucket]}</span>
             {bucket === 'upcoming' && days !== null ? (
               <span className="rounded-full bg-white/12 px-2.5 py-0.5 text-xs font-semibold ring-1 ring-white/20">
                 {days === 0 ? 'Departs today' : days === 1 ? 'Departs tomorrow' : `${days} days to go`}
@@ -447,7 +447,7 @@ function TripDetail({
             {trip.party.length > 0 ? (
               <div className="flex items-center gap-1.5">
                 <dt>
-                  <Users className="size-4 text-[#F3D3B8]" aria-hidden />
+                  <Users className="size-4 text-[#7DD3FC]" aria-hidden />
                   <span className="sr-only">Travelers</span>
                 </dt>
                 <dd>{trip.party.map((member) => member.name).join(', ')}</dd>
@@ -569,7 +569,7 @@ function TripDetail({
                   ) : null}
                 </div>
                 {trip.phase === 'awaiting_approval' ? (
-                  <p className="mt-4 rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent-dark">
+                  <p className="mt-4 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
                     Read the plan below, then approve it or tell us what to change.
                   </p>
                 ) : null}

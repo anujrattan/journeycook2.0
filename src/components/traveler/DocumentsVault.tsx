@@ -688,7 +688,7 @@ function DocumentModal({
           </label>
 
           {localError ? (
-            <p role="alert" className="rounded-xl bg-accent/10 px-3.5 py-2.5 text-xs font-medium text-accent-dark">
+            <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger">
               {localError}
             </p>
           ) : null}

@@ -1,12 +1,12 @@
 /**
  * The JourneyCook Google Business Profile.
  * `rating` and `count` are shown until /api/reviews answers with live figures
- * (checked on Google Maps, December 2026).
+ * (from the Business Profile Takeout export, 22 December 2026).
  */
 export const googleProfile = {
   name: 'JourneyCook',
   rating: 4.7,
-  count: 206,
+  count: 211,
   mapsUrl: 'https://www.google.com/maps?cid=17212464824373508640',
 }
 

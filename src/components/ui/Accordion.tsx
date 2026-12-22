@@ -28,7 +28,7 @@ export function Accordion({ items }: AccordionProps) {
               <motion.span
                 animate={{ rotate: isOpen ? 45 : 0 }}
                 transition={{ duration: 0.22 }}
-                className="mt-0.5 shrink-0 text-accent"
+                className="mt-0.5 shrink-0 text-accent-dark"
               >
                 <Plus className="h-4 w-4" />
               </motion.span>
