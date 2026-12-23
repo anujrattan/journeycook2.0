@@ -342,8 +342,40 @@
     background: inherit;
     animation: crm-ping 2.4s var(--crm-ease) infinite;
   }
-  .desk .crm-drift {
-    animation: crm-drift 8s ease-in-out infinite;
+  /* A boarding pass in two parts. Each has a bite out of its corners, so the pair meets in a round notch. */
+  .desk .crm-pass > * {
+    --bite: transparent 8.5px, #000 9px;
+    mask:
+      radial-gradient(circle at 0 var(--edge), var(--bite)) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% var(--edge), var(--bite)) right / 51% 100% no-repeat;
+  }
+  .desk .crm-pass > :first-child {
+    --edge: 100%;
+    border-radius: var(--corner, 1rem) var(--corner, 1rem) 0 0;
+  }
+  .desk .crm-pass > :last-child {
+    --edge: 0;
+    border-top: 2px dashed color-mix(in oklab, var(--crm-deep) 38%, transparent);
+    border-radius: 0 0 var(--corner, 1rem) var(--corner, 1rem);
+  }
+  .desk .crm-ticket {
+    --corner: 1.75rem;
+    filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--crm-shade) 10%, transparent))
+      drop-shadow(0 28px 36px color-mix(in oklab, var(--crm-shade) 16%, transparent));
+  }
+  /* Browsers paint saved details blue. Keep the field's own colour. */
+  .desk .crm-ticket input:autofill {
+    -webkit-text-fill-color: var(--crm-ink);
+    box-shadow: inset 0 0 0 5rem var(--crm-sunken);
+  }
+  .desk .crm-ticket input:autofill:focus {
+    box-shadow:
+      inset 0 0 0 5rem var(--crm-panel),
+      0 0 0 4px color-mix(in oklab, var(--crm-accent) 14%, transparent);
+  }
+  /* The plane leaves the button on the right and comes back on the left. */
+  .desk .crm-fly {
+    animation: crm-fly 1.5s cubic-bezier(0.5, 0, 0.4, 1) infinite;
   }
 
   .desk dialog {
@@ -369,6 +401,11 @@
   @keyframes crm-in {
     from { transform: translateY(12px); opacity: 0; }
   }
+  @keyframes crm-fly {
+    40% { transform: translateX(4rem); }
+    40.01% { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
   @keyframes crm-grow {
     from { transform: scaleX(0); }
   }
@@ -385,9 +422,6 @@
   @keyframes crm-ping {
     from { transform: scale(1); opacity: 0.55; }
     60%, to { transform: scale(2.6); opacity: 0; }
-  }
-  @keyframes crm-drift {
-    50% { transform: translateY(-10px); }
   }
   @media (prefers-reduced-motion: reduce) {
     .desk *,

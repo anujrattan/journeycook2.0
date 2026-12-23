@@ -8,6 +8,8 @@
 
 export type CrmHue = 'coral' | 'mango' | 'leaf' | 'lagoon' | 'orchid' | 'violet'
 
+export type Place = { city: string; /** Airport code. */ code: string; lat: number; lon: number; timeZone: string }
+
 export type CrmBrand = {
   /** The agency, as its own staff know it. */
   name: string
@@ -37,6 +39,10 @@ export type CrmBrand = {
     /** Everything else. */
     body: string
   }
+  /** The flights on the sign-in page: where the agency's travelers leave from, and places it sells.
+   *  Places far to the south-west of `from` end up behind the boarding pass.
+   *  The first three also show their local time under the form. */
+  routes: { from: Place; to: Place[] }
   /** The agency's public website, opened from the CRM. Null hides the link. */
   websiteUrl: string | null
   /** Where staff write when they cannot sign in. Null hides the line. */
@@ -73,6 +79,17 @@ export const brand: CrmBrand = {
     href: 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Geist:wght@400..700&display=swap',
     display: "'Bricolage Grotesque', system-ui, sans-serif",
     body: "'Geist', system-ui, sans-serif",
+  },
+  routes: {
+    from: { city: 'Delhi', code: 'DEL', lat: 28.56, lon: 77.1, timeZone: 'Asia/Kolkata' },
+    to: [
+      { city: 'Bali', code: 'DPS', lat: -8.75, lon: 115.17, timeZone: 'Asia/Makassar' },
+      { city: 'Santorini', code: 'JTR', lat: 36.4, lon: 25.48, timeZone: 'Europe/Athens' },
+      { city: 'Tokyo', code: 'HND', lat: 35.55, lon: 139.78, timeZone: 'Asia/Tokyo' },
+      { city: 'Maldives', code: 'MLE', lat: 4.19, lon: 73.53, timeZone: 'Indian/Maldives' },
+      { city: 'Singapore', code: 'SIN', lat: 1.36, lon: 103.99, timeZone: 'Asia/Singapore' },
+      { city: 'Barcelona', code: 'BCN', lat: 41.3, lon: 2.08, timeZone: 'Europe/Madrid' },
+    ],
   },
   websiteUrl: '/',
   supportEmail: null,

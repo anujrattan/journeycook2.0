@@ -1,66 +1,74 @@
-import { CalendarCheck, Eye, EyeOff, Inbox, Route } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, Plane, type LucideIcon } from 'lucide-react'
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { brand } from '../../config/brand'
 import { changePassword, DeskSignedOut, signIn, type DeskSession } from '../../lib/crmClient'
 import { cx } from '../../lib/crmFormat'
+import { FlightGlobe } from './FlightGlobe'
+import { HomeMap, TravelTicket } from './TravelTicket'
 import { Button, Field, IconButton, Input, Notice } from './ui'
 
-const PREVIEW = [
-  { icon: Inbox, hue: 'mango', className: 'left-[8%] top-[13%] w-[58%]', delay: '0s' },
-  { icon: Route, hue: 'lagoon', className: 'right-[7%] top-[31%] w-[52%]', delay: '-2.6s' },
-  { icon: CalendarCheck, hue: 'orchid', className: 'left-[17%] top-[49%] w-[56%]', delay: '-5.2s' },
-] as const
-
-/** Form on the left, a floating accent card on the right. Phones get the form alone. */
+/** A ticket with the form on it, beside a globe of routes. On phones the globe sits above the ticket. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <main id="content" className="grid min-h-dvh p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="flex flex-col px-4 py-6 sm:px-12">
-        <img src={brand.logo.src} alt={brand.name} width={brand.logo.width} height={brand.logo.height} className="crm-in h-14 w-auto self-start object-contain" />
-        <div className="crm-in m-auto w-full max-w-sm py-12">{children}</div>
-        {brand.supportEmail ? (
-          <p className="text-sm text-crm-soft">
-            Trouble signing in?{' '}
-            <a className="font-medium text-crm-accent-strong underline-offset-4 hover:underline" href={`mailto:${brand.supportEmail}`}>
-              {brand.supportEmail}
+    <main id="content" className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:p-3">
+      <div className="relative -mt-7 flex flex-1 flex-col items-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mt-0 lg:justify-center lg:px-8 lg:py-2">
+        <HomeMap />
+        <TravelTicket>{children}</TravelTicket>
+        <div className="crm-in relative mt-1 flex flex-wrap justify-center gap-x-6 text-sm text-crm-soft lg:mt-3" style={{ animationDelay: '120ms' }}>
+          {brand.websiteUrl ? (
+            <a className="inline-flex min-h-11 items-center gap-1.5 font-medium underline-offset-4 hover:text-crm-ink hover:underline" href={brand.websiteUrl}>
+              <ArrowLeft className="size-4" aria-hidden />
+              {brand.name} website
             </a>
-          </p>
-        ) : null}
+          ) : null}
+          {brand.supportEmail ? (
+            <a className="inline-flex min-h-11 items-center font-medium text-crm-accent-strong underline-offset-4 hover:underline" href={`mailto:${brand.supportEmail}`}>
+              Trouble signing in?
+            </a>
+          ) : null}
+        </div>
       </div>
-      <div className="relative hidden flex-col justify-end overflow-hidden rounded-[1.75rem] bg-crm-deep p-14 text-white shadow-crm-float lg:flex" aria-hidden>
-        <div className="absolute inset-0 bg-[radial-gradient(40rem_30rem_at_95%_-5%,color-mix(in_oklab,var(--crm-coral)_45%,transparent),transparent_68%),radial-gradient(38rem_30rem_at_105%_85%,color-mix(in_oklab,var(--crm-violet)_32%,transparent),transparent_70%),radial-gradient(26rem_20rem_at_-5%_20%,color-mix(in_oklab,var(--crm-orchid)_18%,transparent),transparent_70%)]" />
-        {PREVIEW.map((card) => (
-          <div key={card.className} data-hue={card.hue} className={cx('crm-drift absolute flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-5 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.4)] backdrop-blur-xl', card.className)} style={{ animationDelay: card.delay }}>
-            <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl crm-bright">
-              <card.icon className="size-5" />
-            </span>
-            <span className="grid flex-1 gap-2.5">
-              <span className="h-2.5 w-3/5 rounded-full bg-white/80" />
-              <span className="h-2 w-4/5 rounded-full bg-white/35" />
-            </span>
-          </div>
-        ))}
-        <p className="relative text-sm font-medium opacity-80">{brand.productName}</p>
-        <p className="relative mt-3 max-w-md font-display text-[2.75rem] leading-[1.08] font-semibold text-balance">{brand.tagline}</p>
+      <div className="relative order-first h-[clamp(9rem,28dvh,17rem)] shrink-0 overflow-hidden rounded-b-3xl bg-crm-deep text-white lg:order-none lg:h-auto lg:rounded-[1.75rem]">
+        <FlightGlobe />
+        <p className="crm-in absolute top-12 left-12 hidden max-w-lg font-display text-[clamp(2.25rem,3.3vw,3.25rem)] leading-[1.06] font-semibold text-balance lg:block">{brand.tagline}</p>
       </div>
     </main>
   )
 }
 
-function PasswordInput(props: ComponentProps<'input'>) {
+/** The larger fields on the ticket, with room for an icon at the start. */
+const TICKET_INPUT = 'min-h-13! rounded-2xl! bg-crm-sunken! pl-12! text-base! focus:bg-crm-panel!'
+
+function FieldIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return <Icon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-crm-faint transition-colors duration-200 group-focus-within:text-crm-accent-strong" aria-hidden />
+}
+
+function PasswordInput({ ticket = false, ...props }: ComponentProps<'input'> & { ticket?: boolean }) {
   const [shown, setShown] = useState(false)
   return (
-    <div className="relative">
-      <Input {...props} type={shown ? 'text' : 'password'} className="pr-12" />
+    <div className="group relative">
+      <Input {...props} type={shown ? 'text' : 'password'} className={cx('pr-12', ticket && TICKET_INPUT)} />
+      {ticket ? <FieldIcon icon={LockKeyhole} /> : null}
       <IconButton
         label={shown ? 'Hide password' : 'Show password'}
         aria-pressed={shown}
         onClick={() => setShown((value) => !value)}
-        className="absolute! top-1/2 right-0 -translate-y-1/2"
+        className={cx('absolute! top-1/2 -translate-y-1/2', ticket ? 'right-1.5' : 'right-0')}
       >
         {shown ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
       </IconButton>
     </div>
+  )
+}
+
+function TakeOffButton({ pending, label, pendingLabel }: { pending: boolean; label: string; pendingLabel: string }) {
+  return (
+    <Button type="submit" variant="primary" disabled={pending} aria-busy={pending || undefined} className="group relative mt-1 min-h-13! w-full overflow-hidden rounded-2xl! text-base! disabled:opacity-100!">
+      {pending ? pendingLabel : label}
+      <span className={cx('absolute inset-x-5 flex justify-end', pending && 'crm-fly')} aria-hidden>
+        <Plane className="size-5 rotate-45 fill-current transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none" />
+      </span>
+    </Button>
   )
 }
 
@@ -84,19 +92,20 @@ export function LoginForm({ onSuccess }: { onSuccess: (session: DeskSession) => 
 
   return (
     <form onSubmit={onSubmit}>
-      <h1 className="text-3xl font-semibold">Welcome back</h1>
-      <p className="mt-1.5 text-sm text-crm-soft">Sign in with your work email.</p>
-      <div className="mt-8 grid gap-5">
+      <h1 className="text-3xl font-semibold sm:text-4xl">Welcome back</h1>
+      <p className="mt-1.5 text-sm text-crm-soft">Sign in to {brand.name} {brand.productName}.</p>
+      <div className="mt-6 grid gap-5 sm:mt-8">
         <Field label="Email" htmlFor="crm-email">
-          <Input id="crm-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          <div className="group relative">
+            <Input id="crm-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required className={TICKET_INPUT} />
+            <FieldIcon icon={Mail} />
+          </div>
         </Field>
         <Field label="Password" htmlFor="crm-password">
-          <PasswordInput id="crm-password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+          <PasswordInput ticket id="crm-password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
         </Field>
         {error ? <Notice tone="bad">{error}</Notice> : null}
-        <Button type="submit" variant="primary" busy={pending} className="w-full sm:min-h-11!">
-          Sign in
-        </Button>
+        <TakeOffButton pending={pending} label="Sign in" pendingLabel="Signing in" />
       </div>
     </form>
   )
@@ -141,18 +150,22 @@ export function PasswordForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-5">
       <Field label={forced ? 'Temporary password' : 'Current password'} htmlFor="crm-current-password">
-        <PasswordInput id="crm-current-password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required />
+        <PasswordInput ticket={forced} id="crm-current-password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required />
       </Field>
       <Field label="New password" htmlFor="crm-new-password" hint="At least 10 characters.">
-        <PasswordInput id="crm-new-password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required minLength={10} />
+        <PasswordInput ticket={forced} id="crm-new-password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required minLength={10} />
       </Field>
       <Field label="Confirm new password" htmlFor="crm-confirm-password">
-        <PasswordInput id="crm-confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={10} />
+        <PasswordInput ticket={forced} id="crm-confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={10} />
       </Field>
       {error ? <Notice tone="bad">{error}</Notice> : null}
-      <Button type="submit" variant="primary" busy={pending} className="w-full">
-        {forced ? 'Save and continue' : 'Change password'}
-      </Button>
+      {forced ? (
+        <TakeOffButton pending={pending} label="Save and continue" pendingLabel="Saving" />
+      ) : (
+        <Button type="submit" variant="primary" busy={pending} className="w-full">
+          Change password
+        </Button>
+      )}
     </form>
   )
 }

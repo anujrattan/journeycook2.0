@@ -122,6 +122,8 @@ export async function signIn(email: string, password: string): Promise<DeskSessi
     body: JSON.stringify({ email, password }),
   })
   const body = await readBody(response)
+  // Here a 401 means the details are wrong, not that a session ended.
+  if (response.status === 401) throw new Error(failure(body, 'Those details do not match.'))
   if (!response.ok) throw refuse(response, body, 'Those details do not match.')
   const session = sessionFrom(body)
   if (!session) throw new Error('You could not be signed in. Try again.')

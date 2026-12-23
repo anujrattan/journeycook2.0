@@ -288,7 +288,7 @@ function CrmApp() {
   if (gate === 'password') {
     return (
       <AuthLayout>
-        <h1 className="text-3xl font-semibold">Choose your password</h1>
+        <h1 className="text-[1.6rem] font-semibold sm:text-3xl">Choose your password</h1>
         <p className="mt-1.5 mb-8 text-sm text-crm-soft">Replace the temporary password to continue.</p>
         <PasswordForm
           forced
