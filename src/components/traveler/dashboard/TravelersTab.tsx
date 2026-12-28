@@ -29,12 +29,15 @@ function toCompanion(id: string, draft: Draft): SavedCompanion {
 
 /** The lead traveler (the account holder) and everyone who comes along, each with their passport and documents. */
 export function TravelersTab({
+  knownAs,
   profile,
   companions,
   documents,
   onSaved,
   onError,
 }: {
+  /** Their name on a trip, for someone who has not filled in a profile. */
+  knownAs: string
   profile: TravelerProfile | null
   companions: SavedCompanion[]
   documents: CustomerDocument[]
@@ -44,7 +47,7 @@ export function TravelersTab({
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
-  const selfName = profile?.name || [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || 'You'
+  const selfName = profile?.name || [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || knownAs
 
   async function guard(key: string, work: () => Promise<unknown>, done: string) {
     setBusy(key)
@@ -104,7 +107,7 @@ export function TravelersTab({
         <div className="mt-3">
           <TravelerCard
             holderId="self"
-            title={`${selfName} (you)`}
+            title={selfName ? `${selfName} (you)` : 'You'}
             subtitle={profile?.email ?? ''}
             passport={profile?.passport ?? readPassport({})}
             documents={documents}

@@ -244,7 +244,11 @@ function SavedDetails({
 }) {
   const person = account.travelers.find((item) => item.ref === member.ref)
   if (!person) {
-    return <p className="text-[13px] text-crm-faint lg:col-span-full">No longer on the customer's saved travelers.</p>
+    return (
+      <p className="text-[13px] text-crm-faint lg:col-span-full">
+        {member.ref === 'self' ? 'No passport details yet. They can add them on their dashboard.' : "No longer on the customer's saved travelers."}
+      </p>
+    )
   }
   const passport = person.passport
   const readiness = travelReadiness(passport, account.documents, person.ref)

@@ -122,12 +122,7 @@ export function CrmShell({
 
       <div className="min-w-0">
         <header className="crm-veil sticky top-0 isolate z-20 flex h-16 items-center justify-between gap-3 px-4 lg:h-[4.75rem] lg:px-8">
-          <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
-            <span aria-hidden className="crm-solid inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-crm-accent text-xs font-semibold text-crm-on-accent">
-              {brand.monogram}
-            </span>
-            <span className="truncate text-sm font-semibold">{brand.name}</span>
-          </div>
+          <img src={brand.logo.src} alt={brand.name} width={brand.logo.width} height={brand.logo.height} className="h-11 w-auto min-w-0 shrink object-contain object-left lg:hidden" />
           <button
             type="button"
             onClick={onSearch}

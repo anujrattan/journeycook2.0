@@ -16,6 +16,7 @@ import { Link, wrap } from './components/portal/Link'
 import { OffersPage } from './components/portal/OffersPage'
 import { PackagePage } from './components/portal/PackagePage'
 import { PackagesPage } from './components/portal/PackagesPage'
+import { ContactPage } from './components/portal/ContactPage'
 import { PolicyPage } from './components/portal/PolicyPage'
 import { WhatsAppButton } from './components/portal/WhatsAppButton'
 import { findPackage } from './data/catalog'
@@ -94,6 +95,7 @@ function App() {
               place={view.where}
             />
           )}
+          {view.page === 'contact' && <ContactPage />}
           {view.page === 'policy' && <PolicyPage key={view.id} id={view.id} />}
           {view.page === 'not-found' && (
             <div className={`${wrap} py-20`}>

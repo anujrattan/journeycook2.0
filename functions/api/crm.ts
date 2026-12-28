@@ -508,6 +508,9 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     const refused = refuseOthers(current, actor)
     if (refused) return refused
 
+    const reachable = ('email' in rowPatch ? rowPatch.email : current.email) || ('phone' in rowPatch ? rowPatch.phone : current.phone)
+    if (!reachable && ('email' in rowPatch || 'phone' in rowPatch)) return json({ error: 'Keep a phone number or an email address.' }, 400)
+
     if (expectedUpdatedAt && current.updated_at !== expectedUpdatedAt) {
       return json(
         { error: 'Someone else updated this record. Refresh to see the latest changes before saving.', code: 'conflict' },

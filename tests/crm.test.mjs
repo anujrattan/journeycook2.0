@@ -40,12 +40,21 @@ r = await agent('GET', '/api/crm'); is('agent sees crm', r.s === 200 && r.d.lead
 { const x = client(); let n = 0; for (let i = 0; i < 12; i++) if ((await x('POST', '/api/crm/session', { email: 'ravi@example.test', password: 'bad' + i })).s === 429) n++; is('password guessing stopped', n >= 4, n) }
 // ---- trips and activity
 const lead = T.leads[0].id
+{ // a lead with only a phone gets its email from the drawer, then can become a trip
+  await client()('POST', '/api/leads', enquiry({ email: '', firstName: 'Phoneonly', additional_data: { form_version: 'portal_v1', package_title: null, destination: 'Vietnam' } }))
+  const row = T.leads.find((item) => item.first_name === 'Phoneonly'); is('place kept without a ready-made trip', row?.additional_data.destination === 'Vietnam', row)
+  r = await owner('PATCH', '/api/crm', { id: row.id, status: 'New', email: 'added@example.test', trip: { month: 'May 2027' } }); is('missing email added', r.s === 200 && r.d.lead.email === 'added@example.test' && r.d.lead.trip.month === 'May 2027' && r.d.lead.trip.destination === 'Vietnam', r)
+  r = await owner('PATCH', '/api/crm', { id: row.id, status: 'New', email: '', phone: '' }); is('cannot remove every way to reach them', r.s === 400, r)
+  r = await owner('POST', '/api/crm/journey', { id: row.id, contactEmail: 'added@example.test', title: 'Vietnam', destination: 'Vietnam' }); is('then a trip opens', r.s === 200, r)
+  T.leads.splice(T.leads.indexOf(row), 1)
+}
 r = await agent('POST', '/api/crm/journey', { id: lead, contactEmail: 'asha@example.test', title: 'Bali week', destination: 'Bali' }); is('trip opened', r.s === 200, r)
 r = await agent('PATCH', '/api/crm', { id: lead, owner: 'Meera Kaur', status: 'Contacted' }); is('trip assigned', r.s === 200, r)
 r = await agent('PATCH', '/api/crm/journey', { id: lead, action: 'propose', days: [{ title: 'Arrive', activities: [{ time: '10:00', title: 'Airport pick-up', note: '' }] }] }); is('plan out', r.s === 200, r)
 users.push({ ...db.addUser('asha@example.test', 'Asha-pass-1', { journeycook_traveler: true }, { full_name: 'Asha Rao' }) }); users.pop()
 const asha = client(); r = await asha('POST', '/api/traveler/session', { action: 'login', email: 'asha@example.test', password: 'Asha-pass-1' }); is('traveler in', r.s === 200, r)
 r = await asha('GET', '/api/traveler/trips'); is('traveler trip', r.d.trips?.length === 1, r)
+is('traveler greeted by the name on the trip', r.d.trips[0].myProfile?.name === 'Asha Rao', r.d.trips[0].myProfile)
 const act = async (action, more = {}) => { r = await asha('POST', '/api/traveler/trips', { id: lead, action, ...more }); is('traveler ' + action, r.s === 200, r) }
 await act('approve')
 r = await agent('PATCH', '/api/crm/journey', { id: lead, action: 'publish_quote', quote: { title: 'Bali', summary: 'Seven nights', includes: 'Hotels', amount: 210000, validUntil: null, dmcName: 'D', dmcAmount: 150000 } }); is('quote out', r.s === 200, r)

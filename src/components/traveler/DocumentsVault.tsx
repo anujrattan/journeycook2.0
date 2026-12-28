@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { DOCUMENT_KINDS, type TravelerTrip } from '../../../shared/journey'
 import { navigate } from '../../lib/navigate'
 import { passportExpiryStatus } from '../../lib/passport'
 import {
@@ -62,6 +63,7 @@ type ModalState =
 
 export function DocumentsVaultTab({
   initialHolder = 'self',
+  trips,
   documents,
   profile,
   companions,
@@ -69,6 +71,7 @@ export function DocumentsVaultTab({
   onError,
 }: {
   initialHolder?: string
+  trips: TravelerTrip[]
   documents: CustomerDocument[]
   profile: TravelerProfile | null
   companions: SavedCompanion[]
@@ -97,6 +100,7 @@ export function DocumentsVaultTab({
     [documents, activeHolderId],
   )
 
+  const tripFiles = trips.flatMap((trip) => trip.documents.map((doc) => ({ trip, doc })))
   const requiredKinds = CUSTOMER_DOC_KINDS.filter((k) => k.required)
   const optionalKinds = CUSTOMER_DOC_KINDS.filter((k) => !k.required && k.id !== 'other')
   const otherDocs = holderDocs.filter((doc) => doc.kind === 'other')
@@ -144,6 +148,36 @@ export function DocumentsVaultTab({
         }
       />
     <div className="grid gap-6">
+      {tripFiles.length > 0 ? (
+        <section aria-labelledby="trip-files-title" className={`${panel} p-6 sm:p-8`}>
+          <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">From your advisor</p>
+          <h2 id="trip-files-title" className="mt-1 font-display text-3xl text-primary">
+            Trip documents
+          </h2>
+          <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {tripFiles.map(({ trip, doc }) => (
+              <li key={doc.id}>
+                <a
+                  href={`/api/traveler/file?lead=${trip.id}&doc=${doc.id}`}
+                  className="flex min-h-16 items-center gap-3 rounded-2xl bg-background/60 p-3 ring-1 ring-primary/[0.05] transition-colors hover:bg-background"
+                >
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-navy ring-1 ring-primary/[0.06]">
+                    <FileText className="size-[18px]" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-primary">{doc.name}</span>
+                    <span className="block truncate text-xs text-secondary">
+                      {DOCUMENT_KINDS.find((item) => item.id === doc.kind)?.label ?? doc.kind} · {trip.title}
+                    </span>
+                  </span>
+                  <Download className="size-4 shrink-0 text-secondary" aria-hidden />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className={`${panel} p-6 sm:p-8`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           {holders.length > 1 ? (

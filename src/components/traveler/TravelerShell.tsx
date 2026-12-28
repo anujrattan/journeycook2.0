@@ -315,7 +315,7 @@ export function TravelerShell({
               <Link href="/destinations" className="hover:text-primary">
                 Destinations
               </Link>
-              <Link href="/enquire" className="hover:text-primary">
+              <Link href="/contact" className="hover:text-primary">
                 Contact desk
               </Link>
             </div>

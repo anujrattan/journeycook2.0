@@ -226,8 +226,10 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
   }
 
   const fromEmail = auth.email.split(/[@._+\d-]/).find(Boolean) ?? 'traveler'
-  const displayName = auth.profile?.firstName || auth.profile?.name || fromEmail.charAt(0).toUpperCase() + fromEmail.slice(1)
-  const fullDisplayName = auth.profile?.name || displayName
+  // Someone who came in on a link has no profile yet, but the advisor put their name on the trip.
+  const onTrip = allTrips.find((trip) => trip.myProfile?.name)?.myProfile?.name ?? ''
+  const displayName = auth.profile?.firstName || auth.profile?.name || onTrip.split(' ')[0] || fromEmail.charAt(0).toUpperCase() + fromEmail.slice(1)
+  const fullDisplayName = auth.profile?.name || onTrip || displayName
 
   return (
     <TravelerShell
@@ -299,6 +301,7 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
         <DocumentsVaultTab
           key={holderParam}
           initialHolder={holderParam}
+          trips={allTrips}
           documents={auth.documents}
           profile={auth.profile}
           companions={auth.companions}
@@ -308,7 +311,7 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
       ) : null}
 
       {tab === 'travelers' ? (
-        <TravelersTab profile={auth.profile} companions={auth.companions} documents={auth.documents} onSaved={notify} onError={fail} />
+        <TravelersTab knownAs={onTrip} profile={auth.profile} companions={auth.companions} documents={auth.documents} onSaved={notify} onError={fail} />
       ) : null}
 
       {tab === 'profile' ? (

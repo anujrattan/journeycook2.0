@@ -21,6 +21,7 @@ export type PortalView =
   | { page: 'login'; verified: boolean; forgot: boolean; next: string }
   | { page: 'reset-password'; token: string }
   | { page: 'policy'; id: PolicyId }
+  | { page: 'contact' }
   | { page: 'dashboard'; token: string; tab: string }
   | { page: 'trips'; token: string }
   | { page: 'not-found' }
@@ -67,6 +68,8 @@ export function parseLocation(pathname: string, search: string): PortalView {
   }
 
   if (parts[0] === 'reset-password' && parts.length === 1) return { page: 'reset-password', token: params.get('token') ?? '' }
+
+  if (parts[0] === 'contact' && parts.length === 1) return { page: 'contact' }
 
   const policy = parts.length === 1 ? POLICIES.find((item) => item.path === `/${parts[0]}`) : undefined
   if (policy) return { page: 'policy', id: policy.id }

@@ -2,7 +2,6 @@ import { ChevronRight, Download, FilePlus2, Mail, MessageCircle, SearchX, Users 
 import { useEffect, useState, type FormEvent } from 'react'
 import type { CrmLead } from '../../../shared/crm'
 import { buildContacts, leadForNewTrip, tripsFor, type DeskContact } from '../../../shared/contacts'
-import { TRIP_STATUSES } from '../../../shared/journey'
 import { CUSTOMER_DOC_KINDS } from '../../../shared/travelerAccount'
 import { brand } from '../../config/brand'
 import {
@@ -334,7 +333,7 @@ function ContactDrawer({
                     <span className="block truncate text-sm font-semibold">{booking.title}</span>
                     <span className="block truncate text-[13px] text-crm-faint">{[booking.destination, lead.desk.owner].filter(Boolean).join(' · ') || 'No destination yet'}</span>
                   </span>
-                  <Badge>{TRIP_STATUSES.find((item) => item.id === booking.status)?.label ?? booking.status}</Badge>
+                  <StageBadge status={lead.status} />
                   <ChevronRight className="size-4 shrink-0 text-crm-faint" aria-hidden />
                 </button>
               </li>

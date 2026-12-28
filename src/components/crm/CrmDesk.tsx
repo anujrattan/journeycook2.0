@@ -6,7 +6,7 @@ import { archiveReason, isEnquiryStage, ownedBy, replyClock, type CrmLead, type 
 import { DEFAULT_SETTINGS, type DeskRules } from '../../../shared/settings'
 import { brand } from '../../config/brand'
 import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchLeadsPage, fetchSession, fetchTeamOptions, openLead, saveLead, signOut, type DeskAssignee, type DeskSession, type PortalContact } from '../../lib/crmClient'
-import { fullName, isUnread, todayYmd, unreadMessages } from '../../lib/crmFormat'
+import { fullName, isUnread, nameOwners, todayYmd, unreadMessages } from '../../lib/crmFormat'
 import { readQuery, writeQuery, type CrmQuery, type NavSection } from '../../lib/crmQuery'
 import { onSay, type Toast } from '../../lib/deskToast'
 import { navigate, useLocation } from '../../lib/navigate'
@@ -66,7 +66,7 @@ function CrmApp() {
 
   const [gate, setGate] = useState<Gate>('checking')
   const [session, setSession] = useState<DeskSession | null>(null)
-  const [leads, setLeads] = useState<CrmLead[] | null>(null)
+  const [stored, setLeads] = useState<CrmLead[] | null>(null)
   const [portalAccounts, setPortalAccounts] = useState<PortalContact[]>([])
   const [truncated, setTruncated] = useState(false)
   const [rules, setRules] = useState<DeskRules>(DEFAULT_SETTINGS.desk)
@@ -74,6 +74,7 @@ function CrmApp() {
   const [scope, setScope] = useState<ActivityScope>('mine')
   const [activityError, setActivityError] = useState<string | null>(null)
   const [team, setTeam] = useState<DeskAssignee[]>([])
+  const leads = useMemo(() => stored && nameOwners(stored, team), [stored, team])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [passwordOpen, setPasswordOpen] = useState(false)

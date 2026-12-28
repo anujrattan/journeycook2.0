@@ -277,7 +277,7 @@ export type TravelerTrip = {
   /** Bills and ways to pay. Only for the person the trip is booked under. */
   billing: TripBilling | null
   messages: JourneyMessage[]
-  myProfile: { phone: string | null; meal: string | null } | null
+  myProfile: { name: string; phone: string | null; meal: string | null } | null
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -491,7 +491,7 @@ export function toTravelerTrip(id: string, journey: Journey, viewerEmail?: strin
     billing: null,
     // Someone on the team with no name set shows as their login email. Customers never see that.
     messages: journey.messages.map((item) => (item.sender === 'desk' && item.senderName.includes('@') ? { ...item, senderName: 'Your advisor' } : item)),
-    myProfile: me ? { phone: me.phone, meal: me.meal } : null,
+    myProfile: me ? { name: me.name, phone: me.phone, meal: me.meal } : null,
   }
 }
 

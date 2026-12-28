@@ -1,5 +1,5 @@
-import { Archive, ArchiveRestore, Mail, MessageCircle, Quote, Route, Trash2 } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Archive, ArchiveRestore, Mail, MessageCircle, Pencil, Quote, Route, Trash2 } from 'lucide-react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { FOUND_VIA, LEAD_TYPES, PRIORITIES, STAGES, archiveReason, isStage, leadCode, leadType, type CrmLead, type LeadType, type PriorityId } from '../../../shared/crm'
 import type { DeskRules } from '../../../shared/settings'
 import { brand } from '../../config/brand'
@@ -44,6 +44,10 @@ export function LeadDrawer({
   const [outcomeReason, setOutcomeReason] = useState(lead.desk.outcomeReason ?? '')
   const [type, setType] = useState<LeadType>(leadType(lead))
   const [foundVia, setFoundVia] = useState(lead.origin?.source ?? '')
+  const [details, setDetails] = useState(() => detailsOf(lead))
+  const [editing, setEditing] = useState(false)
+  const phoneInput = useRef<HTMLInputElement>(null)
+  const emailInput = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -55,7 +59,10 @@ export function LeadDrawer({
   const outcomeStage = status === 'Lost' || status === 'Cancelled'
   const typeChanged = type !== leadType(lead)
   const foundChanged = !lead.fromWebsite && foundVia !== (lead.origin?.source ?? '')
+  const kept = detailsOf(lead)
+  const changed = (Object.keys(kept) as (keyof LeadDetails)[]).filter((key) => details[key].trim() !== kept[key])
   const dirty =
+    changed.length > 0 ||
     typeChanged ||
     foundChanged ||
     status !== lead.status ||
@@ -89,8 +96,21 @@ export function LeadDrawer({
     else setError(reason instanceof Error ? reason.message : fallback)
   }
 
+  function editDetails(missing?: 'phone' | 'email') {
+    setEditing(true)
+    if (missing) requestAnimationFrame(() => (missing === 'phone' ? phoneInput : emailInput).current?.focus())
+  }
+
+  function set(key: keyof LeadDetails, value: string) {
+    setDetails((current) => ({ ...current, [key]: value }))
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (changed.length > 0 && !details.phone.trim() && !details.email.trim()) {
+      setError('Keep a phone number or an email address.')
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -102,11 +122,25 @@ export function LeadDrawer({
         priority,
         owner: owner.trim() || null,
         ...(outcomeStage ? { outcomeReason: outcomeReason.trim() || null } : {}),
-        ...(typeChanged || foundChanged ? { trip: { ...(typeChanged ? { type } : {}), ...(foundChanged ? { foundVia: foundVia || null } : {}) } } : {}),
+        ...Object.fromEntries(changed.filter((key) => !isTripDetail(key)).map((key) => [key, details[key].trim() || null])),
+        ...(typeChanged || foundChanged || changed.some(isTripDetail)
+          ? {
+              trip: {
+                ...(typeChanged ? { type } : {}),
+                ...(foundChanged ? { foundVia: foundVia || null } : {}),
+                ...Object.fromEntries(changed.filter(isTripDetail).map((key) => [key, details[key].trim() || null])),
+              },
+            }
+          : {}),
         expectedUpdatedAt: lead.updatedAt,
       })
       onLead(updated)
-      onClose()
+      // With the missing detail in place the next step is the itinerary, so stay here for it.
+      if (changed.length > 0) {
+        setDetails(detailsOf(updated))
+        setEditing(false)
+        setSaving(false)
+      } else onClose()
     } catch (reason: unknown) {
       caught(reason, 'The changes did not save.')
       setSaving(false)
@@ -196,22 +230,70 @@ export function LeadDrawer({
         )}
       </div>
       {!lead.booking && !canOpenTrip ? (
-        <p className="mt-2 text-[13px] text-crm-faint">An itinerary needs the customer’s name, phone and email.</p>
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-crm-soft">
+          An itinerary needs a phone number and an email.
+          <button
+            type="button"
+            className="min-h-11 cursor-pointer font-semibold text-crm-accent-strong underline-offset-4 hover:underline sm:min-h-0"
+            onClick={() => editDetails(lead.phone ? 'email' : 'phone')}
+          >
+            {lead.phone ? 'Add the email' : lead.email ? 'Add the phone number' : 'Add them'}
+          </button>
+        </p>
       ) : null}
 
       <section className="mt-6 rounded-2xl bg-crm-sunken p-5">
-        <h3 className="mb-4 text-[15px] font-semibold">Request</h3>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h3 className="text-[15px] font-semibold">Request</h3>
+          {editing ? null : (
+            <button
+              type="button"
+              className="-my-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-[13px] font-semibold text-crm-accent-strong underline-offset-4 hover:underline"
+              onClick={() => editDetails()}
+            >
+              <Pencil className="size-3.5" aria-hidden />
+              Edit details
+            </button>
+          )}
+        </div>
+        {editing ? (
+          <div className="crm-in mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="First name" htmlFor="lead-first">
+              <Input id="lead-first" form="lead-form" required maxLength={80} value={details.firstName} onChange={(event) => set('firstName', event.target.value)} />
+            </Field>
+            <Field label="Last name" htmlFor="lead-last">
+              <Input id="lead-last" form="lead-form" maxLength={80} value={details.lastName} onChange={(event) => set('lastName', event.target.value)} />
+            </Field>
+            <Field label="Phone" htmlFor="lead-phone">
+              <Input ref={phoneInput} id="lead-phone" form="lead-form" type="tel" maxLength={40} value={details.phone} onChange={(event) => set('phone', event.target.value)} />
+            </Field>
+            {lead.booking ? null : (
+              <Field label="Email" htmlFor="lead-email">
+                <Input ref={emailInput} id="lead-email" form="lead-form" type="email" maxLength={160} value={details.email} onChange={(event) => set('email', event.target.value)} />
+              </Field>
+            )}
+            <Field label="Destination" htmlFor="lead-destination">
+              <Input id="lead-destination" form="lead-form" maxLength={120} value={details.destination} onChange={(event) => set('destination', event.target.value)} />
+            </Field>
+            <Field label="Travel month" htmlFor="lead-month">
+              <Input id="lead-month" form="lead-form" maxLength={60} value={details.month} onChange={(event) => set('month', event.target.value)} />
+            </Field>
+            <Field label="Travelers" htmlFor="lead-party">
+              <Input id="lead-party" form="lead-form" maxLength={60} value={details.party} onChange={(event) => set('party', event.target.value)} />
+            </Field>
+          </div>
+        ) : null}
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
           <Fact label="Trip">{lead.trip.title}</Fact>
-          <Fact label="Destination">{lead.trip.destination}</Fact>
+          <Fact label="Destination">{editing ? null : lead.trip.destination}</Fact>
           <Fact label="Asked for">{lead.trip.ask}</Fact>
-          <Fact label="Travel month">{lead.trip.month}</Fact>
-          <Fact label="Travelers">{lead.trip.party}</Fact>
+          <Fact label="Travel month">{editing ? null : lead.trip.month}</Fact>
+          <Fact label="Travelers">{editing ? null : lead.trip.party}</Fact>
           <Fact label="Budget per person">{lead.trip.budget}</Fact>
           <Fact label="Group type">{lead.trip.groupType}</Fact>
           <Fact label="Offer">{lead.trip.offer}</Fact>
-          <Fact label="Phone">{lead.phone}</Fact>
-          <Fact label="Email">{lead.email}</Fact>
+          <Fact label="Phone">{editing ? null : lead.phone}</Fact>
+          <Fact label="Email">{editing && !lead.booking ? null : lead.email}</Fact>
           <Fact label="Found us through">{sourceLabel(lead)}</Fact>
           <Fact label="Campaign">{lead.origin?.campaign}</Fact>
           <Fact label="First page">{lead.origin?.landing}</Fact>
@@ -408,6 +490,22 @@ export function LeadDrawer({
     </Drawer>
   )
 }
+
+type LeadDetails = { firstName: string; lastName: string; phone: string; email: string; destination: string; month: string; party: string }
+
+function detailsOf(lead: CrmLead): LeadDetails {
+  return {
+    firstName: lead.firstName,
+    lastName: lead.lastName,
+    phone: lead.phone ?? '',
+    email: lead.email ?? '',
+    destination: lead.trip.destination ?? '',
+    month: lead.trip.month ?? '',
+    party: lead.trip.party ?? '',
+  }
+}
+
+const isTripDetail = (key: keyof LeadDetails) => key === 'destination' || key === 'month' || key === 'party'
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (

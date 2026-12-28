@@ -9,6 +9,8 @@ export type PortalEnquiry = {
   whatsappSame: boolean
   packageSlug: string | null
   packageTitle: string | null
+  /** The place they picked, with or without a ready-made trip. */
+  destination: string | null
   /** The trip is one of our group departures. */
   groupTour: boolean
   offerId: string | null
@@ -39,6 +41,7 @@ export function submitEnquiry(input: PortalEnquiry): Promise<LeadSubmitResult> {
       lead_type: input.groupTour ? 'tour' : 'individual',
       package_slug: input.packageSlug,
       package_title: input.packageTitle,
+      destination: input.destination?.trim() || null,
       offer_id: input.offerId,
       offer_title: input.offerTitle,
       travelers: input.travelers,

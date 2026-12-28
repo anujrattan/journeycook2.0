@@ -30,7 +30,7 @@ export function listTripTemplates(): TripTemplate[] {
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
-/** Expand a catalog package's route stops into editable TripDesk days (capped at 21 days). */
+/** Expand a catalog package's route stops into editable TripDesk days (capped at 21 days). Six nights is seven days: the last one is for leaving. */
 export function daysFromTemplate(pkg: TravelPackage): TemplateDay[] {
   const days: TemplateDay[] = []
   for (const stop of pkg.route) {
@@ -59,6 +59,9 @@ export function daysFromTemplate(pkg: TravelPackage): TemplateDay[] {
           : [],
       })
     }
+  }
+  if (days.length > 0 && days.length <= pkg.nights && days.length < 21) {
+    days.push({ id: crypto.randomUUID(), title: 'Departure', activities: [] })
   }
   if (days.length === 0) {
     days.push({

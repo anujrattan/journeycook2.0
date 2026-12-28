@@ -57,7 +57,7 @@ export function EnquirePage({
   const [region, setRegion] = useState(startingRegion)
   const [packageSlug, setPackageSlug] = useState(selected && selected.region === startingRegion ? selected.slug : '')
   const [travelers, setTravelers] = useState<string>(knownParty ?? '2')
-  const [month, setMonth] = useState(when && months.includes(when) ? when : (months[0] ?? ''))
+  const [month, setMonth] = useState(when && months.includes(when) ? when : (months[1] ?? months[0] ?? ''))
   const [note, setNote] = useState(place ? `Looking at ${place}.` : '')
   const [errors, setErrors] = useState<Errors>({})
   const [submitting, setSubmitting] = useState(false)
@@ -106,6 +106,7 @@ export function EnquirePage({
       whatsappSame: Boolean(phone.trim()) && whatsappSame,
       packageSlug: chosen?.slug ?? null,
       packageTitle: chosen?.title ?? null,
+      destination: activeRegion || chosen?.region || place || null,
       groupTour: Boolean(chosen && isGroupPlan(chosen)),
       offerId: offer && offer.packageSlug === chosen?.slug ? offer.id : null,
       offerTitle: offer && offer.packageSlug === chosen?.slug ? offer.title : null,

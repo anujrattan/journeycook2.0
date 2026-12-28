@@ -53,6 +53,8 @@ export function pageMeta(view: PortalView): PageMeta {
     }
     case 'enquire':
       return page('/enquire', 'Plan my trip — JourneyCook', 'Tell the desk where and when. A person writes back, usually within six hours, with the route, the hotels and a price per person.')
+    case 'contact':
+      return page('/contact', 'Contact us — JourneyCook', 'Call, WhatsApp or email the JourneyCook desk, or tell us about your trip and a person writes back.')
     case 'policy': {
       const policy = POLICIES.find((item) => item.id === view.id)!
       return page(policy.path, `${policy.title} — JourneyCook`, policy.summary)
@@ -81,6 +83,7 @@ export function publicPages(): PageMeta[] {
     { page: 'cruises' },
     { page: 'groups' },
     { page: 'enquire', slug: null, offer: null, month: null, travelers: null, where: null },
+    { page: 'contact' },
     ...POLICIES.map((policy): PortalView => ({ page: 'policy', id: policy.id })),
     ...allTrips().map((item): PortalView => ({ page: 'package', slug: item.slug })),
     ...destinations.map((place): PortalView => ({ page: 'destination', slug: place.slug })),

@@ -17,10 +17,8 @@ export type CrmBrand = {
   productName: string
   /** One line on the sign-in page. */
   tagline: string
-  /** Wide logo. It sits on white, at 40 to 56 pixels tall. */
+  /** Wide logo with a clear background. It sits on white or a pale tint, at 40 to 56 pixels tall. */
   logo: { src: string; width: number; height: number }
-  /** One or two letters for small spaces, such as the phone header. */
-  monogram: string
   colors: {
     /** Main buttons, counts and selected items. Links use a darker mix of it. */
     accent: string
@@ -61,7 +59,6 @@ export const brand: CrmBrand = {
   productName: 'Travel CRM',
   tagline: 'Every enquiry, itinerary and booking in one place.',
   logo: { src: '/assets/logos/JC - No bg.png', width: 801, height: 311 },
-  monogram: 'JC',
   colors: {
     accent: '#F07A55',
     onAccent: '#251B31',

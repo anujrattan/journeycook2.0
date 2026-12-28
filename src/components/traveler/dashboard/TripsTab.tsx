@@ -533,6 +533,7 @@ function TripDetail({
               <h2 id="quote-title" className="mt-2 font-display text-4xl text-primary tabular-nums">
                 {price ?? trip.quote.title}
               </h2>
+              {price && trip.quote.title ? <p className="mt-2 text-base font-semibold text-primary">{trip.quote.title}</p> : null}
               {trip.quote.summary ? <p className="mt-3 max-w-prose text-sm leading-relaxed text-secondary">{trip.quote.summary}</p> : null}
               {trip.quote.includes ? (
                 <div className="mt-4 rounded-2xl bg-background/70 p-4">
@@ -566,7 +567,7 @@ function TripDetail({
                   <div>
                     <p className={eyebrow}>{trip.days.length} {trip.days.length === 1 ? 'day' : 'days'}</p>
                     <h2 id="itinerary-title" className="mt-1 font-display text-3xl text-primary">
-                      {trip.phase === 'final' ? 'Your itinerary' : 'Proposed itinerary'}
+                      {trip.phase === 'awaiting_approval' || trip.phase === 'changes_requested' ? 'Proposed itinerary' : 'Your itinerary'}
                     </h2>
                   </div>
                   {trip.phase === 'awaiting_approval' ? (
@@ -736,6 +737,7 @@ function TripDetail({
               <h2 id="quote-side-title" className="mt-2 font-display text-3xl text-primary tabular-nums">
                 {price ?? trip.quote.title}
               </h2>
+              {price && trip.quote.title ? <p className="mt-1 text-sm font-semibold text-primary">{trip.quote.title}</p> : null}
               {trip.quote.summary ? <p className="mt-2 text-sm leading-relaxed text-secondary">{trip.quote.summary}</p> : null}
               {trip.quote.includes ? (
                 <details className="group mt-3">

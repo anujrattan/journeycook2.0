@@ -102,7 +102,7 @@ export function SettingsForm({ dirty, save, refuse, children }: { dirty: boolean
     <form onSubmit={submit} className="crm-stagger grid gap-8">
       {children}
       {error ? <Notice tone="bad">{error}</Notice> : null}
-      <div className={cx('sticky bottom-28 z-10 flex items-center justify-end gap-4 justify-self-end rounded-2xl p-2 transition-[background-color,box-shadow] duration-200 lg:bottom-6', dirty && 'bg-crm-panel pl-5 shadow-crm-float')}>
+      <div className={cx('flex items-center justify-end gap-4 justify-self-end rounded-2xl p-2 transition-[background-color,box-shadow] duration-200', dirty && 'sticky bottom-28 z-10 bg-crm-panel pl-5 shadow-crm-float lg:bottom-6')}>
         <p role="status" className="text-sm font-medium text-crm-soft empty:hidden">
           {dirty ? 'Unsaved changes' : ''}
         </p>

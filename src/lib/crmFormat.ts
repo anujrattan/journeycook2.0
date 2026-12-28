@@ -109,12 +109,24 @@ export function hueAt(index: number): CrmHue {
   return HUES[index % HUES.length]!
 }
 
+/** Older records hold the assignee's login email. Show the name the team page has, so one person is not listed twice. */
+export function nameOwners(leads: CrmLead[], team: { email: string; name: string }[]): CrmLead[] {
+  return leads.map((lead) => {
+    const key = (lead.desk.ownerEmail ?? lead.desk.owner)?.trim().toLowerCase()
+    const person = key ? team.find((item) => item.email.toLowerCase() === key) : undefined
+    return !person || person.name === lead.desk.owner ? lead : { ...lead, desk: { ...lead.desk, owner: person.name } }
+  })
+}
+
 /** The same person always gets the same colour. */
 export function hueOf(value: string): CrmHue {
   let sum = 0
   for (const letter of value.trim().toLowerCase()) sum = (sum * 33 + letter.charCodeAt(0)) % 1009
   return hueAt(sum)
 }
+
+/** Ad links carry these short codes. Anything else is shown as it was written. */
+const MEDIUMS: Record<string, string> = { cpc: 'paid ad', ppc: 'paid ad', paid: 'paid ad', ad: 'paid ad', paidsearch: 'paid ad', paid_social: 'paid ad', organic: 'search', social: 'post' }
 
 /** Where the enquiry came from, in plain words. */
 export function sourceLabel(lead: CrmLead): string {
@@ -123,7 +135,7 @@ export function sourceLabel(lead: CrmLead): string {
   if (!origin) return 'Website, source not recorded'
   if (origin.source) {
     const name = origin.source.charAt(0).toUpperCase() + origin.source.slice(1)
-    return origin.medium ? `${name} (${origin.medium})` : name
+    return origin.medium ? `${name} (${MEDIUMS[origin.medium.toLowerCase()] ?? origin.medium})` : name
   }
   return origin.referrer ? origin.referrer : 'Came directly'
 }
