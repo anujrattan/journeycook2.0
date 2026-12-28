@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react'
 import { findPackage } from '../../data/catalog'
 import { findDestination } from '../../data/destinations'
 import { isGroupPlan } from '../../data/itineraries'
+import { visitorOrigin } from '../../lib/attribution'
 import { namedPlace, usePublishedInterest, type Interest } from '../../lib/interest'
 import { useLocation } from '../../lib/navigate'
 import { parseLocation } from '../../lib/route'
@@ -58,6 +59,7 @@ export function WhatsAppButton() {
       kind: interest?.kind ?? 'trip',
       message: text,
       path: `${url.pathname}${url.search}`,
+      origin: visitorOrigin(),
     })
     fetch('/api/interest', {
       method: 'POST',

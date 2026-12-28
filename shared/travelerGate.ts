@@ -1,8 +1,9 @@
 const COOKIE = 'jc_trip'
 const SESSION_SECONDS = 60 * 60 * 24 * 14
 const LINK_SECONDS = 60 * 30
+const RESET_SECONDS = 60 * 30
 
-type TokenBody = { email: string; exp: number; purpose: 'trip' | 'link' }
+type TokenBody = { email: string; exp: number; purpose: 'trip' | 'link' | 'reset'; nonce?: string }
 
 export function travelerSessionCookie(email: string, secret: string, secure: boolean): Promise<string> {
   return signedCookie(email, secret, secure, SESSION_SECONDS)
@@ -18,6 +19,16 @@ export async function travelerLink(email: string, secret: string): Promise<strin
 
 export async function readTravelerLink(token: string, secret: string | undefined): Promise<string | null> {
   return readToken(token, secret, 'link')
+}
+
+/** A link to choose a new password. The nonce is kept on the account and cleared once used, so it works once. */
+export function resetToken(email: string, nonce: string, secret: string): Promise<string> {
+  return signToken({ email: email.trim().toLowerCase(), exp: expiry(RESET_SECONDS), purpose: 'reset', nonce }, secret)
+}
+
+export async function readResetToken(token: string, secret: string | undefined): Promise<{ email: string; nonce: string } | null> {
+  const body = await readTokenBody(token, secret, 'reset')
+  return body?.nonce ? { email: body.email, nonce: body.nonce } : null
 }
 
 export async function readTravelerSession(request: Request, secret: string | undefined): Promise<string | null> {
@@ -41,6 +52,10 @@ async function signToken(body: TokenBody, secret: string): Promise<string> {
 }
 
 async function readToken(token: string, secret: string | undefined, purpose: TokenBody['purpose']): Promise<string | null> {
+  return (await readTokenBody(token, secret, purpose))?.email ?? null
+}
+
+async function readTokenBody(token: string, secret: string | undefined, purpose: TokenBody['purpose']): Promise<TokenBody | null> {
   if (!secret) return null
   const dot = token.lastIndexOf('.')
   if (dot <= 0) return null
@@ -52,7 +67,7 @@ async function readToken(token: string, secret: string | undefined, purpose: Tok
   try {
     const parsed = JSON.parse(new TextDecoder().decode(raw)) as Partial<TokenBody>
     if (typeof parsed.email !== 'string' || typeof parsed.exp !== 'number' || parsed.purpose !== purpose) return null
-    body = { email: parsed.email.trim().toLowerCase(), exp: parsed.exp, purpose }
+    body = { email: parsed.email.trim().toLowerCase(), exp: parsed.exp, purpose, nonce: typeof parsed.nonce === 'string' ? parsed.nonce : undefined }
   } catch {
     return null
   }
@@ -60,7 +75,7 @@ async function readToken(token: string, secret: string | undefined, purpose: Tok
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const expected = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)))
   const valid = await fixedEqual(expected.buffer, signature.buffer)
-  return valid ? body.email : null
+  return valid ? body : null
 }
 
 function expiry(seconds: number): number {

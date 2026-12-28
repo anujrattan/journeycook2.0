@@ -1,12 +1,13 @@
 import { motion } from 'framer-motion'
 import { ArrowDown, ArrowUp, Download, Flag, Inbox, Plus, SearchX } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { STAGES, isEnquiryStage, stageHint, type CrmLead } from '../../../shared/crm'
+import { STAGES, archiveReason, isEnquiryStage, leadCode, replyClock, stageHint, type CrmLead } from '../../../shared/crm'
+import type { DeskRules } from '../../../shared/settings'
 import { downloadLeadsCsv } from '../../lib/crmCsv'
-import { ago, cx, dueLabel, formatDay, fullName, isClosed, isDepartingSoon, isDue, isUnread, matchesOwner, matchesSearch, todayYmd, tripName } from '../../lib/crmFormat'
+import { ago, cx, dueLabel, formatDay, fullName, isClosed, isDepartingSoon, isDue, isUnread, lateness, matchesOwner, matchesSearch, matchesType, todayYmd, tripMeta, tripName } from '../../lib/crmFormat'
 import { writeQuery, type CrmQuery } from '../../lib/crmQuery'
 import { FilterBar } from './FilterBar'
-import { Avatar, Badge, Button, ButtonLink, EmptyState, Highlight, PageHead, Panel, StageBadge } from './ui'
+import { Avatar, Badge, Button, ButtonLink, EmptyState, Highlight, PageHead, Panel, StageBadge, TypeTag } from './ui'
 
 type SortKey = 'name' | 'stage' | 'owner' | 'follow' | 'received'
 const PAGE = 50
@@ -24,6 +25,7 @@ const SORT: Record<SortKey, (lead: CrmLead) => string> = {
 export function LeadsView({
   kind,
   leads,
+  rules,
   query,
   today,
   loading,
@@ -34,7 +36,9 @@ export function LeadsView({
   onNewEnquiry,
 }: {
   kind: 'enquiries' | 'bookings'
+  /** Every record, archived ones too. */
   leads: CrmLead[]
+  rules: DeskRules
   query: CrmQuery
   today: string
   loading: boolean
@@ -46,31 +50,41 @@ export function LeadsView({
 }) {
   const bookings = kind === 'bookings'
   const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: 'received', down: true })
-  const filterKey = `${kind}|${query.stage}|${query.due}|${query.unread}|${query.soon}|${query.owner}|${query.q}`
+  const filterKey = `${kind}|${query.stage}|${query.due}|${query.unread}|${query.soon}|${query.late}|${query.archived}|${query.owner}|${query.q}`
   const [paging, setPaging] = useState<{ key: string; limit: number }>({ key: filterKey, limit: PAGE })
   const limit = paging.key === filterKey ? paging.limit : PAGE
   const setLimit = (next: number) => setPaging({ key: filterKey, limit: next })
   const needle = query.q.trim().toLowerCase()
 
-  const queue = useMemo(() => leads.filter((lead) => bookings !== isEnquiryStage(lead.status)), [bookings, leads])
+  const [active, archived] = useMemo(() => {
+    const mine = leads.filter((lead) => bookings !== isEnquiryStage(lead.status))
+    return [mine.filter((lead) => archiveReason(lead, rules) === null), mine.filter((lead) => archiveReason(lead, rules) !== null)]
+  }, [bookings, leads, rules])
+  const queue = query.archived ? archived : active
   // Counts follow the search and the assignee, so a tab never promises rows it will not show.
-  const scoped = useMemo(() => queue.filter((lead) => matchesOwner(lead, query.owner) && matchesSearch(lead, needle)), [needle, query.owner, queue])
+  const scoped = useMemo(() => queue.filter((lead) => matchesOwner(lead, query.owner) && matchesType(lead, query.type) && matchesSearch(lead, needle)), [needle, query.owner, query.type, queue])
   const visible = useMemo(() => {
     const value = SORT[sort.key]
     return scoped
       .filter((lead) => {
+        if (query.archived) return true
         if (query.due) return isDue(lead, today)
+        if (!bookings && query.late) return replyClock(lead, rules) !== null
         if (!bookings && query.unread) return isUnread(lead)
         if (bookings && query.soon) return isDepartingSoon(lead, today)
         return !query.stage || lead.status === query.stage
       })
       .sort((a, b) => value(a).localeCompare(value(b)) * (sort.down ? -1 : 1))
-  }, [bookings, query.due, query.soon, query.stage, query.unread, scoped, sort, today])
+  }, [bookings, query.archived, query.due, query.late, query.soon, query.stage, query.unread, rules, scoped, sort, today])
 
+  const inArchive = (list: CrmLead[]) => list.filter((lead) => matchesOwner(lead, query.owner) && matchesType(lead, query.type) && matchesSearch(lead, needle)).length
+  const archivedHits = query.archived ? 0 : inArchive(archived)
+  const plain = !query.due && !query.unread && !query.soon && !query.late && !query.archived
+  const clear = { stage: '', due: false, unread: false, soon: false, late: false, archived: false } as const
   const elsewhere = needle ? leads.filter((lead) => bookings === isEnquiryStage(lead.status) && matchesSearch(lead, needle)).length : 0
-  const filtered = Boolean(query.stage || needle || query.due || query.unread || query.soon || query.owner)
+  const filtered = Boolean(query.stage || needle || query.owner || query.type || !plain)
   const stages = STAGES.filter((stage) => bookings !== isEnquiryStage(stage.id))
-  const hint = query.stage && !query.due && !query.unread && !query.soon ? stageHint(query.stage) : null
+  const hint = query.archived ? 'Put away by someone, or quiet for a while. New activity brings a record back.' : query.stage && plain ? stageHint(query.stage) : null
 
   function header(key: SortKey, label: string, className?: string) {
     const active = sort.key === key
@@ -92,7 +106,7 @@ export function LeadsView({
   return (
     <>
       <PageHead page={bookings ? 'bookings' : 'enquiries'} title={bookings ? 'Bookings' : 'Enquiries'}>
-        <FilterBar query={query} leads={queue} placeholder="Search name, trip or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
+        <FilterBar query={query} leads={queue} placeholder="Search name, number, trip or phone" loading={loading} onQuery={onQuery} onReload={onReload} />
         {visible.length > 0 ? (
           <Button onClick={() => downloadLeadsCsv(visible, `${kind}-${todayYmd()}.csv`)}>
             <Download className="size-4" aria-hidden />
@@ -108,31 +122,39 @@ export function LeadsView({
       </PageHead>
 
       <div className="no-scrollbar crm-in -mx-4 mt-5 flex gap-1 overflow-x-auto px-4 py-1 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by stage">
-        <Tab pressed={!query.stage && !query.due && !query.unread && !query.soon} count={scoped.length} onClick={() => onQuery({ stage: '', due: false, unread: false, soon: false })}>
+        <Tab pressed={!query.stage && plain} count={query.archived ? inArchive(active) : scoped.length} onClick={() => onQuery(clear)}>
           All
         </Tab>
         {!bookings ? (
-          <Tab pressed={query.unread && !query.due} count={scoped.filter(isUnread).length} onClick={() => onQuery({ unread: !query.unread, stage: '', due: false, soon: false })}>
-            Unread
-          </Tab>
+          <>
+            <Tab pressed={query.unread && !query.due} count={query.archived ? 0 : scoped.filter(isUnread).length} onClick={() => onQuery({ ...clear, unread: !query.unread })}>
+              Unread
+            </Tab>
+            <Tab pressed={query.late} tone="bad" count={query.archived ? 0 : scoped.filter((lead) => replyClock(lead, rules)).length} onClick={() => onQuery({ ...clear, late: !query.late })}>
+              Reply due
+            </Tab>
+          </>
         ) : null}
         {stages.map((stage) => (
           <Tab
             key={stage.id}
-            pressed={query.stage === stage.id && !query.due && !query.unread && !query.soon}
-            count={scoped.filter((lead) => lead.status === stage.id).length}
-            onClick={() => onQuery({ stage: stage.id, due: false, unread: false, soon: false })}
+            pressed={query.stage === stage.id && plain}
+            count={query.archived ? 0 : scoped.filter((lead) => lead.status === stage.id).length}
+            onClick={() => onQuery({ ...clear, stage: stage.id })}
           >
             {stage.id}
           </Tab>
         ))}
         {bookings ? (
-          <Tab pressed={query.soon && !query.due} count={scoped.filter((lead) => isDepartingSoon(lead, today)).length} onClick={() => onQuery({ soon: !query.soon, stage: '', due: false, unread: false })}>
+          <Tab pressed={query.soon && !query.due} count={query.archived ? 0 : scoped.filter((lead) => isDepartingSoon(lead, today)).length} onClick={() => onQuery({ ...clear, soon: !query.soon })}>
             Departing soon
           </Tab>
         ) : null}
-        <Tab pressed={query.due} tone="bad" count={scoped.filter((lead) => isDue(lead, today)).length} onClick={() => onQuery({ due: !query.due, stage: '', unread: false, soon: false })}>
+        <Tab pressed={query.due} tone="bad" count={query.archived ? 0 : scoped.filter((lead) => isDue(lead, today)).length} onClick={() => onQuery({ ...clear, due: !query.due })}>
           Follow-up due
+        </Tab>
+        <Tab pressed={query.archived} count={query.archived ? scoped.length : archivedHits} onClick={() => onQuery({ ...clear, archived: !query.archived })}>
+          Archived
         </Tab>
       </div>
       {hint ? <p className="mt-2 text-[13px] text-crm-faint">{hint}</p> : null}
@@ -150,11 +172,12 @@ export function LeadsView({
               }
             >
               {elsewhere > 0 ? (
-                <Button variant="primary" onClick={() => onQuery({ section: bookings ? 'enquiries' : 'bookings', stage: '', due: false, unread: false, soon: false, owner: '' })}>
+                <Button variant="primary" onClick={() => onQuery({ ...clear, section: bookings ? 'enquiries' : 'bookings', owner: '', type: '' })}>
                   Show in {bookings ? 'Enquiries' : 'Bookings'}
                 </Button>
               ) : null}
-              <Button onClick={() => onQuery({ stage: '', q: '', due: false, unread: false, soon: false, owner: '' })}>Clear filters</Button>
+              {archivedHits > 0 && needle ? <Button onClick={() => onQuery({ ...clear, archived: true })}>Show {archivedHits} in the archive</Button> : null}
+              <Button onClick={() => onQuery({ ...clear, q: '', owner: '', type: '' })}>Clear filters</Button>
             </EmptyState>
           ) : (
             <EmptyState
@@ -207,12 +230,15 @@ export function LeadsView({
                         <Avatar name={fullName(lead)} />
                         <div className="min-w-0">
                           <LeadName lead={lead} onSelect={onSelect} />
-                          <p className="truncate text-[13px] text-crm-faint">{lead.company ?? lead.phone ?? lead.email ?? 'No contact details'}</p>
+                          <p className="truncate text-[13px] text-crm-faint">{leadCode(lead)} · {lead.phone ?? lead.email ?? 'No contact details'}</p>
                         </div>
                       </div>
                     </td>
                     <td className="px-3 py-3">
-                      <p className="truncate font-medium">{tripName(lead)}</p>
+                      <p className="flex items-center gap-2 font-medium">
+                        <span className="truncate">{tripName(lead)}</span>
+                        <TypeTag lead={lead} />
+                      </p>
                       <p className="truncate text-[13px] text-crm-faint">{tripMeta(lead)}</p>
                     </td>
                     <td className="px-3 py-3">
@@ -229,7 +255,7 @@ export function LeadsView({
                       )}
                     </td>
                     <td className="px-3 py-3">
-                      <Due lead={lead} today={today} />
+                      {replyClock(lead, rules) ? <ReplyBadge lead={lead} rules={rules} /> : <Due lead={lead} today={today} />}
                     </td>
                     <td className={cx('hidden px-3 py-3 text-crm-soft', bookings ? '2xl:table-cell' : 'xl:table-cell')}>{ago(lead.createdAt)}</td>
                     {bookings ? (
@@ -268,13 +294,18 @@ export function LeadsView({
                           {lead.desk.openedAt ? null : <Unread />}
                           <span className="truncate">{fullName(lead)}</span>
                         </span>
-                        <span className="mt-0.5 block truncate text-sm text-crm-soft">{tripName(lead)}</span>
+                        <span className="mt-0.5 flex items-center gap-2 text-sm text-crm-soft">
+                          <span className="truncate">{tripName(lead)}</span>
+                          <TypeTag lead={lead} />
+                        </span>
                       </span>
                       <StageBadge status={lead.status} />
                     </span>
                     <span className="flex items-center justify-between gap-3 text-[13px] text-crm-faint">
-                      <span className="truncate">{lead.desk.owner ?? 'Unassigned'}</span>
-                      {lead.desk.followUpOn && !isClosed(lead.status) ? <Due lead={lead} today={today} /> : <span>{ago(lead.createdAt)}</span>}
+                      <span className="truncate">
+                        {leadCode(lead)} · {lead.desk.owner ?? 'Unassigned'}
+                      </span>
+                      {replyClock(lead, rules) ? <ReplyBadge lead={lead} rules={rules} /> : lead.desk.followUpOn && !isClosed(lead.status) ? <Due lead={lead} today={today} /> : <span>{ago(lead.createdAt)}</span>}
                     </span>
                   </button>
                 </li>
@@ -330,18 +361,19 @@ function Unread() {
   )
 }
 
+/** How long a new website enquiry has left, or how late the first reply is. */
+export function ReplyBadge({ lead, rules }: { lead: CrmLead; rules: DeskRules }) {
+  const clock = replyClock(lead, rules)
+  if (!clock) return null
+  return <Badge tone={clock.state === 'late' ? 'bad' : 'warn'}>{clock.state === 'late' ? `Reply ${lateness(clock.dueAt)} late` : `Reply in ${lateness(clock.dueAt)}`}</Badge>
+}
+
 export function Due({ lead, today }: { lead: CrmLead; today: string }) {
   if (!lead.desk.followUpOn) return <span className="text-crm-faint">None</span>
   if (isClosed(lead.status)) return <span className="text-crm-faint">{formatDay(lead.desk.followUpOn)}</span>
   const due = dueLabel(lead.desk.followUpOn, today)
   if (due.tone === 'bad' || due.tone === 'warn') return <Badge tone={due.tone}>{due.text}</Badge>
   return <span className="whitespace-nowrap text-crm-soft">{due.text}</span>
-}
-
-function tripMeta(lead: CrmLead): string {
-  const when = lead.booking?.start ? formatDay(lead.booking.start, true) : lead.trip.month
-  const party = lead.trip.party ? (/^\d+$/.test(lead.trip.party) ? `${lead.trip.party} traveling` : lead.trip.party) : null
-  return [when, party].filter(Boolean).join(' · ') || 'No dates yet'
 }
 
 function Tab({ pressed, count, tone, onClick, children }: { pressed: boolean; count: number; tone?: 'bad'; onClick: () => void; children: ReactNode }) {

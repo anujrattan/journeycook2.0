@@ -576,20 +576,53 @@ export async function resendVerification(env: Env, email: string, redirectTo: st
   }).catch(() => undefined)
 }
 
-export async function requestTravelerReset(env: Env, email: string, redirectTo: string): Promise<void> {
+const WEAK_PASSWORD = 'Use a password with at least 8 characters.'
+const okPassword = (password: string) => password.length >= 8 && password.length <= 200
+
+/** Remembers a one-time code on the login. Returns null when there is no JourneyCook traveler with that email. */
+export async function startTravelerReset(env: Env, email: string): Promise<{ email: string; nonce: string } | null> {
   const resolved = config(env)
-  if (!resolved) return
   const target = normalizeEmail(email)
-  if (!target.includes('@')) return
-  // A reset changes the shared password, so it is only sent for JourneyCook traveler logins.
-  if (!(await isTravelerEmail(resolved, target))) return
-  const endpoint = new URL(`${resolved.url}/auth/v1/recover`)
-  if (redirectTo) endpoint.searchParams.set('redirect_to', redirectTo)
-  await fetch(endpoint, {
-    method: 'POST',
-    headers: authHeaders(resolved.anonKey),
-    body: JSON.stringify({ email: target }),
-  }).catch(() => undefined)
+  if (!resolved || !target.includes('@')) return null
+  const user = await ensureTravelerUser(resolved, target)
+  if (!user || isDisabled(user)) return null
+  const nonce = crypto.randomUUID()
+  const saved = await saveAuth(resolved, user, { app_metadata: { ...(user.app_metadata ?? {}), journeycook_traveler: true, reset_nonce: nonce } })
+  return saved ? { email: target, nonce } : null
+}
+
+export async function finishTravelerReset(env: Env, email: string, nonce: string, password: string): Promise<{ ok: true } | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Password reset is not available yet.' }
+  if (!okPassword(password)) return { ok: false, status: 400, error: WEAK_PASSWORD }
+  const user = await ensureTravelerUser(resolved, email)
+  if (!user || isDisabled(user) || user.app_metadata?.reset_nonce !== nonce) {
+    return { ok: false, status: 400, code: 'link_used', error: 'This link has already been used or has expired. Ask for a new one.' }
+  }
+  // The link went to this inbox, so the address is proven too.
+  const saved = await saveAuth(resolved, user, { password, email_confirm: true, app_metadata: { ...(user.app_metadata ?? {}), reset_nonce: null } })
+  return saved ? { ok: true } : { ok: false, status: 400, error: 'That password was not accepted. Try a longer or less common one.' }
+}
+
+export async function changeTravelerPassword(env: Env, email: string, current: string, next: string): Promise<{ ok: true } | TravelerFailure> {
+  const resolved = config(env)
+  if (!resolved) return { ok: false, status: 503, error: 'Passwords cannot be changed yet.' }
+  if (!okPassword(next)) return { ok: false, status: 400, error: WEAK_PASSWORD }
+  if (current === next) return { ok: false, status: 400, error: 'Choose a password you are not using now.' }
+  const grant = await passwordGrant(resolved.url, resolved.anonKey, normalizeEmail(email), current)
+  if (!grant || !isJourneyCookTraveler(grant.user)) return { ok: false, status: 400, error: 'Your current password does not match.' }
+  await signOutToken(resolved.url, resolved.anonKey, grant.accessToken)
+  const saved = await saveAuth(resolved, grant.user, { password: next })
+  return saved ? { ok: true } : { ok: false, status: 400, error: 'That password was not accepted. Try a longer or less common one.' }
+}
+
+async function saveAuth(resolved: { url: string; serviceKey: string }, user: AuthUser, patch: Record<string, unknown>): Promise<boolean> {
+  const response = await fetch(`${resolved.url}/auth/v1/admin/users/${user.id}`, {
+    method: 'PUT',
+    headers: authHeaders(resolved.serviceKey),
+    body: JSON.stringify(patch),
+  })
+  return response.ok
 }
 
 async function isTravelerEmail(resolved: { url: string; serviceKey: string }, email: string): Promise<boolean> {

@@ -14,16 +14,19 @@ import {
   UsersRound,
   UtensilsCrossed,
 } from 'lucide-react'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { destinations } from '../../data/destinations'
 import { groupItineraries } from '../../data/itineraries'
 import { useGoogleReviews } from '../../hooks/useGoogleReviews'
 import { namedPlace, usePublishInterest } from '../../lib/interest'
+import { intoView } from '../../lib/intoView'
 import { upcomingMonths } from '../../lib/months'
+import { GROUP_KINDS } from '../../../shared/crm'
 import { submitGroupEnquiry } from '../../lib/submitEnquiry'
 import { FadeIn } from '../ui/FadeIn'
 import { Carousel, shelfItem } from './Carousel'
 import { GoogleReviews } from './GoogleReviews'
+import { HumanCheck } from './HumanCheck'
 import { wrap } from './Link'
 import { PackageCard } from './PackageCard'
 import { Heading } from './SectionIntro'
@@ -69,12 +72,6 @@ const steps = [
   { title: 'Travel with the desk', detail: 'The same team on call from the first airport to the last.' },
 ]
 
-const groupKinds = [
-  'Incentive or reward trip',
-  'Company offsite or conference',
-  'Wedding or celebration',
-  'Club, association or family group',
-]
 const groupSizes = ['10 to 20', '21 to 40', '41 to 80', '81 to 150', 'More than 150']
 
 const fieldClass =
@@ -85,7 +82,7 @@ function scrollToId(id: string) {
 }
 
 export function GroupsPage() {
-  const [kind, setKind] = useState(groupKinds[0])
+  const [kind, setKind] = useState(GROUP_KINDS[0] as string)
 
   // Honour a #section in the address on arrival, and when a link changes it while this page is open.
   useEffect(() => {
@@ -296,6 +293,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
   const [errors, setErrors] = useState<Errors>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  const trap = useRef<HTMLInputElement>(null)
   const [sent, setSent] = useState(false)
   usePublishInterest({ place: namedPlace(destination), trip: '', kind: 'group' })
 
@@ -328,6 +326,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
       size,
       budget: '',
       note,
+      website: trap.current?.value ?? '',
     })
     setSubmitting(false)
     if (!result.ok) {
@@ -359,7 +358,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
         </div>
 
         {sent ? (
-          <div className="rounded-[1.75rem] bg-white p-8 shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05] lg:p-10" role="status">
+          <div ref={intoView} className="rounded-[1.75rem] bg-white p-8 shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05] lg:p-10" role="status">
             <span className="inline-flex size-12 items-center justify-center rounded-full bg-navy text-white">
               <Check className="size-6" aria-hidden />
             </span>
@@ -372,11 +371,12 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
           <form
             onSubmit={submit}
             noValidate
-            className="grid gap-5 rounded-[1.75rem] bg-white p-6 shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05] sm:grid-cols-2 lg:p-10"
+            className="relative grid gap-5 rounded-[1.75rem] bg-white p-6 shadow-[0_16px_40px_rgba(11,20,38,0.06)] ring-1 ring-primary/[0.05] sm:grid-cols-2 lg:p-10"
           >
+            <HumanCheck inputRef={trap} />
             <Field label="What kind of trip?" htmlFor="g-kind" wide>
-              <select id="g-kind" value={kind} onChange={(event) => onKindChange(event.target.value)} className={fieldClass}>
-                {groupKinds.map((option) => (
+              <select id="g-kind" value={kind} onChange={(event) => onKindChange(event.target.value)} className={`${fieldClass} field-select`}>
+                {GROUP_KINDS.map((option) => (
                   <option key={option}>{option}</option>
                 ))}
               </select>
@@ -394,7 +394,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
               />
             </Field>
             <Field label="When?" htmlFor="g-month">
-              <select id="g-month" value={month} onChange={(event) => setMonth(event.target.value)} className={fieldClass}>
+              <select id="g-month" value={month} onChange={(event) => setMonth(event.target.value)} className={`${fieldClass} field-select`}>
                 <option value="">Not fixed yet</option>
                 {months.map((option) => (
                   <option key={option}>{option}</option>
@@ -402,7 +402,7 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
               </select>
             </Field>
             <Field label="How many people?" htmlFor="g-size" wide>
-              <select id="g-size" value={size} onChange={(event) => setSize(event.target.value)} className={fieldClass}>
+              <select id="g-size" value={size} onChange={(event) => setSize(event.target.value)} className={`${fieldClass} field-select`}>
                 <option value="">Choose a range</option>
                 {groupSizes.map((option) => (
                   <option key={option}>{option}</option>
@@ -470,6 +470,13 @@ function GroupForm({ kind, onKindChange }: { kind: string; onKindChange: (kind: 
                 {submitError}
               </p>
             )}
+              <p className="text-xs leading-relaxed text-secondary sm:col-span-2">
+                We use these details only to plan your trip. Read our{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-navy underline underline-offset-4">
+                  privacy policy
+                </a>
+                .
+              </p>
             <div className="sm:col-span-2">
               <button
                 type="submit"

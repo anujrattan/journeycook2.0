@@ -1,6 +1,6 @@
 /**
  * Lists active desk team members for assignee pickers.
- * Safe for any signed-in desk user (never exposes starterPassword or admin actions).
+ * Safe for any signed-in desk user (no passwords or admin actions).
  */
 
 import { authorizeDesk, deskFailureResponse, listDeskAssignees } from '../../../shared/deskAccount'

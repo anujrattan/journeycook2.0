@@ -1,16 +1,22 @@
 import { buildLeadPayload } from './buildLeadPayload'
+import { visitorOrigin } from './attribution'
 import { clearHeroIntake } from './heroIntake'
 import type { IntakeFormData } from '../types'
 import type { LeadPayload, LeadSubmitResult } from '../types/lead'
 
 const SUBMIT_PATH = '/api/leads'
 
-export async function postLead(payload: LeadPayload): Promise<LeadSubmitResult> {
+export async function postLead(payload: LeadPayload, website = ''): Promise<LeadSubmitResult> {
   try {
     const res = await fetch(SUBMIT_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        additional_data: { ...payload.additional_data, origin: visitorOrigin() },
+        website,
+        elapsed: Math.round(performance.now()),
+      }),
     })
 
     const body = (await res.json().catch(() => ({}))) as {

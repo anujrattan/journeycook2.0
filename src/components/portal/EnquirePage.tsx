@@ -1,12 +1,14 @@
 import { Check, Clock3, FileText, PhoneCall, ShieldCheck } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { allTrips, findOffer, findPackage, formatInr, packages, priceNote, routeLine, type TravelPackage } from '../../data/catalog'
 import { isGroupPlan } from '../../data/itineraries'
 import { matchDestination } from '../../data/destinations'
 import { usePublishInterest } from '../../lib/interest'
 import { partySizes, upcomingMonths } from '../../lib/months'
+import { intoView } from '../../lib/intoView'
 import { submitEnquiry } from '../../lib/submitEnquiry'
 import { useTravelerAuth } from '../../lib/travelerClient'
+import { HumanCheck } from './HumanCheck'
 import { Link, wrap } from './Link'
 
 const fieldClass =
@@ -60,6 +62,7 @@ export function EnquirePage({
   const [errors, setErrors] = useState<Errors>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const trap = useRef<HTMLInputElement>(null)
   const [sent, setSent] = useState(false)
 
   const chosen = findPackage(packageSlug)
@@ -103,11 +106,13 @@ export function EnquirePage({
       whatsappSame: Boolean(phone.trim()) && whatsappSame,
       packageSlug: chosen?.slug ?? null,
       packageTitle: chosen?.title ?? null,
+      groupTour: Boolean(chosen && isGroupPlan(chosen)),
       offerId: offer && offer.packageSlug === chosen?.slug ? offer.id : null,
       offerTitle: offer && offer.packageSlug === chosen?.slug ? offer.title : null,
       travelers,
       month,
       note,
+      website: trap.current?.value ?? '',
     })
     setSubmitting(false)
     if (!result.ok) {
@@ -144,7 +149,7 @@ export function EnquirePage({
           </p>
 
           {sent ? (
-            <div className="mt-10 max-w-xl rounded-[1.75rem] bg-white p-8 shadow-[0_16px_40px_rgba(11,20,38,0.07)]" role="status">
+            <div ref={intoView} className="mt-10 max-w-xl rounded-[1.75rem] bg-white p-8 shadow-[0_16px_40px_rgba(11,20,38,0.07)]" role="status">
               <span className="relative inline-flex">
                 <img src="/assets/logos/journeycook-mark-256.jpg" alt="" width={56} height={56} className="size-14 rounded-full ring-1 ring-primary/10" />
                 <span className="absolute -right-1 -bottom-1 inline-flex size-6 items-center justify-center rounded-full bg-navy text-white ring-2 ring-white">
@@ -162,7 +167,8 @@ export function EnquirePage({
               </Link>
             </div>
           ) : (
-            <form className="mt-10 grid w-full min-w-0 max-w-2xl gap-6 rounded-[1.75rem] bg-white/70 p-6 ring-1 ring-primary/[0.05] sm:p-8" onSubmit={onSubmit} noValidate>
+            <form className="mt-10 grid w-full min-w-0 max-w-2xl gap-6 rounded-[1.75rem] bg-white/70 p-6 relative ring-1 ring-primary/[0.05] sm:p-8" onSubmit={onSubmit} noValidate>
+              <HumanCheck inputRef={trap} />
               <PlanPicker
                 placeName={lockedPlace || activeRegion}
                 trips={listed}
@@ -241,7 +247,7 @@ export function EnquirePage({
                     id="month"
                     value={month}
                     onChange={(event) => setMonth(event.target.value)}
-                    className={fieldClass}
+                    className={`${fieldClass} field-select`}
                   >
                     {months.map((name) => (
                       <option key={name} value={name}>
@@ -255,7 +261,7 @@ export function EnquirePage({
                     id="travelers"
                     value={travelers}
                     onChange={(event) => setTravelers(event.target.value)}
-                    className={fieldClass}
+                    className={`${fieldClass} field-select`}
                   >
                     {partySizes.map((count) => (
                       <option key={count} value={count}>
@@ -279,6 +285,13 @@ export function EnquirePage({
                   {submitError}
                 </p>
               )}
+              <p className="text-xs leading-relaxed text-secondary">
+                We use these details only to plan your trip. Read our{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-navy underline underline-offset-4">
+                  privacy policy
+                </a>
+                .
+              </p>
               <button
                 type="submit"
                 disabled={submitting}
@@ -423,7 +436,7 @@ function PlanPicker({
           <select
             value={region}
             onChange={(event) => onRegion(event.target.value)}
-            className={fieldClass}
+            className={`${fieldClass} field-select`}
           >
             <option value="">Choose a place</option>
             {regions.map((name) => (

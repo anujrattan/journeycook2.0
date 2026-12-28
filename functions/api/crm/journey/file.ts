@@ -1,61 +1,60 @@
 /** Private trip files. The desk uploads, toggles visibility, deletes, and downloads them. */
 
-import { CLIENT_ID, type LeadRow, isStage, readDesk, shapeLead, withDesk } from '../../../../shared/crm'
-import { authorizeDesk, deskFailureResponse } from '../../../../shared/deskAccount'
-import { readEnv } from '../../../../shared/deskGate'
-import { addVoucher, deskNext, removeDocument, setDocumentShared } from '../../../../shared/itinerary'
-import { DOCUMENT_KINDS, leadStatusForJourney, readJourney, travelerPhase, withJourney, type DocumentKind, type Journey } from '../../../../shared/journey'
-import { emailDesk } from '../../../../shared/notify'
-import { travelerLink } from '../../../../shared/travelerGate'
+import { json, NOT_READY, service, UNREACHABLE, type Env, type Service } from '../../../../shared/db'
+import { authorizeDesk, deskFailureResponse, type DeskActor } from '../../../../shared/deskAccount'
+import { addVoucher, removeDocument, setDocumentNote, setDocumentShared } from '../../../../shared/itinerary'
+import { DOCUMENT_KINDS, isUuid, readJourney, type DocumentKind, type Journey, type JourneyDocument } from '../../../../shared/journey'
+import { changeJourney, findLead, refuseOthers, tripPayload } from '../../../../shared/journeyStore'
+import { mailTraveler } from '../../../../shared/travelerMail'
 
-type Env = Record<string, string | undefined>
-
-const SELECT =
-  'id,first_name,last_name,email,phone,message,service_need,whatsapp_same,company,company_name,notes,status,additional_data,created_at,updated_at'
 const BUCKET = 'journeycook-files'
 const TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
 const LIMIT = 8 * 1024 * 1024
-
-function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
-}
 
 function storageHeaders(key: string, extra?: Record<string, string>): HeadersInit {
   return { apikey: key, Authorization: `Bearer ${key}`, ...extra }
 }
 
-async function gate(context: { request: Request; env: Env }): Promise<{ url: string; key: string } | Response> {
+type Opened = { db: Service; actor: DeskActor }
+
+async function gate(context: { request: Request; env: Env }): Promise<Opened | Response> {
   const actor = await authorizeDesk(context.env, context.request)
   if ('ok' in actor) return deskFailureResponse(actor)
-  const url = readEnv(context.env, 'SUPABASE_URL')?.replace(/\/$/, '')
-  const key = readEnv(context.env, 'SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !key) return json({ error: 'Files are not available yet.' }, 503)
-  return { url, key }
+  const db = service(context.env)
+  return db ? { db, actor } : json({ error: NOT_READY }, 503)
 }
 
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+const GONE = 'That enquiry no longer exists.'
+
+/** Database trouble becomes a plain message instead of a crash. */
+function guarded(run: (opened: Opened, context: Parameters<PagesFunction<Env>>[0]) => Promise<Response>): PagesFunction<Env> {
+  return async (context) => {
+    const opened = await gate(context)
+    if (opened instanceof Response) return opened
+    try {
+      return await run(opened, context)
+    } catch {
+      return json({ error: UNREACHABLE }, 502)
+    }
+  }
 }
 
-export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const opened = await gate(context)
-  if (opened instanceof Response) return opened
+export const onRequestGet = guarded(async (opened, context) => {
   const params = new URL(context.request.url).searchParams
   const leadId = params.get('lead')?.trim() ?? ''
   const docId = params.get('doc')?.trim() ?? ''
   if (!isUuid(leadId) || !isUuid(docId)) return json({ error: 'That file is not on this trip.' }, 400)
-  const current = await loadLead(opened, leadId)
-  if (current instanceof Response) return current
+  const current = await findLead(opened.db, leadId)
   if (!current) return json({ error: 'That file is not on this trip.' }, 404)
+  const refused = refuseOthers(current, opened.actor)
+  if (refused) return refused
   const journey = readJourney(current.additional_data)
   const document = journey.documents.find((item) => item.id === docId)
   if (!document) return json({ error: 'That file is not on this trip.' }, 404)
   return streamFile(opened, leadId, docId, document.name)
-}
+})
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const opened = await gate(context)
-  if (opened instanceof Response) return opened
+export const onRequestPost = guarded(async (opened, context) => {
   let form: FormData
   try {
     form = await context.request.formData()
@@ -74,9 +73,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return json({ error: 'Choose a valid document type.' }, 400)
   }
 
-  const current = await loadLead(opened, leadId)
-  if (current instanceof Response) return current
+  const current = await findLead(opened.db, leadId)
   if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+  const refused = refuseOthers(current, opened.actor)
+  if (refused) return refused
   const journey = readJourney(current.additional_data)
   const shared = sharedRaw === 'true' ? true : sharedRaw === 'false' ? false : undefined
   const added = addVoucher(journey, {
@@ -88,51 +88,46 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   })
   if ('error' in added) return json({ error: added.error }, 400)
 
-  await fetch(`${opened.url}/storage/v1/bucket`, {
+  await fetch(`${opened.db.url}/storage/v1/bucket`, {
     method: 'POST',
-    headers: storageHeaders(opened.key, { 'Content-Type': 'application/json' }),
+    headers: storageHeaders(opened.db.key, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false }),
   }).catch(() => undefined)
 
   const path = `trips/${leadId}/${added.document.id}`
-  const upload = await fetch(`${opened.url}/storage/v1/object/${BUCKET}/${path}`, {
+  const upload = await fetch(`${opened.db.url}/storage/v1/object/${BUCKET}/${path}`, {
     method: 'POST',
-    headers: storageHeaders(opened.key, { 'Content-Type': file.type, 'x-upsert': 'true' }),
+    headers: storageHeaders(opened.db.key, { 'Content-Type': file.type, 'x-upsert': 'true' }),
     body: await file.arrayBuffer(),
   })
   if (!upload.ok) return json({ error: 'The file did not save.' }, 502)
 
   const label = DOCUMENT_KINDS.find((item) => item.id === kind)?.label ?? 'Document'
-  const saved = await persist(opened, current, added.journey, `${label} added`)
+  const saved = await changeJourney(opened.db, leadId, GONE, (_row, latest) => ({
+    journey: { ...latest, documents: [...latest.documents, added.document] },
+    note: `${label} added`,
+  }), opened.actor)
   if (saved instanceof Response) return saved
 
-  let mailSent: boolean | undefined
-  let mailError: string | undefined
-  if (added.document.shared) {
-    const email = saved.journey.trip?.contactEmail ?? ''
-    const title = saved.journey.trip?.title || 'your trip'
-    const sent = await mailTraveler(context.env, context.request, email, `A document is on ${title}`, [
-      `A ${label.toLowerCase()} is ready to view: ${added.document.name}.`,
-      'The link works for 30 minutes. You can ask for another from Your trips.',
-    ])
-    mailSent = sent.ok
-    mailError = sent.error
-  }
-  return json({
-    lead: shapeLead(saved.row),
-    journey: saved.journey,
-    phase: travelerPhase(saved.journey),
-    next: deskNext(saved.journey),
-    mailSent,
-    mailError,
-  })
+  // Several files in one go make one email, sent with the last of them.
+  const also = Math.min(50, Math.max(0, Number(form.get('also')) || 0))
+  const mail = added.document.shared && form.get('quiet') !== 'true' ? await tellCustomer(context, saved.journey, added.document, also) : null
+  return json({ ...tripPayload(saved.row, saved.journey, opened.actor), mailSent: mail?.ok, mailError: mail?.error })
+})
+
+/** Lets the customer know a document is on their dashboard. */
+function tellCustomer(context: { env: Env; request: Request }, journey: Journey, document: JourneyDocument, also = 0) {
+  const label = DOCUMENT_KINDS.find((item) => item.id === document.kind)?.label ?? 'Document'
+  const title = journey.trip?.title || 'your trip'
+  return mailTraveler(context.env, context.request, journey.trip?.contactEmail ?? '', also > 0 ? `${also + 1} documents are ready for ${title}` : `A document is ready for ${title}`, [
+    also > 0 ? `${document.name} (${label.toLowerCase()}) and ${also} more ${also === 1 ? 'document is' : 'documents are'} on your dashboard.` : `${document.name} (${label.toLowerCase()}) is on your dashboard.`,
+    'The link works for 30 minutes. You can ask for another from Your trips.',
+  ])
 }
 
-export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const opened = await gate(context)
-  if (opened instanceof Response) return opened
+export const onRequestPatch = guarded(async (opened, context) => {
 
-  let body: { lead?: unknown; doc?: unknown; shared?: unknown }
+  let body: { lead?: unknown; doc?: unknown; shared?: unknown; note?: unknown }
   try {
     body = (await context.request.json()) as typeof body
   } catch {
@@ -140,68 +135,58 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   }
   const leadId = typeof body.lead === 'string' ? body.lead.trim() : ''
   const docId = typeof body.doc === 'string' ? body.doc.trim() : ''
-  if (!isUuid(leadId) || !isUuid(docId) || typeof body.shared !== 'boolean') {
+  const { shared, note } = body
+  if (!isUuid(leadId) || !isUuid(docId) || (typeof shared !== 'boolean' && typeof note !== 'string')) {
     return json({ error: 'A file id and sharing choice are required.' }, 400)
   }
 
-  const current = await loadLead(opened, leadId)
-  if (current instanceof Response) return current
-  if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
-  const journey = readJourney(current.additional_data)
-  const changed = setDocumentShared(journey, docId, body.shared)
-  if ('error' in changed) return json({ error: changed.error }, 404)
-
-  const note = body.shared ? `${changed.document.name} shared with traveler` : `${changed.document.name} hidden from traveler`
-  const saved = await persist(opened, current, changed.journey, note)
+  const saved = await changeJourney<{ document: JourneyDocument; fresh: boolean }>(
+    opened.db,
+    leadId,
+    GONE,
+    (_row, journey) => {
+      const before = journey.documents.find((item) => item.id === docId)
+      const changed = typeof shared === 'boolean' ? setDocumentShared(journey, docId, shared, new Date().toISOString()) : setDocumentNote(journey, docId, String(note))
+      if ('error' in changed) return { error: changed.error, status: 404 }
+      const { name } = changed.document
+      return {
+        journey: changed.journey,
+        note: typeof shared !== 'boolean' ? `${name}: reason for keeping it back updated` : shared ? `${name} shared with the customer` : `${name} kept back from the customer`,
+        document: changed.document,
+        fresh: shared === true && before?.shared !== true,
+      }
+    },
+    opened.actor,
+  )
   if (saved instanceof Response) return saved
-  return json({ lead: shapeLead(saved.row), journey: saved.journey, phase: travelerPhase(saved.journey), next: deskNext(saved.journey) })
-}
+  const mail = saved.change.fresh ? await tellCustomer(context, saved.journey, saved.change.document) : null
+  return json({ ...tripPayload(saved.row, saved.journey, opened.actor), mailSent: mail?.ok, mailError: mail?.error })
+})
 
-export const onRequestDelete: PagesFunction<Env> = async (context) => {
-  const opened = await gate(context)
-  if (opened instanceof Response) return opened
+export const onRequestDelete = guarded(async (opened, context) => {
 
   const params = new URL(context.request.url).searchParams
   const leadId = params.get('lead')?.trim() ?? ''
   const docId = params.get('doc')?.trim() ?? ''
   if (!isUuid(leadId) || !isUuid(docId)) return json({ error: 'That file is not on this trip.' }, 400)
 
-  const current = await loadLead(opened, leadId)
-  if (current instanceof Response) return current
-  if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
-  const journey = readJourney(current.additional_data)
-  const removed = removeDocument(journey, docId)
-  if ('error' in removed) return json({ error: removed.error }, 404)
-
-  await fetch(`${opened.url}/storage/v1/object/${BUCKET}/trips/${leadId}/${docId}`, {
-    method: 'DELETE',
-    headers: storageHeaders(opened.key),
-  }).catch(() => undefined)
-
-  const saved = await persist(opened, current, removed.journey, `${removed.document.name} removed`)
+  const saved = await changeJourney<{ document: JourneyDocument }>(opened.db, leadId, GONE, (_row, journey) => {
+    const removed = removeDocument(journey, docId)
+    if ('error' in removed) return { error: removed.error, status: 404 }
+    return { journey: removed.journey, note: `${removed.document.name} removed`, document: removed.document }
+  }, opened.actor)
   if (saved instanceof Response) return saved
-  return json({ lead: shapeLead(saved.row), journey: saved.journey, phase: travelerPhase(saved.journey), next: deskNext(saved.journey) })
-}
+  // The file goes only once the trip no longer lists it.
+  await fetch(`${opened.db.url}/storage/v1/object/${BUCKET}/trips/${leadId}/${docId}`, {
+    method: 'DELETE',
+    headers: storageHeaders(opened.db.key),
+  }).catch(() => undefined)
+  return json(tripPayload(saved.row, saved.journey, opened.actor))
+})
 
-async function mailTraveler(
-  env: Env,
-  request: Request,
-  email: string,
-  subject: string,
-  lines: string[],
-): Promise<{ ok: boolean; error?: string }> {
-  const secret = readEnv(env, 'CRM_SESSION_SECRET')
-  if (!secret || !email.includes('@')) return { ok: false, error: 'Email is not configured on the server.' }
-  if (!readEnv(env, 'RESEND_API_KEY')) return { ok: false, error: 'Email service (RESEND_API_KEY) is not configured.' }
-  const token = await travelerLink(email, secret)
-  const url = `${new URL(request.url).origin}/trips?token=${encodeURIComponent(token)}`
-  const ok = await emailDesk(env, { subject, lines: [...lines, `Open your trip: ${url}`] }, [email])
-  return ok ? { ok: true } : { ok: false, error: 'The email could not be delivered.' }
-}
-
-async function streamFile(opened: { url: string; key: string }, leadId: string, docId: string, name: string): Promise<Response> {
-  const upstream = await fetch(`${opened.url}/storage/v1/object/${BUCKET}/trips/${leadId}/${docId}`, {
-    headers: storageHeaders(opened.key),
+async function streamFile(opened: Opened, leadId: string, docId: string, name: string): Promise<Response> {
+  const upstream = await fetch(`${opened.db.url}/storage/v1/object/${BUCKET}/trips/${leadId}/${docId}`, {
+    headers: storageHeaders(opened.db.key),
   })
   if (!upstream.ok || !upstream.body) return json({ error: 'That file is not on this trip.' }, 404)
   const safe = name.replace(/["\r\n]/g, '') || 'document'
@@ -213,53 +198,4 @@ async function streamFile(opened: { url: string; key: string }, leadId: string, 
       'Cache-Control': 'private, no-store',
     },
   })
-}
-
-async function loadLead(opened: { url: string; key: string }, id: string): Promise<LeadRow | null | Response> {
-  const endpoint = new URL(`${opened.url}/rest/v1/leads`)
-  endpoint.searchParams.set('id', `eq.${id}`)
-  endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('select', SELECT)
-  const response = await fetch(endpoint, { headers: storageHeaders(opened.key, { Accept: 'application/json' }) })
-  if (!response.ok) return json({ error: 'The database could not be reached. Try again.' }, 502)
-  const rows = (await response.json()) as LeadRow[]
-  return rows[0] ?? null
-}
-
-async function persist(
-  opened: { url: string; key: string },
-  current: LeadRow,
-  journey: Journey,
-  note: string,
-): Promise<{ row: LeadRow; journey: Journey } | Response> {
-  const status = leadStatusForJourney(current.status ?? 'New', journey)
-  const nextStatus = isStage(status) ? status : current.status ?? 'New'
-  const desk = readDesk(current.additional_data)
-  desk.touches = desk.touches.slice(-29)
-  desk.touches.push({
-    at: new Date().toISOString(),
-    status: nextStatus,
-    followUpOn: desk.followUpOn,
-    priority: desk.priority,
-    owner: desk.owner,
-    note,
-  })
-  const endpoint = new URL(`${opened.url}/rest/v1/leads`)
-  endpoint.searchParams.set('id', `eq.${current.id}`)
-  endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('select', SELECT)
-  const update = await fetch(endpoint, {
-    method: 'PATCH',
-    headers: storageHeaders(opened.key, { Accept: 'application/json', 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-    body: JSON.stringify({
-      status: nextStatus,
-      additional_data: withDesk(withJourney(current.additional_data, journey), desk),
-      updated_at: new Date().toISOString(),
-    }),
-  })
-  if (!update.ok) return json({ error: 'The file did not save.' }, 502)
-  const updated = (await update.json()) as LeadRow[]
-  const row = updated[0]
-  if (!row) return json({ error: 'The file did not save.' }, 502)
-  return { row, journey: readJourney(row.additional_data) }
 }

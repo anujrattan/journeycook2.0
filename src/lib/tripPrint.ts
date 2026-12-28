@@ -101,7 +101,8 @@ export function openTripPrintView(lead: CrmLead, journey: Journey): boolean {
   const paid = trip.paid ?? 0
   const balance = total !== null ? total - paid : null
   const paymentHtml =
-    total !== null || journey.payments.length > 0
+    // Agents do not get totals or payments, so their print leaves this out.
+    lead.booking?.finance && (total !== null || journey.payments.length > 0)
       ? `
       <section class="block">
         <h2>Payments</h2>

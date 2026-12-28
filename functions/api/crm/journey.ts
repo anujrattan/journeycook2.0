@@ -3,12 +3,11 @@
  * The contact is someone who already left a name, a phone number, and an email.
  */
 
-import { CLIENT_ID, type LeadRow, isStage, readDesk, shapeLead, withDesk } from '../../../shared/crm'
+import { CLIENT_ID, LEAD_SELECT, type LeadRow, readDesk, shapeLead, withDesk } from '../../../shared/crm'
+import { insert, json, NOT_READY, service, UNREACHABLE, type Env } from '../../../shared/db'
 import { authorizeDesk, deskFailureResponse } from '../../../shared/deskAccount'
-import { readEnv } from '../../../shared/deskGate'
 import {
   applyStartDate,
-  deskNext,
   proposeItinerary,
   publishQuote,
   reviseItinerary,
@@ -24,89 +23,18 @@ import {
 } from '../../../shared/itinerary'
 import {
   appendMessage,
-  leadStatusForJourney,
+  isUuid,
   openJourney,
   readJourney,
-  travelerPhase,
   withJourney,
   type Journey,
   type JourneyPayment,
   type PartyMember,
   type PaymentMode,
 } from '../../../shared/journey'
-import { emailDesk } from '../../../shared/notify'
+import { byline, conflict, contactRows, findLead, isAdmin, maySeeContact, refuseOthers, saveJourney, tripPayload } from '../../../shared/journeyStore'
 import { findTravelerAccount } from '../../../shared/travelerAccount'
-import { travelerLink } from '../../../shared/travelerGate'
-
-type Env = Record<string, string | undefined>
-
-const SELECT =
-  'id,first_name,last_name,email,phone,message,service_need,whatsapp_same,company,company_name,notes,status,additional_data,created_at,updated_at'
-
-function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
-}
-
-function config(env: Env): { url: string; key: string } | { missing: string[] } {
-  const url = readEnv(env, 'SUPABASE_URL')
-  const key = readEnv(env, 'SUPABASE_SERVICE_ROLE_KEY')
-  const missing: string[] = []
-  if (!url) missing.push('SUPABASE_URL')
-  if (!key) missing.push('SUPABASE_SERVICE_ROLE_KEY')
-  if (missing.length > 0) return { missing }
-  return { url: url!.replace(/\/$/, ''), key: key! }
-}
-
-function headers(key: string, extra?: Record<string, string>): HeadersInit {
-  return { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json', ...extra }
-}
-
-async function readError(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { message?: string; error?: string }
-    return body.message || body.error || `Database error (${response.status})`
-  } catch {
-    return `Database error (${response.status})`
-  }
-}
-
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
-}
-
-async function signedIn(context: { request: Request; env: Env }): Promise<Response | null> {
-  const actor = await authorizeDesk(context.env, context.request)
-  if ('ok' in actor) return deskFailureResponse(actor)
-  return null
-}
-
-async function loadLead(url: string, key: string, id: string): Promise<LeadRow | null | Response> {
-  const endpoint = new URL(`${url}/rest/v1/leads`)
-  endpoint.searchParams.set('id', `eq.${id}`)
-  endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('select', SELECT)
-  const response = await fetch(endpoint, { headers: headers(key) })
-  if (!response.ok) return json({ error: await readError(response) }, 502)
-  const rows = (await response.json()) as LeadRow[]
-  return rows[0] ?? null
-}
-
-function escapeLike(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')
-}
-
-async function contactRowsFor(url: string, key: string, email: string): Promise<LeadRow[] | Response> {
-  const endpoint = new URL(`${url}/rest/v1/leads`)
-  endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('email', `ilike.${escapeLike(email)}`)
-  endpoint.searchParams.set('select', SELECT)
-  endpoint.searchParams.set('order', 'updated_at.desc')
-  endpoint.searchParams.set('limit', '20')
-  const response = await fetch(endpoint, { headers: headers(key) })
-  if (!response.ok) return json({ error: await readError(response) }, 502)
-  const rows = (await response.json()) as LeadRow[]
-  return rows.filter((row) => (row.email ?? '').trim().toLowerCase() === email)
-}
+import { mailTraveler } from '../../../shared/travelerMail'
 
 function isRealContact(rows: LeadRow[]): LeadRow | null {
   return (
@@ -127,8 +55,8 @@ type OpenBody = {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const actor = await authorizeDesk(context.env, context.request)
   if ('ok' in actor) return deskFailureResponse(actor)
-  const resolved = config(context.env)
-  if ('missing' in resolved) return json({ error: 'Trips are not set up on the server yet.', missing: resolved.missing }, 503)
+  const db = service(context.env)
+  if (!db) return json({ error: NOT_READY }, 503)
 
   let body: OpenBody
   try {
@@ -145,11 +73,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!contactEmail.includes('@')) return json({ error: 'Assign a contact before opening a trip.' }, 400)
 
   try {
-    const [matches, portalAccount] = await Promise.all([
-      contactRowsFor(resolved.url, resolved.key, contactEmail),
+    const [matches, portalAccount, allowed] = await Promise.all([
+      contactRows(db, contactEmail),
       findTravelerAccount(context.env, contactEmail).catch(() => null),
+      maySeeContact(db, contactEmail, actor),
     ])
-    if (matches instanceof Response) return matches
+    if (!allowed) return json({ error: 'Someone else on the team looks after this customer. Ask an admin to assign them to you.', code: 'not_yours' }, 403)
     const contactRow = isRealContact(matches)
     if (!contactRow && !portalAccount) {
       return json({ error: 'That contact needs a portal account, or a name, phone number, and email.' }, 400)
@@ -177,17 +106,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         now,
       )
       if (!opened?.trip) return json({ error: 'Assign a contact before opening a trip.' }, 400)
-      const creator = actor.name || actor.email
       const desk = readDesk(null)
       desk.openedAt = now
-      desk.owner = creator
+      desk.owner = actor.person.name || actor.person.email
+      desk.ownerEmail = actor.person.email
       desk.touches = [
         {
           at: now,
           status: 'Contacted',
           followUpOn: null,
           priority: 'routine',
-          owner: creator,
+          owner: desk.owner,
+          ...byline(actor),
           note: contactRow ? `Repeat trip created for ${contactEmail}` : `Trip created for portal user ${contactEmail}`,
         },
       ]
@@ -195,12 +125,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         withJourney({ form_version: contactRow ? 'crm_repeat_trip_v1' : 'crm_portal_trip_v1', destination: destination || null }, opened),
         desk,
       )
-      const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
-      endpoint.searchParams.set('select', SELECT)
-      const insert = await fetch(endpoint, {
-        method: 'POST',
-        headers: headers(resolved.key, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-        body: JSON.stringify({
+      const [row] = await insert<LeadRow>(
+        db,
+        'leads',
+        {
           client_id: CLIENT_ID,
           source: contactRow ? 'crm_repeat_trip' : 'crm_portal_trip',
           status: 'Contacted',
@@ -215,18 +143,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           additional_data: extra,
           created_at: now,
           updated_at: now,
-        }),
-      })
-      if (!insert.ok) return json({ error: await readError(insert) }, 502)
-      const created = (await insert.json()) as LeadRow[]
-      const row = created[0]
+        },
+        { select: LEAD_SELECT },
+      )
       if (!row) return json({ error: 'The trip did not save.' }, 502)
-      return json({ lead: shapeLead(row) }, 201)
+      return json({ lead: shapeLead(row, { finance: isAdmin(actor) }) }, 201)
     }
 
-    const current = await loadLead(resolved.url, resolved.key, rawId)
-    if (current instanceof Response) return current
+    const current = await findLead(db, rawId)
     if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+    const refused = refuseOthers(current, actor)
+    if (refused) return refused
     if (readJourney(current.additional_data).trip) return json({ error: 'This enquiry already has a trip.' }, 409)
 
     const name = `${current.first_name ?? ''} ${current.last_name ?? ''}`.trim() || contactEmail
@@ -244,66 +171,39 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     )
     if (!opened?.trip) return json({ error: 'Assign a contact before opening a trip.' }, 400)
 
-    const status = leadStatusForJourney(current.status ?? 'New', opened)
-    const nextStatus = isStage(status) ? status : current.status ?? 'New'
-    const desk = readDesk(current.additional_data)
-    desk.touches = desk.touches.slice(-29)
-    desk.touches.push({
-      at: now,
-      status: nextStatus,
-      followUpOn: desk.followUpOn,
-      priority: desk.priority,
-      owner: desk.owner,
-      note: `Trip assigned to ${contactEmail}`,
-    })
-
-    const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
-    endpoint.searchParams.set('id', `eq.${rawId}`)
-    endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-    endpoint.searchParams.set('select', SELECT)
-    const update = await fetch(endpoint, {
-      method: 'PATCH',
-      headers: headers(resolved.key, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-      body: JSON.stringify({
-        status: nextStatus,
-        additional_data: withDesk(withJourney(current.additional_data, opened), desk),
-        updated_at: now,
-      }),
-    })
-    if (!update.ok) return json({ error: await readError(update) }, 502)
-    const updated = (await update.json()) as LeadRow[]
-    const row = updated[0]
-    if (!row) return json({ error: 'The trip did not save.' }, 502)
-    return json({ lead: shapeLead(row) })
+    const saved = await saveJourney(db, current, opened, `Trip assigned to ${contactEmail}`, {}, actor)
+    if (!saved) return conflict()
+    return json({ lead: shapeLead(saved.row, { finance: isAdmin(actor) }) })
   } catch {
-    return json({ error: 'The database could not be reached. Try again.' }, 502)
+    return json({ error: UNREACHABLE }, 502)
   }
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const denied = await signedIn(context)
-  if (denied) return denied
-  const resolved = config(context.env)
-  if ('missing' in resolved) return json({ error: 'Trips are not set up on the server yet.', missing: resolved.missing }, 503)
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
+  const db = service(context.env)
+  if (!db) return json({ error: NOT_READY }, 503)
   const id = new URL(context.request.url).searchParams.get('id')?.trim() ?? ''
   if (!isUuid(id)) return json({ error: 'A lead id is required.' }, 400)
   try {
-    const current = await loadLead(resolved.url, resolved.key, id)
-    if (current instanceof Response) return current
+    const current = await findLead(db, id)
     if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+    const refused = refuseOthers(current, actor)
+    if (refused) return refused
     const journey = readJourney(current.additional_data)
     if (!journey.trip) return json({ error: 'This enquiry does not have a trip yet.' }, 404)
-    return json(tripPayload(current, journey))
+    return json(tripPayload(current, journey, actor))
   } catch {
-    return json({ error: 'The database could not be reached. Try again.' }, 502)
+    return json({ error: UNREACHABLE }, 502)
   }
 }
 
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
   const actor = await authorizeDesk(context.env, context.request)
   if ('ok' in actor) return deskFailureResponse(actor)
-  const resolved = config(context.env)
-  if ('missing' in resolved) return json({ error: 'Trips are not set up on the server yet.', missing: resolved.missing }, 503)
+  const db = service(context.env)
+  if (!db) return json({ error: NOT_READY }, 503)
 
   let body: Record<string, unknown>
   try {
@@ -318,29 +218,23 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   if (!isUuid(id)) return json({ error: 'A lead id is required.' }, 400)
 
   try {
-    const current = await loadLead(resolved.url, resolved.key, id)
-    if (current instanceof Response) return current
+    const current = await findLead(db, id)
     if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+    const refused = refuseOthers(current, actor)
+    if (refused) return refused
     if (expectedUpdatedAt && current.updated_at !== expectedUpdatedAt) {
-      return json(
-        { error: 'Someone else updated this trip. Refresh to load the latest version before saving.', code: 'conflict' },
-        409,
-      )
+      return conflict()
     }
     const journey = readJourney(current.additional_data)
     if (!journey.trip) return json({ error: 'This enquiry does not have a trip yet.' }, 404)
 
+    if (action === 'save_payments' && !isAdmin(actor)) return json({ error: 'Only an admin can change payments.' }, 403)
+
     const now = new Date().toISOString()
     const result = applyDeskAction(journey, action, body, now, actor.name || actor.email)
     if ('error' in result) return json({ error: result.error }, 400)
-    const saved = await persist(
-      resolved,
-      current,
-      readJourney(withJourney(current.additional_data, result.journey)),
-      result.note,
-      expectedUpdatedAt,
-    )
-    if (saved instanceof Response) return saved
+    const saved = await saveJourney(db, current, result.journey, result.note, {}, actor)
+    if (!saved) return conflict()
     let mailSent: boolean | undefined
     let mailError: string | undefined
     if (result.mail) {
@@ -349,14 +243,10 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       mailSent = sent.ok
       mailError = sent.error
     }
-    return json({ ...tripPayload(saved.row, saved.journey), mailSent, mailError })
+    return json({ ...tripPayload(saved.row, saved.journey, actor), mailSent, mailError })
   } catch {
-    return json({ error: 'The database could not be reached. Try again.' }, 502)
+    return json({ error: UNREACHABLE }, 502)
   }
-}
-
-function tripPayload(row: LeadRow, journey: Journey) {
-  return { lead: shapeLead(row), journey, phase: travelerPhase(journey), next: deskNext(journey) }
 }
 
 function applyDeskAction(
@@ -441,7 +331,9 @@ function applyDeskAction(
     if (!payments) return { error: 'Payments could not be read.' }
     const total = asMoney(body.total)
     const paid = asMoney(body.paid)
-    const saved = savePayments(journey, { total, paid, payments })
+    const listed = keepToLinks(journey, payments, paid)
+    if ('error' in listed) return listed
+    const saved = savePayments(journey, { total, ...listed })
     if ('error' in saved) return saved
     return { journey: saved.journey, note: 'Payments updated' }
   }
@@ -455,7 +347,7 @@ function applyDeskAction(
       note: `Message sent: ${added.message.text.slice(0, 140)}`,
       mail: {
         subject: `New message on ${title}`,
-        lines: [`${actorName} from JourneyCook sent a message on ${title}:`, '', added.message.text],
+        lines: [`${actorName.includes('@') ? 'Your advisor' : actorName} from JourneyCook sent a message on ${title}:`, '', added.message.text],
       },
     }
   }
@@ -526,8 +418,24 @@ function readPayments(value: unknown): JourneyPayment[] | null {
       amount: asMoney(raw.amount) ?? 0,
       mode: (typeof raw.mode === 'string' ? raw.mode : 'other') as PaymentMode,
       note: typeof raw.note === 'string' ? raw.note : null,
+      refund: raw.refund === true,
+      invoiceId: typeof raw.invoiceId === 'string' ? raw.invoiceId : null,
+      linkId: null,
     }
   })
+}
+
+/** Money received only comes in through a payment link, so this form can correct what is listed but not add to it. */
+function keepToLinks(journey: Journey, payments: JourneyPayment[], paid: number | null): { payments: JourneyPayment[]; paid: number | null } | { error: string } {
+  const before = new Map(journey.payments.map((item) => [item.id, item]))
+  if (payments.some((item) => !item.refund && before.get(item.id)?.refund !== false)) return { error: 'Make a payment link first, then record the money on it.' }
+  const typed = journey.payments.length > 0 ? 0 : (journey.trip?.paid ?? 0)
+  if (payments.length === 0 && paid !== null && paid > typed && journey.payments.length === 0) return { error: 'Make a payment link first, then record the money on it.' }
+  return {
+    payments: payments.map((item) => ({ ...item, linkId: item.refund ? null : (before.get(item.id)?.linkId ?? null) })),
+    // With the last payment removed, nothing has been received.
+    paid: journey.payments.length > 0 && payments.length === 0 ? null : paid,
+  }
 }
 
 function asMoney(value: unknown): number | null {
@@ -537,68 +445,4 @@ function asMoney(value: unknown): number | null {
 
 function recordOf(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
-}
-
-async function persist(
-  resolved: { url: string; key: string },
-  current: LeadRow,
-  journey: Journey,
-  note: string,
-  expectedUpdatedAt: string | null = null,
-): Promise<{ row: LeadRow; journey: Journey } | Response> {
-  const status = leadStatusForJourney(current.status ?? 'New', journey)
-  const nextStatus = isStage(status) ? status : current.status ?? 'New'
-  const desk = readDesk(current.additional_data)
-  desk.touches = desk.touches.slice(-29)
-  desk.touches.push({
-    at: new Date().toISOString(),
-    status: nextStatus,
-    followUpOn: desk.followUpOn,
-    priority: desk.priority,
-    owner: desk.owner,
-    note,
-  })
-  const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
-  endpoint.searchParams.set('id', `eq.${current.id}`)
-  endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  if (expectedUpdatedAt) endpoint.searchParams.set('updated_at', `eq.${expectedUpdatedAt}`)
-  endpoint.searchParams.set('select', SELECT)
-  const update = await fetch(endpoint, {
-    method: 'PATCH',
-    headers: headers(resolved.key, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-    body: JSON.stringify({
-      status: nextStatus,
-      additional_data: withDesk(withJourney(current.additional_data, journey), desk),
-      updated_at: new Date().toISOString(),
-    }),
-  })
-  if (!update.ok) return json({ error: await readError(update) }, 502)
-  const updated = (await update.json()) as LeadRow[]
-  const row = updated[0]
-  if (!row) {
-    if (expectedUpdatedAt) {
-      return json(
-        { error: 'Someone else updated this trip. Refresh to load the latest version before saving.', code: 'conflict' },
-        409,
-      )
-    }
-    return json({ error: 'The trip did not save.' }, 502)
-  }
-  return { row, journey: readJourney(row.additional_data) }
-}
-
-async function mailTraveler(
-  env: Env,
-  request: Request,
-  email: string,
-  subject: string,
-  lines: string[],
-): Promise<{ ok: boolean; error?: string }> {
-  const secret = readEnv(env, 'CRM_SESSION_SECRET')
-  if (!secret || !email.includes('@')) return { ok: false, error: 'Email is not configured on the server.' }
-  if (!readEnv(env, 'RESEND_API_KEY')) return { ok: false, error: 'Email service (RESEND_API_KEY) is not configured.' }
-  const token = await travelerLink(email, secret)
-  const url = `${new URL(request.url).origin}/trips?token=${encodeURIComponent(token)}`
-  const ok = await emailDesk(env, { subject, lines: [...lines, `Open your trip: ${url}`] }, [email])
-  return ok ? { ok: true } : { ok: false, error: 'The email could not be delivered.' }
 }

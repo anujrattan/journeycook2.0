@@ -1,3 +1,5 @@
+import { POLICIES, type PolicyId } from '../data/policies'
+
 export type PortalView =
   | { page: 'home' }
   | { page: 'packages'; q: string; region: string }
@@ -16,7 +18,9 @@ export type PortalView =
       where: string | null
     }
   | { page: 'crm'; stage: string; q: string; id: string; due: boolean }
-  | { page: 'login'; verified: boolean; next: string }
+  | { page: 'login'; verified: boolean; forgot: boolean; next: string }
+  | { page: 'reset-password'; token: string }
+  | { page: 'policy'; id: PolicyId }
   | { page: 'dashboard'; token: string; tab: string }
   | { page: 'trips'; token: string }
   | { page: 'not-found' }
@@ -57,9 +61,15 @@ export function parseLocation(pathname: string, search: string): PortalView {
     return {
       page: 'login',
       verified: params.get('verified') === '1',
+      forgot: params.get('forgot') === '1',
       next: params.get('next') ?? '',
     }
   }
+
+  if (parts[0] === 'reset-password' && parts.length === 1) return { page: 'reset-password', token: params.get('token') ?? '' }
+
+  const policy = parts.length === 1 ? POLICIES.find((item) => item.path === `/${parts[0]}`) : undefined
+  if (policy) return { page: 'policy', id: policy.id }
 
   if (parts[0] === 'dashboard' && parts.length === 1) {
     return {

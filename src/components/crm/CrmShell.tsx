@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { ExternalLink, Plus, Search } from 'lucide-react'
+import { Bell, ExternalLink, Plus, Search } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { brand } from '../../config/brand'
 import { cx } from '../../lib/crmFormat'
@@ -11,8 +11,10 @@ export function CrmShell({
   section,
   unread,
   messages,
+  activity,
   admin,
   account,
+  roleSwitch,
   onSection,
   onSearch,
   onNewEnquiry,
@@ -22,16 +24,20 @@ export function CrmShell({
   unread: number
   /** Traveler messages waiting for a reply. */
   messages: number
+  /** Unread activity on this person's trips, plus anything late. */
+  activity: number
   admin: boolean
   account: ReactNode
+  /** Lets an admin see the CRM as another role. */
+  roleSwitch: ReactNode
   onSection: (section: NavSection) => void
   onSearch: () => void
   onNewEnquiry: () => void
   children: ReactNode
 }) {
   const items = CRM_PAGES.filter((item) => admin || !item.adminOnly)
-  const badge = (item: CrmPage) => (item.id === 'enquiries' ? unread : item.id === 'messages' ? messages : 0)
-  const badgeWord = (item: CrmPage) => (item.id === 'messages' ? 'waiting for a reply' : 'unread')
+  const badge = (item: CrmPage) => (item.id === 'enquiries' ? unread : item.id === 'messages' ? messages : item.id === 'activity' ? activity : 0)
+  const badgeWord = (item: CrmPage) => (item.id === 'messages' ? 'waiting for a reply' : item.id === 'activity' ? 'to look at' : 'unread')
 
   function link(item: CrmPage, className: string, inner: ReactNode) {
     return (
@@ -135,10 +141,19 @@ export function CrmShell({
             <IconButton label="Search" onClick={onSearch} className="lg:hidden">
               <Search className="size-5" aria-hidden />
             </IconButton>
+            {roleSwitch}
             <Button variant="primary" onClick={onNewEnquiry} className="max-lg:hidden">
               <Plus className="size-4" aria-hidden />
               New enquiry
             </Button>
+            <IconButton label={activity > 0 ? `Activity, ${activity} to look at` : 'Activity'} onClick={() => onSection('activity')} className="relative">
+              <Bell className="size-5" aria-hidden />
+              {activity > 0 ? (
+                <span className="absolute top-1 right-0.5 min-w-4.5 rounded-full bg-crm-bad px-1 text-center text-[11px] leading-4.5 font-semibold text-white tabular-nums sm:top-0 sm:-right-0.5" aria-hidden>
+                  {activity > 99 ? '99+' : activity}
+                </span>
+              ) : null}
+            </IconButton>
             {account}
           </div>
         </header>
@@ -153,7 +168,7 @@ export function CrmShell({
         className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 grid grid-cols-5 gap-0.5 rounded-[1.25rem] bg-crm-panel/90 p-1.5 shadow-crm-float backdrop-blur-xl lg:hidden"
       >
         {items
-          .filter((item) => !item.adminOnly)
+          .filter((item) => !item.adminOnly && !item.offBar)
           .map((item) =>
             link(
               item,

@@ -28,6 +28,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const endpoint = new URL(`${url}/rest/v1/leads`)
   endpoint.searchParams.set('id', `eq.${leadId}`)
   endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
+  endpoint.searchParams.set('deleted_at', 'is.null')
   endpoint.searchParams.set('select', 'id,email,additional_data')
   const response = await fetch(endpoint, {
     headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },

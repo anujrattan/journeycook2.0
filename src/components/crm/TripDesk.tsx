@@ -1,13 +1,13 @@
 import { motion } from 'framer-motion'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Copy, Download, Eye, EyeOff, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Copy, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { DeskContact } from '../../../shared/contacts'
 import type { CrmLead } from '../../../shared/crm'
 import type { DayDraft, QuoteDraft } from '../../../shared/itinerary'
-import { DOCUMENT_KINDS, TRIP_STATUSES, type DocumentKind, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripStatus } from '../../../shared/journey'
+import { bookingsShared, TRIP_STATUSES, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripStatus } from '../../../shared/journey'
 import { brand } from '../../config/brand'
 import { DeskConflict, DeskMustChangePassword, DeskSignedOut, markMessagesRead } from '../../lib/crmClient'
-import { currencySymbol, cx, formatDay, formatStamp, fullName, hueAt, money, whatsappHref, type Tone } from '../../lib/crmFormat'
+import { ago, currencySymbol, cx, formatDay, formatStamp, fullName, hueAt, money, whatsappHref, type Tone } from '../../lib/crmFormat'
 import {
   createTripPortalLink,
   dateTrip,
@@ -15,6 +15,7 @@ import {
   loadTrip,
   reviseTripItinerary,
   reviseTripQuote,
+  saveDocumentNote,
   saveItinerary,
   saveTripParty,
   saveTripPayments,
@@ -25,9 +26,14 @@ import {
   uploadVoucher,
   type DeskTrip,
 } from '../../lib/journeyClient'
+import { say } from '../../lib/deskToast'
+import { fetchFinance, type Finance } from '../../lib/financeClient'
 import { openTripPrintView } from '../../lib/tripPrint'
 import { daysFromTemplate, listTripTemplates } from '../../lib/tripTemplates'
 import { ConfirmDialog, Modal } from './DeskModal'
+import { PayLinks } from './PayLinks'
+import { TripDocuments } from './TripDocuments'
+import { TripInvoices } from './TripInvoices'
 import { TripPartyPanel } from './TripPartyPanel'
 import { TripPaymentsPanel } from './TripPaymentsPanel'
 import { Badge, Button, ButtonLink, EmptyState, Fact, Field, Highlight, IconButton, Input, Notice, Panel, PanelHead, Select, Skeleton, Textarea } from './ui'
@@ -48,6 +54,8 @@ const STEPS: { id: Step; label: string }[] = [
 export function TripDesk({
   leadId,
   contacts = [],
+  admin,
+  onInvoice,
   onBack,
   onLead,
   onLocked,
@@ -56,6 +64,10 @@ export function TripDesk({
 }: {
   leadId: string
   contacts?: DeskContact[]
+  /** Admins also get invoices and payments. */
+  admin: boolean
+  /** Opens an invoice, or a new one for this trip. */
+  onInvoice: (id: string | null) => void
   onBack: () => void
   onLead: (lead: CrmLead) => void
   onLocked: (kind: 'signed-out' | 'password') => void
@@ -75,12 +87,12 @@ export function TripDesk({
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null)
   const [sending, setSending] = useState<'itinerary' | 'quote' | null>(null)
   const [revising, setRevising] = useState<'itinerary' | 'quote' | null>(null)
   const [editingTrip, setEditingTrip] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
   const [replyText, setReplyText] = useState('')
+  const [finance, setFinance] = useState<Finance | null>(null)
 
   const daysDirty = journey !== null && !daysLocked(journey) && JSON.stringify(days) !== JSON.stringify(journey.days.map(toEditor))
   const quoteDirty = journey !== null && quoteOpen(journey) && JSON.stringify(quote) !== JSON.stringify(quoteFrom(journey))
@@ -124,6 +136,20 @@ export function TripDesk({
     }
   }, [leadId])
 
+  // The trip works without this, so a failure only leaves the invoices out.
+  useEffect(() => {
+    if (!admin) return
+    let gone = false
+    fetchFinance()
+      .then((next) => {
+        if (!gone) setFinance(next)
+      })
+      .catch(() => undefined)
+    return () => {
+      gone = true
+    }
+  }, [admin])
+
   useEffect(() => {
     tellDirty(dirty)
     if (!dirty) return
@@ -146,25 +172,24 @@ export function TripDesk({
   async function run(key: string, work: () => Promise<DeskTrip>, done: string): Promise<boolean> {
     setPending(key)
     setError(null)
-    setNotice(null)
     try {
       const result = await work()
       setJourney(result.journey)
       setLead(result.lead)
-      setDays(result.journey.days.map(toEditor))
-      setQuote(quoteFrom(result.journey))
-      setParty(result.journey.party)
-      setPayTotal(result.journey.trip?.total ?? null)
-      setPayPaid(result.journey.trip?.paid ?? null)
-      setPayments(result.journey.payments)
+      // Files are saved on their own, so whatever else is half written on the page stays.
+      if (key !== 'file') {
+        setDays(result.journey.days.map(toEditor))
+        setQuote(quoteFrom(result.journey))
+        setParty(result.journey.party)
+        setPayTotal(result.journey.trip?.total ?? null)
+        setPayPaid(result.journey.trip?.paid ?? null)
+        setPayments(result.journey.payments)
+      }
       onLead(result.lead)
       if (result.mailSent === false) {
-        setNotice({
-          text: `${done} Email was not sent (${result.mailError ?? 'unknown error'}). Use Copy link to share it manually.`,
-          tone: 'warn',
-        })
+        say(`${done} Email was not sent (${result.mailError ?? 'unknown error'}). Use Copy link to share it manually.`, 'warn')
       } else {
-        setNotice({ text: done, tone: 'ok' })
+        say(done)
       }
       return true
     } catch (reason: unknown) {
@@ -175,6 +200,16 @@ export function TripDesk({
     }
   }
 
+  /** Takes in a payment made elsewhere without moving the person to another step. */
+  function adoptPaid(next: DeskTrip) {
+    setJourney(next.journey)
+    setLead(next.lead)
+    setPayTotal(next.journey.trip?.total ?? null)
+    setPayPaid(next.journey.trip?.paid ?? null)
+    setPayments(next.journey.payments)
+    onLead(next.lead)
+  }
+
   async function copyLink() {
     setPending('link')
     setError(null)
@@ -182,7 +217,7 @@ export function TripDesk({
       const { url } = await createTripPortalLink(leadId)
       await navigator.clipboard.writeText(url)
       setLinkCopied(true)
-      setNotice({ text: 'Traveler portal link copied (valid for 30 minutes).', tone: 'ok' })
+      say('Traveler portal link copied (valid for 30 minutes).')
       window.setTimeout(() => setLinkCopied(false), 3000)
     } catch (reason: unknown) {
       fail(reason, 'The link could not be copied.')
@@ -308,16 +343,16 @@ export function TripDesk({
 
       <div className="crm-stagger mt-4 grid grid-cols-1 gap-4">
         {error ? <Notice tone="bad">{error}</Notice> : null}
-        {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
         {(lead.inbox?.unread ?? 0) > 0 ? (
-          <Notice tone="accent">
-            <span className="font-semibold">
-              {lead.inbox!.unread === 1 ? `${customer} sent a message` : `${customer} sent ${lead.inbox!.unread} messages`} waiting for a reply.
-            </span>{' '}
-            <a href="#trip-messages" className="font-semibold underline underline-offset-2">
-              Read and reply
-            </a>
-          </Notice>
+          <MessageAlert
+            customer={customer}
+            inbox={lead.inbox!}
+            onReply={() => {
+              const box = document.getElementById('trip-reply')
+              document.getElementById('trip-messages')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
+              box?.focus({ preventScroll: true })
+            }}
+          />
         ) : null}
         {journey.plan.changeNote ? (
           <Notice tone="warn">
@@ -411,7 +446,7 @@ export function TripDesk({
             </Panel>
           ) : quoteOpen(journey) ? (
             <form
-              className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+              className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
               onSubmit={(event) => {
                 event.preventDefault()
                 setSending('quote')
@@ -426,7 +461,7 @@ export function TripDesk({
                   <Field label="Title" htmlFor="quote-title">
                     <Input id="quote-title" required value={quote.title} onChange={(event) => setQuote({ ...quote, title: event.target.value })} />
                   </Field>
-                  <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <Field label="Price" htmlFor="quote-amount">
                       <MoneyInput id="quote-amount" required value={quote.amount} onChange={(amount) => setQuote({ ...quote, amount })} />
                     </Field>
@@ -493,21 +528,18 @@ export function TripDesk({
         ) : null}
 
         {step === 'documents' ? (
-          journey.plan.status === 'dated' && journey.quote?.status === 'accepted' ? (
-            <Documents
-              leadId={leadId}
-              journey={journey}
-              customer={customer}
-              pending={pending === 'file'}
-              onUpload={(kind, file, shared) => run('file', () => uploadVoucher(leadId, kind, file, shared), `${file.name} was added.`)}
-              onToggleShare={(docId, shared) =>
-                void run('file', () => toggleDocumentShare(leadId, docId, shared), shared ? 'Document shared with traveler.' : 'Document hidden from traveler.')
-              }
-              onDelete={(docId, name) => run('file', () => deleteDocument(leadId, docId), `${name} was removed.`)}
-            />
-          ) : (
-            <Locked title="Documents come last" body="Upload tickets, vouchers and visas once the trip has its dates." />
-          )
+          <TripDocuments
+            leadId={leadId}
+            journey={journey}
+            customer={customer}
+            pending={pending === 'file'}
+            onUpload={(file, kind, shared, email) => run('file', () => uploadVoucher(leadId, kind, file, shared, email), shared ? `${file.name} is on ${customer}’s dashboard.` : `${file.name} is saved and kept back.`)}
+            onShare={(document, shared) =>
+              void run('file', () => toggleDocumentShare(leadId, document.id, shared), shared ? `${document.name} is on ${customer}’s dashboard.` : `${document.name} is kept back. ${customer} no longer sees it.`)
+            }
+            onNote={(document, note) => run('file', () => saveDocumentNote(leadId, document.id, note), 'Reason saved.')}
+            onDelete={(document) => run('file', () => deleteDocument(leadId, document.id), `${document.name} was removed.`)}
+          />
         ) : null}
 
         <TripPartyPanel
@@ -520,10 +552,33 @@ export function TripDesk({
           onSave={() => void run('party', () => saveTripParty(leadId, party, lead.updatedAt), 'Travelers saved.')}
         />
 
-        <TripPaymentsPanel
+        {admin && finance ? <TripInvoices finance={finance} leadId={leadId} journey={journey} onOpen={onInvoice} /> : null}
+
+        {admin && finance ? (
+          <PayLinks
+            finance={finance}
+            leadId={leadId}
+            blocked={dirty ? 'Save your changes on this trip first' : null}
+            refuse={(reason, fallback) => {
+              if (reason instanceof DeskSignedOut) onLocked('signed-out')
+              else if (reason instanceof DeskMustChangePassword) onLocked('password')
+              return reason instanceof Error ? reason.message : fallback
+            }}
+            onDone={(next, message, paid) => {
+              setFinance(next)
+              say(message, /not sent/.test(message) ? 'warn' : 'ok')
+              // The money is on the trip itself, so read the trip again.
+              if (paid) loadTrip(leadId).then(adoptPaid, (reason: unknown) => fail(reason, 'The payment was saved. Refresh to see it here.'))
+            }}
+          />
+        ) : null}
+
+        {admin ? <TripPaymentsPanel
           total={payTotal}
           paid={payPaid}
           quoteAmount={journey.quote?.amount ?? null}
+          invoices={(finance?.invoices ?? []).filter((item) => item.leadId === leadId && item.status === 'issued')}
+          links={new Map(finance?.links.map((link) => [link.id, link.code]))}
           payments={payments}
           dirty={paymentsDirty}
           busy={pending === 'payments'}
@@ -533,7 +588,7 @@ export function TripDesk({
           onSave={() =>
             void run('payments', () => saveTripPayments(leadId, { total: payTotal, paid: payPaid, payments }, lead.updatedAt), 'Payments updated.')
           }
-        />
+        /> : null}
 
         <Panel id="trip-messages" aria-label="Traveler messages" className="scroll-mt-24">
           <PanelHead title="Messages" count={journey.messages.length}>
@@ -593,6 +648,7 @@ export function TripDesk({
               }}
             >
               <Textarea
+                id="trip-reply"
                 rows={2}
                 maxLength={2000}
                 aria-label="Reply to traveler"
@@ -923,7 +979,7 @@ function DayList({ days }: { days: JourneyDay[] }) {
   return (
     <ol>
       {days.map((day, index) => (
-        <li key={day.id} className="grid gap-x-6 gap-y-2 border-b border-crm-line/70 px-5 py-5 last:border-b-0 sm:grid-cols-[7rem_minmax(0,1fr)]">
+        <li key={day.id} className="grid grid-cols-1 gap-x-6 gap-y-2 border-b border-crm-line/70 px-5 py-5 last:border-b-0 sm:grid-cols-[7rem_minmax(0,1fr)]">
           <div>
             <p className="text-[13px] font-semibold text-crm-accent-strong">Day {index + 1}</p>
             {day.date ? <p className="text-[13px] text-crm-faint">{formatDay(day.date, true)}</p> : null}
@@ -1038,134 +1094,26 @@ function EditTripModal({
   )
 }
 
-function Documents({
-  leadId,
-  journey,
-  customer,
-  pending,
-  onUpload,
-  onToggleShare,
-  onDelete,
-}: {
-  leadId: string
-  journey: Journey
-  customer: string
-  pending: boolean
-  onUpload: (kind: string, file: File, shared: boolean) => Promise<boolean>
-  onToggleShare: (docId: string, shared: boolean) => void
-  onDelete: (docId: string, name: string) => Promise<boolean>
-}) {
-  const [kind, setKind] = useState<DocumentKind>('flight')
-  const [file, setFile] = useState<File | null>(null)
-  const [shared, setShared] = useState(true)
-  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
-  const label = (id: string) => DOCUMENT_KINDS.find((item) => item.id === id)?.label ?? id
-
+/** A customer is waiting. This is the one thing on the page that should not be missed. */
+function MessageAlert({ customer, inbox, onReply }: { customer: string; inbox: NonNullable<CrmLead['inbox']>; onReply: () => void }) {
   return (
-    <Panel>
-      <PanelHead title="Documents" />
-      {journey.documents.length > 0 ? (
-        <ul>
-          {journey.documents.map((document) => (
-            <li key={document.id} className="flex items-center gap-3 border-b border-crm-line/70 px-5 py-3">
-              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-crm-accent-soft text-crm-accent-strong">
-                <FileText className="size-4" aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{document.name}</p>
-                <p className="flex flex-wrap items-center gap-2 text-[13px] text-crm-faint">
-                  <span>{label(document.kind)}</span>
-                  <span>·</span>
-                  <span className={document.shared ? 'text-crm-ok' : 'text-crm-faint'}>{document.shared ? 'Shared' : 'Hidden'}</span>
-                </p>
-              </div>
-              <IconButton
-                label={document.shared ? `Hide ${document.name} from traveler` : `Share ${document.name} with traveler`}
-                disabled={pending}
-                onClick={() => onToggleShare(document.id, !document.shared)}
-              >
-                {document.shared ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
-              </IconButton>
-              <a
-                href={`/api/crm/journey/file?lead=${leadId}&doc=${document.id}`}
-                aria-label={`Download ${document.name}`}
-                className="inline-flex size-11 items-center justify-center rounded-[10px] text-crm-soft transition-colors duration-200 hover:bg-crm-accent-soft hover:text-crm-accent-strong sm:size-9"
-              >
-                <Download className="size-4" aria-hidden />
-              </a>
-              <IconButton
-                label={`Remove ${document.name}`}
-                disabled={pending}
-                className="hover:text-crm-bad!"
-                onClick={() => setRemoving({ id: document.id, name: document.name })}
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </IconButton>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <form
-        className="grid gap-4 p-5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!file) return
-          void onUpload(kind, file, shared).then((ok) => {
-            if (ok) setFile(null)
-          })
-        }}
-      >
-        <div className="grid items-end gap-4 sm:grid-cols-[12rem_minmax(0,1fr)_auto]">
-          <Field label="Type" htmlFor="voucher-kind">
-            <Select id="voucher-kind" value={kind} onChange={(event) => setKind(event.target.value as DocumentKind)}>
-              {DOCUMENT_KINDS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <div className="min-w-0">
-            <span className="mb-1.5 block text-[13px] font-medium text-crm-soft">File</span>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[10px] border border-dashed border-crm-control px-3 text-sm text-crm-soft transition-colors duration-200 hover:border-crm-accent hover:bg-crm-accent-soft hover:text-crm-accent-strong has-focus-visible:outline-2 has-focus-visible:outline-crm-accent sm:min-h-9">
-              <Upload className="size-4 shrink-0" aria-hidden />
-              <span className="truncate">{file ? file.name : 'Choose a PDF or image, up to 8 MB'}</span>
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png,image/webp"
-                className="sr-only"
-                onChange={(event) => {
-                  setFile(event.target.files?.[0] ?? null)
-                  // Cleared so the same file can be picked again after an upload.
-                  event.target.value = ''
-                }}
-              />
-            </label>
-          </div>
-          <Button type="submit" variant="primary" busy={pending} disabled={!file}>
-            Upload
-          </Button>
-        </div>
-        <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium text-crm-soft">
-          <input type="checkbox" className="size-4 accent-crm-accent-strong" checked={shared} onChange={(event) => setShared(event.target.checked)} />
-          Share with {customer} right away
-        </label>
-      </form>
-      {removing ? (
-        <ConfirmDialog
-          title={`Remove ${removing.name}?`}
-          body="This permanently deletes the file from this trip and removes it from the traveler portal."
-          action="Remove"
-          danger
-          busy={pending}
-          onClose={() => setRemoving(null)}
-          onConfirm={() => {
-            const target = removing
-            void onDelete(target.id, target.name).then(() => setRemoving(null))
-          }}
-        />
-      ) : null}
-    </Panel>
+    <div role="alert" className="crm-in flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-crm-bad px-4 py-4 text-white shadow-crm-float sm:px-5">
+      <span className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-crm-bad">
+        <MessageCircle className="size-5" aria-hidden />
+        <span className="crm-ping absolute -top-0.5 -right-0.5 size-3 rounded-full bg-crm-warn-soft ring-2 ring-crm-bad" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="font-semibold">
+          {customer} is waiting for your reply
+          <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-[13px] whitespace-nowrap">{inbox.unread > 1 ? `${inbox.unread} messages, last ` : ''}{ago(inbox.lastAt)}</span>
+        </p>
+        <p className="mt-1 line-clamp-2 text-sm">“{inbox.lastText}”</p>
+      </div>
+      <button type="button" onClick={onReply} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-crm-bad transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white max-sm:w-full max-sm:justify-center">
+        <Send className="size-4" aria-hidden />
+        Reply now
+      </button>
+    </div>
   )
 }
 
@@ -1211,7 +1159,7 @@ function stepDone(journey: Journey, step: Step): boolean {
   if (step === 'itinerary') return journey.plan.status === 'approved' || journey.plan.status === 'dated'
   if (step === 'quote') return journey.quote?.status === 'accepted'
   if (step === 'dates') return journey.plan.status === 'dated'
-  return journey.documents.some((document) => document.shared)
+  return bookingsShared(journey)
 }
 
 function currentStep(journey: Journey): Step {

@@ -24,9 +24,9 @@ function safeNext(next: string): string {
   return next
 }
 
-export function LoginPage({ verified, next }: { verified: boolean; next: string }) {
+export function LoginPage({ verified, forgot = false, next }: { verified: boolean; forgot?: boolean; next: string }) {
   const auth = useTravelerAuth()
-  const [mode, setMode] = useState<Mode>('login')
+  const [mode, setMode] = useState<Mode>(forgot ? 'forgot' : 'login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -87,6 +87,8 @@ export function LoginPage({ verified, next }: { verified: boolean; next: string 
       const message = await resendTravelerVerification(email)
       setInfo(message)
       setNeedsResend(false)
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : 'The email could not be sent.')
     } finally {
       setPending(false)
     }
@@ -226,6 +228,19 @@ export function LoginPage({ verified, next }: { verified: boolean; next: string 
                     : 'Send reset link'}
               <ArrowRight className="size-4" aria-hidden />
             </button>
+            {mode === 'signup' ? (
+              <p className="text-xs leading-relaxed text-secondary">
+                By creating an account you agree to our{' '}
+                <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-navy hover:underline">
+                  terms
+                </a>{' '}
+                and{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-navy hover:underline">
+                  privacy policy
+                </a>
+                .
+              </p>
+            ) : null}
           </form>
 
           <div className="mt-6 border-t border-subtle pt-5 text-center text-sm text-secondary">

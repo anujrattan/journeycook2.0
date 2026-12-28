@@ -7,18 +7,22 @@
 import { CLIENT_ID, type LeadRow } from '../../../shared/crm'
 import { readEnv } from '../../../shared/deskGate'
 import { readJourney, travelerCanSee } from '../../../shared/journey'
+import { signInLimits, tooMany, withinLimits, type Limit } from '../../../shared/limits'
 import { emailDesk } from '../../../shared/notify'
 import {
   loadTravelerAccount,
+  finishTravelerReset,
   loginTravelerWithPassword,
-  requestTravelerReset,
   resendVerification,
   signupTraveler,
+  startTravelerReset,
 } from '../../../shared/travelerAccount'
 import {
   clearTravelerCookie,
+  readResetToken,
   readTravelerLink,
   readTravelerSession,
+  resetToken,
   travelerLink,
   travelerSessionCookie,
 } from '../../../shared/travelerGate'
@@ -59,6 +63,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     email?: unknown
     password?: unknown
     token?: unknown
+    resetToken?: unknown
   }
   try {
     body = (await context.request.json()) as typeof body
@@ -80,6 +85,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   const action = typeof body.action === 'string' ? body.action : ''
+  const typedEmail = typeof body.email === 'string' ? body.email : ''
+  const hour = 60 * 60
+  // Every other action sends an email, so those are limited more tightly.
+  const limits: Limit[] =
+    action === 'login'
+      ? signInLimits('traveler', context.request, typedEmail)
+      : action === 'signup'
+        ? [{ name: 'signup-ip', max: 10, seconds: hour }]
+        : action === 'set_password'
+          ? [{ name: 'reset-ip', max: 20, seconds: hour }]
+          : [
+              { name: 'mail-ip', max: 15, seconds: hour },
+              { name: 'mail-email', max: 4, seconds: hour, by: typedEmail },
+            ]
+  if (!(await withinLimits(context.env, context.request, limits))) return tooMany()
 
   // 2) Email + password sign-in (with email verification check + optional demo traveler)
   if (action === 'login') {
@@ -126,11 +146,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return json({ ok: true, message: 'If that account is awaiting verification, a new link has been sent.' })
   }
 
-  // 5) Forgot password reset email
+  // 5) Forgot password: our own email with a one-time link to our own form
   if (action === 'reset') {
-    const email = typeof body.email === 'string' ? body.email : ''
-    context.waitUntil(requestTravelerReset(context.env, email, `${origin}/login`))
+    context.waitUntil(sendReset(context.env, origin, typedEmail, secret).catch(() => undefined))
     return json({ ok: true, message: 'If an account exists for that email, a reset link is on its way.' })
+  }
+
+  // 5b) The form behind that link
+  if (action === 'set_password') {
+    const opened = await readResetToken(typeof body.resetToken === 'string' ? body.resetToken : '', secret)
+    if (!opened) return json({ error: 'This link has expired. Ask for a new one.', code: 'link_used' }, 400)
+    const result = await finishTravelerReset(context.env, opened.email, opened.nonce, typeof body.password === 'string' ? body.password : '')
+    if (!result.ok) return json({ error: result.error, code: result.code }, result.status)
+    const account = await loadTravelerAccount(context.env, opened.email)
+    return json({ ok: true, email: opened.email, ...account }, 200, {
+      'Set-Cookie': await travelerSessionCookie(opened.email, secret, isSecure(context.request)),
+    })
   }
 
   // 6) Fallback: magic link request
@@ -151,6 +182,7 @@ async function fetchJourneyLeads(resolved: { url: string; key: string }): Promis
   for (let page = 0; page < 10; page++) {
     const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
     endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
+    endpoint.searchParams.set('deleted_at', 'is.null')
     endpoint.searchParams.set('additional_data->journey', 'not.is.null')
     endpoint.searchParams.set('select', 'email,additional_data')
     endpoint.searchParams.set('limit', String(pageSize))
@@ -182,5 +214,24 @@ async function sendLink(env: Env, request: Request, email: string, secret: strin
       lines: ['Here is your trip.', 'The link works for 30 minutes. You can sign in anytime at /login.', `Open your dashboard: ${url}`],
     },
     [email],
+  )
+}
+
+async function sendReset(env: Env, origin: string, email: string, secret: string): Promise<void> {
+  const started = await startTravelerReset(env, email)
+  if (!started) return
+  const url = `${origin}/reset-password?token=${encodeURIComponent(await resetToken(started.email, started.nonce, secret))}`
+  await emailDesk(
+    env,
+    {
+      subject: 'Choose a new JourneyCook password',
+      lines: [
+        'You asked to reset your JourneyCook password.',
+        `Choose a new one here: ${url}`,
+        '',
+        'The link works once, for 30 minutes. If you did not ask for this, ignore this email and your password stays the same.',
+      ],
+    },
+    [started.email],
   )
 }

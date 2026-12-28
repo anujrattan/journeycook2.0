@@ -23,6 +23,9 @@ function Dialog({ title, subtitle, onClose, children, footer, className }: Dialo
     const previous = document.documentElement.style.overflow
     document.documentElement.style.overflow = 'hidden'
     dialog.showModal()
+    // A form starts in its first field. Anything else starts on the dialog itself, not on the close button.
+    const field = window.matchMedia('(pointer: fine)').matches ? dialog.querySelector<HTMLElement>('[data-first-field]') : null
+    ;(field ?? dialog).focus({ preventScroll: true })
     return () => {
       dialog.close()
       document.documentElement.style.overflow = previous
@@ -32,8 +35,9 @@ function Dialog({ title, subtitle, onClose, children, footer, className }: Dialo
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       aria-labelledby={titleId}
-      className={cx('flex-col overflow-hidden border-0 bg-crm-panel p-0 shadow-crm-float open:flex', className)}
+      className={cx('flex-col overflow-hidden border-0 outline-none bg-crm-panel p-0 shadow-crm-float open:flex', className)}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.preventDefault()
@@ -79,6 +83,7 @@ export function ConfirmDialog({
   title,
   body,
   action,
+  keep = 'Cancel',
   danger = false,
   busy = false,
   onConfirm,
@@ -87,6 +92,8 @@ export function ConfirmDialog({
   title: string
   body: ReactNode
   action: string
+  /** The button that changes nothing. Say what is kept when the action itself is a cancel. */
+  keep?: string
   danger?: boolean
   busy?: boolean
   onConfirm: () => void
@@ -99,7 +106,7 @@ export function ConfirmDialog({
       footer={
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} disabled={busy}>
-            Cancel
+            {keep}
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>
             {action}

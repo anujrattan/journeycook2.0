@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { PRIORITIES, type CrmLead, type PriorityId } from '../../../shared/crm'
+import { FOUND_VIA, GROUP_KINDS, LEAD_TYPES, PRIORITIES, type CrmLead, type LeadType, type PriorityId } from '../../../shared/crm'
 import { createLead, DeskMustChangePassword, DeskSignedOut } from '../../lib/crmClient'
 import { Drawer } from './DeskModal'
 import { Button, Field, Input, Notice, Select, Textarea } from './ui'
@@ -23,6 +23,9 @@ export function NewEnquiryDrawer({
   const [email, setEmail] = useState('')
   const [whatsappSame, setWhatsappSame] = useState(true)
   const [company, setCompany] = useState('')
+  const [type, setType] = useState<LeadType>('individual')
+  const [groupType, setGroupType] = useState('')
+  const [foundVia, setFoundVia] = useState('')
   const [destination, setDestination] = useState('')
   const [title, setTitle] = useState('')
   const [month, setMonth] = useState('')
@@ -44,6 +47,10 @@ export function NewEnquiryDrawer({
     }
     if (!phone.trim() && !email.trim()) {
       setError('Add a phone number or an email address.')
+      return
+    }
+    if (!foundVia) {
+      setError('Choose how they found us.')
       return
     }
     setSaving(true)
@@ -68,6 +75,9 @@ export function NewEnquiryDrawer({
           month: month.trim() || null,
           party: party.trim() || null,
           budget: budget.trim() || null,
+          type,
+          groupType: type === 'group' ? groupType || null : null,
+          foundVia,
         },
       })
       onCreated(lead)
@@ -94,15 +104,15 @@ export function NewEnquiryDrawer({
       }
     >
       <form id="new-enquiry-form" onSubmit={onSubmit} className="grid gap-5">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="First name" htmlFor="new-first">
-            <Input id="new-first" value={firstName} maxLength={80} required onChange={(event) => setFirstName(event.target.value)} />
+            <Input id="new-first" data-first-field value={firstName} maxLength={80} required onChange={(event) => setFirstName(event.target.value)} />
           </Field>
           <Field label="Last name" htmlFor="new-last">
             <Input id="new-last" value={lastName} maxLength={80} onChange={(event) => setLastName(event.target.value)} />
           </Field>
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Phone" htmlFor="new-phone" hint="Phone or email is required.">
             <Input id="new-phone" type="tel" value={phone} maxLength={40} onChange={(event) => setPhone(event.target.value)} />
           </Field>
@@ -114,7 +124,36 @@ export function NewEnquiryDrawer({
           <input type="checkbox" className="size-4 accent-crm-accent-strong" checked={whatsappSame} onChange={(event) => setWhatsappSame(event.target.checked)} />
           WhatsApp on this phone number
         </label>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <Field label="Enquiry type" htmlFor="new-type" hint={LEAD_TYPES.find((item) => item.id === type)!.hint}>
+            <Select id="new-type" value={type} onChange={(event) => setType(event.target.value as LeadType)}>
+              {LEAD_TYPES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="How did they find us?" htmlFor="new-found">
+            <Select id="new-found" value={foundVia} required onChange={(event) => setFoundVia(event.target.value)}>
+              <option value="">Choose one</option>
+              {FOUND_VIA.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {type === 'group' ? (
+          <Field label="Kind of group" htmlFor="new-group-kind">
+            <Select id="new-group-kind" value={groupType} onChange={(event) => setGroupType(event.target.value)}>
+              <option value="">Not sure yet</option>
+              {GROUP_KINDS.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Destination" htmlFor="new-destination">
             <Input id="new-destination" value={destination} maxLength={120} placeholder="e.g. Bali" onChange={(event) => setDestination(event.target.value)} />
           </Field>
@@ -122,7 +161,7 @@ export function NewEnquiryDrawer({
             <Input id="new-title" value={title} maxLength={160} placeholder="Optional" onChange={(event) => setTitle(event.target.value)} />
           </Field>
         </div>
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           <Field label="Travel month" htmlFor="new-month">
             <Input id="new-month" value={month} maxLength={60} placeholder="e.g. May 2027" onChange={(event) => setMonth(event.target.value)} />
           </Field>
@@ -136,14 +175,14 @@ export function NewEnquiryDrawer({
         <Field label="Company" htmlFor="new-company">
           <Input id="new-company" value={company} maxLength={120} placeholder="Optional" onChange={(event) => setCompany(event.target.value)} />
         </Field>
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           <Field label="Assignee" htmlFor="new-owner">
-            <Input id="new-owner" list="new-enquiry-owners" value={owner} maxLength={80} placeholder="Unassigned" autoComplete="off" onChange={(event) => setOwner(event.target.value)} />
-            <datalist id="new-enquiry-owners">
-              {owners.map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
+            <Select id="new-owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
+                  <option value="">Unassigned</option>
+                  {(owner && !owners.includes(owner) ? [owner, ...owners] : owners).map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </Select>
           </Field>
           <Field label="Follow-up" htmlFor="new-follow">
             <Input id="new-follow" type="date" value={followUpOn} onChange={(event) => setFollowUpOn(event.target.value)} />

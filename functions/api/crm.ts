@@ -13,11 +13,13 @@
 
 import {
   CLIENT_ID,
+  LEAD_SELECT,
   type DeskState,
   type LeadRow,
   type PriorityId,
   type TripBriefPatch,
   dateOrNull,
+  isLeadType,
   isPriority,
   isStage,
   readDesk,
@@ -25,14 +27,16 @@ import {
   withDesk,
   withTripBrief,
 } from '../../shared/crm'
-import { authorizeDesk, deskFailureResponse } from '../../shared/deskAccount'
+import { authorizeDesk, deskFailureResponse, listDeskAssignees } from '../../shared/deskAccount'
 import { readEnv } from '../../shared/deskGate'
+import { normalizeEmail } from '../../shared/journey'
+import { byline, emailsOn, isAdmin, maySee, refuseOthers } from '../../shared/journeyStore'
+import { DEFAULT_SETTINGS } from '../../shared/settings'
+import { loadSettings } from '../../shared/settingsStore'
 import { listTravelerAccounts } from '../../shared/travelerAccount'
 
 type Env = Record<string, string | undefined>
 
-const SELECT =
-  'id,first_name,last_name,email,phone,message,service_need,whatsapp_same,company,company_name,notes,status,additional_data,created_at,updated_at'
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, {
@@ -69,18 +73,12 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-async function signedIn(context: { request: Request; env: Env }): Promise<Response | null> {
-  const actor = await authorizeDesk(context.env, context.request)
-  if ('ok' in actor) return deskFailureResponse(actor)
-  return null
-}
-
 const PAGE_SIZE = 500
 const MAX_PAGES = 10
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const denied = await signedIn(context)
-  if (denied) return denied
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
 
   const resolved = config(context.env)
   if ('missing' in resolved) {
@@ -95,12 +93,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const accountsPromise = listTravelerAccounts(context.env).catch(() => [])
+    const settingsPromise = loadSettings(resolved).catch(() => DEFAULT_SETTINGS)
     const all: LeadRow[] = []
     let truncated = false
     for (let page = 0; page < MAX_PAGES; page++) {
       const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
       endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-      endpoint.searchParams.set('select', SELECT)
+      endpoint.searchParams.set('deleted_at', 'is.null')
+      endpoint.searchParams.set('select', LEAD_SELECT)
       endpoint.searchParams.set('order', 'created_at.desc')
       endpoint.searchParams.set('limit', String(PAGE_SIZE))
       endpoint.searchParams.set('offset', String(page * PAGE_SIZE))
@@ -115,7 +115,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (page === MAX_PAGES - 1) truncated = true
     }
     const accounts = await accountsPromise
-    return json({ leads: all.map(shapeLead), truncated, accounts })
+    const access = { finance: isAdmin(actor) }
+    const { desk: rules } = await settingsPromise
+    const visible = all.filter((row) => maySee(row, actor))
+    // A customer whose records all belong to colleagues stays with them, sign-in details included.
+    const open = new Set(visible.flatMap(emailsOn))
+    const taken = new Set(all.flatMap(emailsOn).filter((email) => !open.has(email)))
+    return json({
+      leads: visible.map((row) => shapeLead(row, access)),
+      truncated,
+      accounts: accounts.filter((account) => !taken.has(normalizeEmail(account.email))),
+      rules,
+    })
   } catch {
     return json({ error: 'The database could not be reached. Try again.' }, 502)
   }
@@ -142,6 +153,8 @@ type CreateBody = {
     budget?: unknown
     offer?: unknown
     groupType?: unknown
+    type?: unknown
+    foundVia?: unknown
   }
 }
 
@@ -166,7 +179,7 @@ function readBriefPatch(raw: unknown): { patch: TripBriefPatch } | { error: stri
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { patch: {} }
   const obj = raw as Record<string, unknown>
   const patch: TripBriefPatch = {}
-  const fields: [keyof TripBriefPatch, number, string][] = [
+  const fields: [Exclude<keyof TripBriefPatch, 'type'>, number, string][] = [
     ['title', 160, 'Trip title'],
     ['destination', 120, 'Destination'],
     ['month', 60, 'Travel month'],
@@ -174,6 +187,7 @@ function readBriefPatch(raw: unknown): { patch: TripBriefPatch } | { error: stri
     ['budget', 80, 'Budget'],
     ['offer', 160, 'Offer'],
     ['groupType', 80, 'Group type'],
+    ['foundVia', 80, 'How they found us'],
   ]
   for (const [key, max, label] of fields) {
     if (!(key in obj)) continue
@@ -181,7 +195,23 @@ function readBriefPatch(raw: unknown): { patch: TripBriefPatch } | { error: stri
     if ('error' in cleaned) return cleaned
     patch[key] = cleaned.value
   }
+  if ('type' in obj) {
+    if (!isLeadType(obj.type)) return { error: 'Choose individual, group or group tour.' }
+    patch.type = obj.type
+  }
   return { patch }
+}
+
+type Assignee = { owner: string | null; ownerEmail: string | null }
+
+/** Only someone on the team can be given a record. A name nobody has would hide it from everyone. */
+async function findAssignee(env: Env, owner: string | null): Promise<Assignee | Response> {
+  if (!owner) return { owner: null, ownerEmail: null }
+  const listed = await listDeskAssignees(env)
+  if ('ok' in listed) return deskFailureResponse(listed)
+  const needle = owner.toLowerCase()
+  const person = listed.team.find((item) => item.email === needle) ?? listed.team.find((item) => item.name.toLowerCase() === needle)
+  return person ? { owner: person.name, ownerEmail: person.email } : json({ error: `${owner} is not on the team. Choose someone from the list.` }, 400)
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -257,12 +287,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const brief = readBriefPatch(body.trip)
   if ('error' in brief) return json({ error: brief.error }, 400)
 
+  const assignee = await findAssignee(context.env, ownerCleaned.value)
+  if (assignee instanceof Response) return assignee
+
   const now = new Date().toISOString()
   const creator = actor.name || actor.email
   const desk: DeskState = {
     followUpOn,
     priority,
-    owner: ownerCleaned.value,
+    ...assignee,
     openedAt: now,
     outcomeReason: null,
     touches: [
@@ -271,15 +304,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         status: 'New',
         followUpOn,
         priority,
-        owner: ownerCleaned.value,
+        owner: assignee.owner,
         note: `Created by ${creator}`,
+        ...byline(actor),
       },
     ],
   }
 
   const additional = withDesk(withTripBrief({ form_version: 'crm_desk_v1' }, brief.patch), desk)
   const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
-  endpoint.searchParams.set('select', SELECT)
+  endpoint.searchParams.set('select', LEAD_SELECT)
 
   try {
     const insert = await fetch(endpoint, {
@@ -311,7 +345,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const rows = (await insert.json()) as LeadRow[]
     const row = rows[0]
     if (!row) return json({ error: 'The enquiry could not be created.' }, 502)
-    return json({ lead: shapeLead(row) }, 201)
+    return json({ lead: shapeLead(row, { finance: isAdmin(actor) }) }, 201)
   } catch {
     return json({ error: 'The database could not be reached. Try again.' }, 502)
   }
@@ -338,8 +372,8 @@ type PatchBody = {
 }
 
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const denied = await signedIn(context)
-  if (denied) return denied
+  const actor = await authorizeDesk(context.env, context.request)
+  if ('ok' in actor) return deskFailureResponse(actor)
 
   const resolved = config(context.env)
   if ('missing' in resolved) {
@@ -391,7 +425,6 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
 
   const ownerCleaned = cleanOptionalText(body.owner, 80, 'Owner')
   if ('error' in ownerCleaned) return json({ error: ownerCleaned.error }, 400)
-  const owner = ownerCleaned.value
 
   const reasonProvided = 'outcomeReason' in body
   const reasonCleaned = reasonProvided ? cleanOptionalText(body.outcomeReason, 500, 'Reason') : null
@@ -463,7 +496,8 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
   const endpoint = new URL(`${resolved.url}/rest/v1/leads`)
   endpoint.searchParams.set('id', `eq.${id}`)
   endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('select', SELECT)
+  endpoint.searchParams.set('deleted_at', 'is.null')
+  endpoint.searchParams.set('select', LEAD_SELECT)
 
   try {
     const currentResponse = await fetch(endpoint, { headers: headers(resolved.key) })
@@ -471,6 +505,8 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     const rows = (await currentResponse.json()) as LeadRow[]
     const current = rows[0]
     if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+    const refused = refuseOthers(current, actor)
+    if (refused) return refused
 
     if (expectedUpdatedAt && current.updated_at !== expectedUpdatedAt) {
       return json(
@@ -479,7 +515,18 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
       )
     }
 
+    // What the website recorded about a visitor is never replaced by a guess.
+    if (briefPatch && !(current.source ?? '').startsWith('crm_')) delete briefPatch.foundVia
+
     const previous = readDesk(current.additional_data)
+    // An assignee who has since left the team keeps the record until someone hands it over.
+    let assignee: Assignee = { owner: previous.owner, ownerEmail: previous.ownerEmail }
+    if (ownerCleaned.value !== previous.owner || (previous.owner && !previous.ownerEmail)) {
+      const found = await findAssignee(context.env, ownerCleaned.value)
+      if (!(found instanceof Response)) assignee = found
+      else if (ownerCleaned.value !== previous.owner) return found
+    }
+    const { owner } = assignee
     const previousNotes = typeof current.notes === 'string' ? current.notes.trim() || null : null
     const outcomeStage = status === 'Lost' || status === 'Cancelled'
     const nextOutcomeReason = outcomeStage
@@ -491,7 +538,7 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     const next: DeskState = {
       followUpOn,
       priority,
-      owner,
+      ...assignee,
       openedAt: previous.openedAt,
       outcomeReason: nextOutcomeReason,
       touches: previous.touches.slice(-29),
@@ -522,12 +569,13 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
         priority,
         owner,
         note: touchNote,
+        ...byline(actor),
       })
     }
 
     const mergedExtra = withDesk(briefPatch ? withTripBrief(current.additional_data, briefPatch) : current.additional_data, next)
     const writeEndpoint = new URL(endpoint)
-    if (expectedUpdatedAt) writeEndpoint.searchParams.set('updated_at', `eq.${expectedUpdatedAt}`)
+    writeEndpoint.searchParams.set('updated_at', `eq.${current.updated_at}`)
 
     const update = await fetch(writeEndpoint, {
       method: 'PATCH',
@@ -548,15 +596,12 @@ export const onRequestPatch: PagesFunction<Env> = async (context) => {
     const updated = (await update.json()) as LeadRow[]
     const row = updated[0]
     if (!row) {
-      if (expectedUpdatedAt) {
-        return json(
-          { error: 'Someone else updated this record. Refresh to see the latest changes before saving.', code: 'conflict' },
-          409,
-        )
-      }
-      return json({ error: 'The enquiry did not save.' }, 502)
+      return json(
+        { error: 'Someone else updated this record. Refresh to see the latest changes before saving.', code: 'conflict' },
+        409,
+      )
     }
-    return json({ lead: shapeLead(row) })
+    return json({ lead: shapeLead(row, { finance: isAdmin(actor) }) })
   } catch {
     return json({ error: 'The database could not be reached. Try again.' }, 502)
   }

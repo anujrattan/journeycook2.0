@@ -2,6 +2,7 @@ import { BadgeCheck, HeartPulse, LogOut, Mail, Plane, UserRound } from 'lucide-r
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { navigate } from '../../../lib/navigate'
 import { saveTravelerProfile, TravelerSignedOut, useTravelerAuth } from '../../../lib/travelerClient'
+import { ChangePassword } from './ChangePassword'
 import { cta, eyebrow, field, panel, PageHead, ProgressBar, quiet, StatusPill } from './ui'
 
 const MEAL_OPTIONS = ['Vegetarian', 'Jain', 'Non-vegetarian', 'Eggetarian', 'Vegan', 'No beef', 'No pork', 'Gluten-free']
@@ -220,6 +221,7 @@ export function ProfileTab({
           </div>
         </form>
       </div>
+      {profile?.isDemo ? null : <ChangePassword onNotice={onSaved} />}
     </div>
   )
 }

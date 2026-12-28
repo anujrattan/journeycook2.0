@@ -162,7 +162,7 @@ export function TripPartyPanel({
       ) : (
         <ul className="divide-y divide-crm-line">
           {members.map((member, index) => (
-            <li key={member.id} className="grid gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_9.5rem_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] lg:items-center">
+            <li key={member.id} className="grid grid-cols-1 gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_9.5rem_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] lg:items-center">
               <Input
                 quiet
                 aria-label={`Traveler ${index + 1} name`}
@@ -267,7 +267,7 @@ function SavedDetails({
             Ready for international travel
           </Badge>
         ) : (
-          <Badge tone="warn">Missing: {readiness.missing.join(', ')}</Badge>
+          <span className="rounded-lg bg-crm-warn-soft px-2.5 py-1 text-xs font-medium text-crm-warn">Missing: {readiness.missing.join(', ')}</span>
         )}
         <span className="text-[13px] text-crm-faint">{member.ref === 'self' ? 'Account holder' : person.relation || 'Saved traveler'}</span>
       </div>

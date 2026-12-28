@@ -116,7 +116,7 @@ export function OverviewTab({
           id: `p-${pay.id}`,
           at: `${pay.date}T12:00:00Z`,
           icon: Wallet,
-          text: `Payment of ${rupees(pay.amount) ?? '₹0'} recorded for ${trip.title}`,
+          text: `${pay.refund ? 'Refund' : 'Payment'} of ${rupees(pay.amount) ?? '₹0'} recorded for ${trip.title}`,
           tripId: trip.id,
           tab: 'trips',
         })

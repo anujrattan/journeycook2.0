@@ -110,6 +110,20 @@ export function clearSessionCookie(secure: boolean): string {
   return `${COOKIE}=; ${cookieFlags(secure, 0)}`
 }
 
+/**
+ * An admin is looking at the CRM the way a team member sees it. The browser sets this cookie itself.
+ * It holds that member's email, or `desk` for the role in general. Null when nobody is being viewed.
+ */
+export function viewedAs(request: Request): string | null {
+  const part = (request.headers.get('Cookie') ?? '').split(';').map((item) => item.trim()).find((item) => item.startsWith('crm_view='))
+  if (!part) return null
+  try {
+    return decodeURIComponent(part.slice('crm_view='.length)).trim().toLowerCase() || null
+  } catch {
+    return 'desk'
+  }
+}
+
 export async function readDeskSession(request: Request, secret: string | undefined): Promise<string | null> {
   if (!secret) return null
   const header = request.headers.get('Cookie') ?? ''

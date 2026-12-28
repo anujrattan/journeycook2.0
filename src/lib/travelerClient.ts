@@ -188,6 +188,7 @@ export async function resendTravelerVerification(email: string): Promise<string>
     body: JSON.stringify({ action: 'resend', email }),
   })
   const body = await readJson(response)
+  if (!response.ok) throw new TravelerAuthError(typeof body.error === 'string' ? body.error : 'The email could not be sent. Please try again.')
   return typeof body.message === 'string' ? body.message : 'If that account needs verification, a link has been sent.'
 }
 
@@ -198,7 +199,37 @@ export async function requestTravelerPasswordReset(email: string): Promise<strin
     body: JSON.stringify({ action: 'reset', email }),
   })
   const body = await readJson(response)
+  if (!response.ok) throw new TravelerAuthError(typeof body.error === 'string' ? body.error : 'The email could not be sent. Please try again.')
   return typeof body.message === 'string' ? body.message : 'If an account exists for that email, a reset link is on its way.'
+}
+
+/** Uses the one-time link from the reset email. Signs the traveler in. */
+export async function finishPasswordReset(resetToken: string, password: string): Promise<void> {
+  const response = await fetch('/api/traveler/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'set_password', resetToken, password }),
+  })
+  const body = await readJson(response)
+  if (!response.ok) {
+    throw new TravelerAuthError(
+      typeof body.error === 'string' ? body.error : 'Your password did not change. Please try again.',
+      typeof body.code === 'string' ? body.code : undefined,
+    )
+  }
+  applyAccountPayload(body)
+}
+
+export async function changePassword(current: string, password: string): Promise<void> {
+  const response = await fetch('/api/traveler/account', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current, password }),
+  })
+  const body = await readJson(response)
+  if (response.ok) return
+  if (response.status === 401 && typeof body.code !== 'string' && body.error === 'Sign in to continue.') throw new TravelerSignedOut()
+  throw new Error(typeof body.error === 'string' ? body.error : 'Your password did not change.')
 }
 
 export async function requestTripLink(email: string): Promise<string> {

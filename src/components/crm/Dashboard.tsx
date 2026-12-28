@@ -1,16 +1,19 @@
 import { ArrowRight, ArrowUpRight, BellRing, CalendarCheck, FileText, Inbox, PlaneTakeoff, RefreshCw, type LucideIcon } from 'lucide-react'
-import { useMemo, type MouseEvent, type ReactNode } from 'react'
-import { CLOSED_STAGES, STAGES, isEnquiryStage, type CrmLead } from '../../../shared/crm'
+import { useMemo, type MouseEvent } from 'react'
+import { CLOSED_STAGES, STAGES, isEnquiryStage, replyClock, type CrmLead } from '../../../shared/crm'
+import type { DeskRules } from '../../../shared/settings'
 import type { CrmHue } from '../../config/brand'
 import { ago, cx, daysBetween, formatDay, formatToday, fullName, greeting, isClosed, isDepartingSoon, isDue, isUnread, tripName } from '../../lib/crmFormat'
 import { writeQuery, type CrmQuery } from '../../lib/crmQuery'
-import { Due } from './LeadsView'
-import { Avatar, Badge, Bar, Button, Count, IconButton, PageHead, Panel, PanelHead, Quiet, StageBadge } from './ui'
+import { LeadRows, Two } from './LeadRows'
+import { Due, ReplyBadge } from './LeadsView'
+import { Badge, Bar, Button, Count, IconButton, PageHead, Panel, PanelHead, Quiet, StageBadge, TypeTag } from './ui'
 
 const OPEN_STAGES = STAGES.filter((stage) => !CLOSED_STAGES.includes(stage.id))
 
 export function Dashboard({
   leads,
+  rules,
   name,
   today,
   loading,
@@ -21,6 +24,7 @@ export function Dashboard({
   onOpenTrip,
 }: {
   leads: CrmLead[]
+  rules: DeskRules
   name: string
   today: string
   loading: boolean
@@ -38,6 +42,7 @@ export function Dashboard({
       .sort((a, b) => a.booking!.start!.localeCompare(b.booking!.start!))
     return {
       unread: open.filter(isUnread),
+      owed: open.filter((lead) => replyClock(lead, rules)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
       due: open.filter((lead) => isDue(lead, today)),
       quoted: open.filter((lead) => lead.status === 'Quoted'),
       soon: open.filter((lead) => isDepartingSoon(lead, today)),
@@ -53,7 +58,7 @@ export function Dashboard({
       stages: OPEN_STAGES.map((stage) => ({ id: stage.id, count: open.filter((lead) => lead.status === stage.id).length })),
       open: open.length,
     }
-  }, [leads, today])
+  }, [leads, rules, today])
 
   const late = view.due.filter((lead) => lead.desk.followUpOn! < today).length
   const dueEnquiries = view.due.filter((lead) => isEnquiryStage(lead.status)).length
@@ -86,8 +91,19 @@ export function Dashboard({
         <Stat hue="lagoon" icon={PlaneTakeoff} label="Departing soon" value={view.soon.length} note="Next 30 days" to={{ section: 'bookings', soon: true }} onQuery={onQuery} />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="crm-stagger grid min-w-0 grid-cols-1 gap-4">
+          {view.owed.length > 0 ? (
+            <Panel aria-label="New enquiries waiting for a first reply">
+              <PanelHead title="First reply due" hint={`We promise a reply within ${rules.replyHours} hours`} count={view.owed.length}>
+                <Button variant="ghost" onClick={() => onQuery({ section: 'enquiries', late: true })} className="-mr-2">
+                  View all
+                  <ArrowRight className="size-4" aria-hidden />
+                </Button>
+              </PanelHead>
+              <LeadRows caption="First reply due" leads={view.owed.slice(0, 4)} end={{ label: 'Reply', cell: (lead) => <Two top={<ReplyBadge lead={lead} rules={rules} />} under={owner(lead)} /> }} to={record} onOpen={(lead) => onSelect(lead.id)} />
+            </Panel>
+          ) : null}
           {view.waiting.length > 0 ? (
             <Panel aria-label="Traveler messages waiting for a reply">
               <PanelHead title="Waiting for a reply" count={view.waiting.length}>
@@ -99,25 +115,14 @@ export function Dashboard({
                   <ArrowRight className="size-4" aria-hidden />
                 </a>
               </PanelHead>
-              <ul className="px-2 pb-2">
-                {view.waiting.slice(0, 4).map((lead) => (
-                  <li key={lead.id}>
-                    <a {...linkTo({ section: 'messages', id: lead.id }, onQuery)} className="flex items-start gap-3 rounded-xl px-3 py-3 transition-colors duration-200 hover:bg-crm-sunken">
-                      <span className="relative">
-                        <Avatar name={fullName(lead)} />
-                        <span className="crm-ping absolute top-0 right-0 size-2.5 rounded-full bg-crm-accent" aria-hidden />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-sm font-semibold">{fullName(lead)}</span>
-                          <span className="shrink-0 text-[13px] text-crm-faint">{ago(lead.inbox!.lastAt)}</span>
-                        </span>
-                        <span className="mt-0.5 line-clamp-2 text-sm text-crm-soft">{lead.inbox!.lastText}</span>
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <LeadRows
+                caption="Travelers waiting for a reply"
+                leads={view.waiting.slice(0, 4)}
+                middle={{ label: 'Message', cell: (lead) => <span className="line-clamp-2 text-crm-soft">{lead.inbox!.lastText}</span> }}
+                end={{ label: 'Waiting', cell: (lead) => <Two top={`${ago(lead.inbox!.lastAt)}${lead.inbox!.unread > 1 ? ` (${lead.inbox!.unread})` : ''}`} under={owner(lead)} /> }}
+                to={(lead) => ({ section: 'messages', id: lead.id })}
+                onOpen={(lead) => onQuery({ section: 'messages', id: lead.id })}
+              />
             </Panel>
           ) : null}
           <Panel>
@@ -125,11 +130,7 @@ export function Dashboard({
             {view.followUps.length === 0 ? (
               <Quiet icon={<CalendarCheck aria-hidden />}>No follow-ups set. Add a date on any enquiry.</Quiet>
             ) : (
-              <ul className="px-2 pb-2">
-                {view.followUps.slice(0, 7).map((lead) => (
-                  <Row key={lead.id} lead={lead} onSelect={onSelect} end={<Due lead={lead} today={today} />} />
-                ))}
-              </ul>
+              <LeadRows caption="Follow-ups" leads={view.followUps.slice(0, 7)} end={{ label: 'Follow-up', cell: (lead) => <Two top={<Due lead={lead} today={today} />} under={owner(lead)} /> }} to={record} onOpen={(lead) => onSelect(lead.id)} />
             )}
             {view.followUps.length > 7 ? <p className="px-5 pb-4 text-[13px] text-crm-faint">{view.followUps.length - 7} more with a date set</p> : null}
           </Panel>
@@ -143,21 +144,13 @@ export function Dashboard({
             {view.latest.length === 0 ? (
               <Quiet icon={<Inbox aria-hidden />}>Website enquiries arrive here.</Quiet>
             ) : (
-              <ul className="px-2 pb-2">
-                {view.latest.map((lead) => (
-                  <Row
-                    key={lead.id}
-                    lead={lead}
-                    onSelect={onSelect}
-                    end={
-                      <>
-                        <StageBadge status={lead.status} />
-                        <span className="hidden w-20 text-right text-[13px] text-crm-faint sm:block">{ago(lead.createdAt)}</span>
-                      </>
-                    }
-                  />
-                ))}
-              </ul>
+              <LeadRows
+                caption="Latest enquiries"
+                leads={view.latest}
+                end={{ label: 'Status', cell: (lead) => <Two top={<StageBadge status={lead.status} />} under={ago(lead.createdAt)} /> }}
+                to={record}
+                onOpen={(lead) => onSelect(lead.id)}
+              />
             )}
           </Panel>
         </div>
@@ -216,7 +209,10 @@ export function Dashboard({
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold">{tripName(lead)}</span>
-                          <span className="block truncate text-[13px] text-crm-faint">{fullName(lead)}</span>
+                          <span className="mt-0.5 flex items-center gap-2 text-[13px] text-crm-faint">
+                            <span className="truncate">{fullName(lead)}</span>
+                            <TypeTag lead={lead} />
+                          </span>
                         </span>
                         <Badge tone={gap <= 7 ? 'warn' : 'neutral'}>{gap === 0 ? 'Today' : gap === 1 ? 'Tomorrow' : `In ${gap} days`}</Badge>
                       </button>
@@ -231,6 +227,10 @@ export function Dashboard({
     </>
   )
 }
+
+const owner = (lead: CrmLead) => lead.desk.owner ?? 'Unassigned'
+
+const record = (lead: CrmLead): Partial<CrmQuery> => ({ id: lead.id })
 
 /** A real link, so it can open in a new tab, that navigates in place on a plain click. */
 function linkTo(to: Partial<CrmQuery>, onQuery: (patch: Partial<CrmQuery>) => void) {
@@ -279,20 +279,5 @@ function Stat({
       <span className="mt-2 block text-sm font-semibold">{label}</span>
       <span className={cx('text-[13px]', alert ? '-ml-1 mt-1 inline-block rounded-full bg-crm-panel px-2.5 py-0.5 font-semibold text-crm-bad' : 'mt-0.5 block')}>{note}</span>
     </a>
-  )
-}
-
-function Row({ lead, end, onSelect }: { lead: CrmLead; end: ReactNode; onSelect: (id: string) => void }) {
-  return (
-    <li>
-      <button type="button" onClick={() => onSelect(lead.id)} className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-200 hover:bg-crm-sunken">
-        <Avatar name={fullName(lead)} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{fullName(lead)}</span>
-          <span className="block truncate text-[13px] text-crm-faint">{tripName(lead)}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-3 text-sm">{end}</span>
-      </button>
-    </li>
   )
 }

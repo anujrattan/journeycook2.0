@@ -6,6 +6,7 @@ import { CLIENT_ID, type LeadRow } from '../../../../shared/crm'
 import { authorizeDesk, deskFailureResponse } from '../../../../shared/deskAccount'
 import { readEnv } from '../../../../shared/deskGate'
 import { isUuid, readJourney } from '../../../../shared/journey'
+import { refuseOthers } from '../../../../shared/journeyStore'
 import { travelerLink } from '../../../../shared/travelerGate'
 
 type Env = Record<string, string | undefined>
@@ -37,6 +38,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const endpoint = new URL(`${url}/rest/v1/leads`)
     endpoint.searchParams.set('id', `eq.${id}`)
     endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
+    endpoint.searchParams.set('deleted_at', 'is.null')
     endpoint.searchParams.set('select', 'id,additional_data')
     const response = await fetch(endpoint, {
       headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
@@ -45,6 +47,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const rows = (await response.json()) as LeadRow[]
     const row = rows[0]
     if (!row) return json({ error: 'That enquiry no longer exists.' }, 404)
+    const refused = refuseOthers(row, actor)
+    if (refused) return refused
     const journey = readJourney(row.additional_data)
     if (!journey.trip?.contactEmail) return json({ error: 'This enquiry does not have a trip yet.' }, 404)
 

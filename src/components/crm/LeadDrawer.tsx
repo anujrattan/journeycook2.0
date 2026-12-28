@@ -1,20 +1,25 @@
-import { Mail, MessageCircle, Quote, Route } from 'lucide-react'
+import { Archive, ArchiveRestore, Mail, MessageCircle, Quote, Route, Trash2 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { PRIORITIES, STAGES, isStage, type CrmLead, type PriorityId } from '../../../shared/crm'
+import { FOUND_VIA, LEAD_TYPES, PRIORITIES, STAGES, archiveReason, isStage, leadCode, leadType, type CrmLead, type LeadType, type PriorityId } from '../../../shared/crm'
+import type { DeskRules } from '../../../shared/settings'
 import { brand } from '../../config/brand'
 import { DeskConflict, DeskMustChangePassword, DeskSignedOut, saveLead } from '../../lib/crmClient'
 import { openTrip } from '../../lib/journeyClient'
-import { cx, dueLabel, formatStamp, fullName, shiftYmd, whatsappHref } from '../../lib/crmFormat'
+import { cx, dueLabel, formatStamp, fullName, shiftYmd, sourceLabel, whatsappHref } from '../../lib/crmFormat'
+import { changeRecord, type RecordAction } from '../../lib/recordClient'
 import { ConfirmDialog, Drawer } from './DeskModal'
-import { Button, ButtonLink, Fact, Field, Highlight, Input, Select, StageBadge, Textarea } from './ui'
+import { Button, ButtonLink, Fact, Field, Highlight, Input, Select, StageBadge, Textarea, TypeTag } from './ui'
 
 export function LeadDrawer({
   lead,
   today,
   me,
   owners,
+  rules,
+  admin,
   onClose,
   onLead,
+  onRemoved,
   onOpenTrip,
   onLocked,
 }: {
@@ -23,8 +28,11 @@ export function LeadDrawer({
   /** The signed-in person, for "Assign to me". */
   me: string
   owners: string[]
+  rules: DeskRules
+  admin: boolean
   onClose: () => void
   onLead: (lead: CrmLead) => void
+  onRemoved: (lead: CrmLead) => void
   onOpenTrip: (id: string) => void
   onLocked: (kind: 'signed-out' | 'password') => void
 }) {
@@ -34,13 +42,22 @@ export function LeadDrawer({
   const [priority, setPriority] = useState<PriorityId>(lead.desk.priority)
   const [owner, setOwner] = useState(lead.desk.owner ?? '')
   const [outcomeReason, setOutcomeReason] = useState(lead.desk.outcomeReason ?? '')
+  const [type, setType] = useState<LeadType>(leadType(lead))
+  const [foundVia, setFoundVia] = useState(lead.origin?.source ?? '')
   const [saving, setSaving] = useState(false)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [moving, setMoving] = useState<RecordAction | null>(null)
+  const archived = archiveReason(lead, rules) !== null
 
   const outcomeStage = status === 'Lost' || status === 'Cancelled'
+  const typeChanged = type !== leadType(lead)
+  const foundChanged = !lead.fromWebsite && foundVia !== (lead.origin?.source ?? '')
   const dirty =
+    typeChanged ||
+    foundChanged ||
     status !== lead.status ||
     (notes.trim() || null) !== lead.notes ||
     (followUpOn || null) !== lead.desk.followUpOn ||
@@ -85,6 +102,7 @@ export function LeadDrawer({
         priority,
         owner: owner.trim() || null,
         ...(outcomeStage ? { outcomeReason: outcomeReason.trim() || null } : {}),
+        ...(typeChanged || foundChanged ? { trip: { ...(typeChanged ? { type } : {}), ...(foundChanged ? { foundVia: foundVia || null } : {}) } } : {}),
         expectedUpdatedAt: lead.updatedAt,
       })
       onLead(updated)
@@ -92,6 +110,21 @@ export function LeadDrawer({
     } catch (reason: unknown) {
       caught(reason, 'The changes did not save.')
       setSaving(false)
+    }
+  }
+
+  async function change(action: RecordAction) {
+    setMoving(action)
+    setError(null)
+    try {
+      const next = await changeRecord(lead.id, action)
+      if (action === 'delete') onRemoved(next)
+      else onLead(next)
+      onClose()
+    } catch (reason: unknown) {
+      caught(reason, 'The record did not change.')
+      setMoving(null)
+      setDeleting(false)
     }
   }
 
@@ -119,8 +152,9 @@ export function LeadDrawer({
       subtitle={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <StageBadge status={lead.status} />
+          <TypeTag lead={lead} />
           <span>
-            {lead.company ? `${lead.company} · ` : ''}Received {formatStamp(lead.createdAt)}
+            {leadCode(lead)} · {lead.company ? `${lead.company} · ` : ''}Received {formatStamp(lead.createdAt)}
           </span>
         </span>
       }
@@ -178,6 +212,9 @@ export function LeadDrawer({
           <Fact label="Offer">{lead.trip.offer}</Fact>
           <Fact label="Phone">{lead.phone}</Fact>
           <Fact label="Email">{lead.email}</Fact>
+          <Fact label="Found us through">{sourceLabel(lead)}</Fact>
+          <Fact label="Campaign">{lead.origin?.campaign}</Fact>
+          <Fact label="First page">{lead.origin?.landing}</Fact>
           <Fact label={lead.status === 'Cancelled' ? 'Cancel reason' : 'Lost reason'}>{lead.desk.outcomeReason}</Fact>
         </dl>
         {lead.message ? (
@@ -193,7 +230,7 @@ export function LeadDrawer({
 
       <Block title="Manage">
         <form id="lead-form" onSubmit={onSubmit} className="grid gap-5">
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Field label="Stage" htmlFor="lead-stage">
               <Select id="lead-stage" value={status} onChange={(event) => setStatus(event.target.value)}>
                 {statusOptions.map((stage) => (
@@ -203,19 +240,41 @@ export function LeadDrawer({
             </Field>
             <div>
               <Field label="Assignee" htmlFor="lead-owner">
-                <Input id="lead-owner" list="lead-owners" value={owner} maxLength={80} placeholder="Unassigned" autoComplete="off" onChange={(event) => setOwner(event.target.value)} />
+                <Select id="lead-owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
+                  <option value="">Unassigned</option>
+                  {(owner && !owners.includes(owner) ? [owner, ...owners] : owners).map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </Select>
               </Field>
-              <datalist id="lead-owners">
-                {owners.map((item) => (
-                  <option key={item} value={item} />
-                ))}
-              </datalist>
               {me && owner.trim() !== me ? (
                 <button type="button" className="min-h-11 cursor-pointer text-[13px] font-semibold text-crm-accent-strong underline-offset-4 hover:underline sm:mt-1.5 sm:min-h-0" onClick={() => setOwner(me)}>
                   Assign to me
                 </button>
               ) : null}
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <Field label="Enquiry type" htmlFor="lead-type" hint={LEAD_TYPES.find((item) => item.id === type)!.hint}>
+              <Select id="lead-type" value={type} onChange={(event) => setType(event.target.value as LeadType)}>
+                {LEAD_TYPES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {lead.fromWebsite ? null : (
+              <Field label="How did they find us?" htmlFor="lead-found">
+                <Select id="lead-found" value={foundVia} onChange={(event) => setFoundVia(event.target.value)}>
+                  <option value="">Not chosen</option>
+                  {FOUND_VIA.map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </Select>
+              </Field>
+            )}
           </div>
 
           {outcomeStage ? (
@@ -295,11 +354,42 @@ export function LeadDrawer({
                   {touch.owner ? <span className="font-normal text-crm-soft"> · {touch.owner}</span> : null}
                 </p>
                 {touch.note ? <p className="mt-0.5 text-sm text-crm-soft">{touch.note}</p> : null}
-                <p className="mt-0.5 text-[13px] text-crm-faint">{formatStamp(touch.at)}</p>
+                <p className="mt-0.5 text-[13px] text-crm-faint">
+                  {formatStamp(touch.at)}
+                  {touch.by && !touch.note?.endsWith(` by ${touch.by}`) ? ` by ${touch.by}` : ''}
+                </p>
               </li>
             ))}
           </ol>
         </Block>
+      ) : null}
+
+      <Block title="Put away">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button busy={moving === 'archive' || moving === 'unarchive'} disabled={moving !== null} onClick={() => leave(() => void change(archived ? 'unarchive' : 'archive'))}>
+            {archived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}
+            {archived ? 'Move back to the list' : 'Archive'}
+          </Button>
+          {admin ? (
+            <Button disabled={moving !== null} className="text-crm-bad!" onClick={() => setDeleting(true)}>
+              <Trash2 className="size-4" aria-hidden />
+              Delete
+            </Button>
+          ) : null}
+        </div>
+        <p className="mt-2 text-[13px] text-crm-faint">Archived records leave the lists but stay searchable, and the customer still sees their trip.</p>
+      </Block>
+
+      {deleting ? (
+        <ConfirmDialog
+          title={`Delete ${name}?`}
+          body={`This ${lead.booking ? 'trip disappears from the CRM and from the customer’s dashboard' : 'enquiry disappears from the CRM'}. An admin can bring it back from Settings.`}
+          action="Delete"
+          danger
+          busy={moving === 'delete'}
+          onClose={() => setDeleting(false)}
+          onConfirm={() => void change('delete')}
+        />
       ) : null}
 
       {leaving ? (

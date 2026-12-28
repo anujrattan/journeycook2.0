@@ -9,11 +9,15 @@ export type PortalEnquiry = {
   whatsappSame: boolean
   packageSlug: string | null
   packageTitle: string | null
+  /** The trip is one of our group departures. */
+  groupTour: boolean
   offerId: string | null
   offerTitle: string | null
   travelers: string
   month: string
   note: string
+  /** The hidden field. Empty for people. */
+  website: string
 }
 
 export function submitEnquiry(input: PortalEnquiry): Promise<LeadSubmitResult> {
@@ -32,6 +36,7 @@ export function submitEnquiry(input: PortalEnquiry): Promise<LeadSubmitResult> {
     notes: null,
     additional_data: {
       form_version: 'portal_v1',
+      lead_type: input.groupTour ? 'tour' : 'individual',
       package_slug: input.packageSlug,
       package_title: input.packageTitle,
       offer_id: input.offerId,
@@ -41,7 +46,7 @@ export function submitEnquiry(input: PortalEnquiry): Promise<LeadSubmitResult> {
     },
   }
 
-  return postLead(payload)
+  return postLead(payload, input.website)
 }
 
 export type GroupEnquiry = {
@@ -56,6 +61,8 @@ export type GroupEnquiry = {
   size: string
   budget: string
   note: string
+  /** The hidden field. Empty for people. */
+  website: string
 }
 
 export function submitGroupEnquiry(input: GroupEnquiry): Promise<LeadSubmitResult> {
@@ -75,6 +82,7 @@ export function submitGroupEnquiry(input: GroupEnquiry): Promise<LeadSubmitResul
     notes: null,
     additional_data: {
       form_version: 'groups_v1',
+      lead_type: 'group',
       group_type: input.kind,
       destination: input.destination.trim() || null,
       preferred_month: input.month || null,
@@ -83,5 +91,5 @@ export function submitGroupEnquiry(input: GroupEnquiry): Promise<LeadSubmitResul
     },
   }
 
-  return postLead(payload)
+  return postLead(payload, input.website)
 }

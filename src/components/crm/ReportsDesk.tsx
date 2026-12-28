@@ -1,8 +1,8 @@
 import { CircleX, MessageSquareText, Percent, TrendingUp, type LucideIcon } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
-import { STAGES, type CrmLead, type StageId } from '../../../shared/crm'
+import { LEAD_TYPES, STAGES, leadType, type CrmLead, type StageId } from '../../../shared/crm'
 import type { CrmHue } from '../../config/brand'
-import { cx, money } from '../../lib/crmFormat'
+import { cx, money, sourceLabel } from '../../lib/crmFormat'
 import type { CrmQuery } from '../../lib/crmQuery'
 import { computeBusinessSummary } from '../../lib/crmReport'
 import { PipelineBoard } from './PipelineBoard'
@@ -10,6 +10,7 @@ import { Bar, Count, PageHead, Panel, PanelHead, Quiet, Segmented } from './ui'
 
 export function ReportsDesk({
   leads,
+  active,
   query,
   today,
   loading,
@@ -19,7 +20,10 @@ export function ReportsDesk({
   onSelect,
   onMove,
 }: {
+  /** Every record, for the totals. */
   leads: CrmLead[]
+  /** Without archived records, for the board. */
+  active: CrmLead[]
   query: CrmQuery
   today: string
   loading: boolean
@@ -38,7 +42,7 @@ export function ReportsDesk({
           tabs
           label="Report views"
           value={pipeline ? 'pipeline' : 'summary'}
-          onChange={(id) => onQuery(id === 'pipeline' ? { view: 'pipeline', id: '' } : { view: '', q: '', owner: '', id: '' })}
+          onChange={(id) => onQuery(id === 'pipeline' ? { view: 'pipeline', id: '' } : { view: '', q: '', owner: '', type: '', id: '' })}
           options={[
             { id: 'summary', label: 'Summary' },
             { id: 'pipeline', label: 'Pipeline' },
@@ -47,7 +51,7 @@ export function ReportsDesk({
       </PageHead>
       {pipeline ? (
         <PipelineBoard
-          leads={leads}
+          leads={active}
           query={query}
           today={today}
           loading={loading}
@@ -70,6 +74,8 @@ function Summary({ leads }: { leads: CrmLead[] }) {
     () => STAGES.map((stage) => ({ id: stage.id, count: leads.filter((lead) => lead.status === stage.id).length })),
     [leads],
   )
+  const sources = useMemo(() => tally(leads, sourceLabel).slice(0, 8), [leads])
+  const types = useMemo(() => tally(leads, (lead) => LEAD_TYPES.find((type) => type.id === leadType(lead))!.label), [leads])
   const most = Math.max(1, ...stages.map((stage) => stage.count))
   const topReason = Math.max(1, ...summary.topReasons.map((item) => item.count))
   const collectedShare = summary.bookedValue > 0 ? Math.min(1, summary.collected / summary.bookedValue) : 0
@@ -136,6 +142,14 @@ function Summary({ leads }: { leads: CrmLead[] }) {
           </ul>
         </Panel>
         <Panel>
+          <PanelHead title="Where enquiries come from" />
+          <Tally rows={sources} />
+        </Panel>
+        <Panel>
+          <PanelHead title="Individuals and groups" />
+          <Tally rows={types} />
+        </Panel>
+        <Panel>
           <PanelHead title="Why trips fell through" />
           {summary.topReasons.length === 0 ? (
             <Quiet icon={<MessageSquareText aria-hidden />}>No lost or cancelled reasons recorded yet.</Quiet>
@@ -155,6 +169,41 @@ function Summary({ leads }: { leads: CrmLead[] }) {
         </Panel>
       </div>
     </>
+  )
+}
+
+type TallyRow = { label: string; count: number; booked: number }
+
+/** Counts records under each label, with how many of them were booked. */
+function tally(leads: CrmLead[], labelOf: (lead: CrmLead) => string): TallyRow[] {
+  const rows = new Map<string, TallyRow>()
+  for (const lead of leads) {
+    const label = labelOf(lead)
+    const row = rows.get(label) ?? { label, count: 0, booked: 0 }
+    row.count += 1
+    if (lead.status === 'Booked' || lead.status === 'Traveling' || lead.status === 'Completed') row.booked += 1
+    rows.set(label, row)
+  }
+  return [...rows.values()].sort((a, b) => b.count - a.count)
+}
+
+function Tally({ rows }: { rows: TallyRow[] }) {
+  const most = Math.max(1, ...rows.map((row) => row.count))
+  return (
+    <ul className="grid gap-4 px-5 pb-5">
+      {rows.map((row) => (
+        <li key={row.label}>
+          <span className="mb-1.5 flex items-baseline justify-between gap-4 text-sm">
+            <span className="min-w-0 truncate">{row.label}</span>
+            <span className="shrink-0 tabular-nums">
+              <span className="font-semibold">{row.count}</span>
+              <span className="text-crm-faint"> · {row.booked} booked</span>
+            </span>
+          </span>
+          <Bar share={row.count / most} />
+        </li>
+      ))}
+    </ul>
   )
 }
 

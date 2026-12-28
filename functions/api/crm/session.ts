@@ -7,6 +7,7 @@
 
 import { authorizeDesk, changeDeskPassword, deskFailureResponse, loginDesk } from '../../../shared/deskAccount'
 import { clearSessionCookie, readEnv, sessionCookie } from '../../../shared/deskGate'
+import { signInLimits, tooMany, withinLimits } from '../../../shared/limits'
 
 type Env = Record<string, string | undefined>
 
@@ -39,6 +40,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return json({ error: 'Sign-in is not set up on the server yet.', missing: ['CRM_SESSION_SECRET'] }, 503)
   }
 
+  if (!(await withinLimits(context.env, context.request, signInLimits('desk', context.request, email)))) return tooMany()
+
   const matched = await loginDesk(context.env, email, password)
   if (!matched.ok) {
     return json({ error: matched.error, missing: matched.missing, code: matched.code }, matched.status)
@@ -50,6 +53,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       ok: true,
       email: matched.email,
       role: matched.role,
+      ownRole: matched.role,
       mustChangePassword: matched.mustChangePassword,
       name: matched.name,
       designation: matched.designation,
@@ -65,6 +69,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   return json({
     email: actor.email,
     role: actor.role,
+    ownRole: actor.ownRole,
+    // Whose view an admin has open.
+    viewing: actor.role !== actor.ownRole ? actor.person : null,
     mustChangePassword: actor.mustChangePassword,
     name: actor.name,
     designation: actor.designation,

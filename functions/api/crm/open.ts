@@ -1,83 +1,51 @@
 /**
- * First open of an enquiry. Clears the unread mark and assigns it to the person signed in.
+ * First open of an enquiry. Clears the unread mark.
  */
 
-import { CLIENT_ID, type LeadRow, readDesk, shapeLead, withDesk } from '../../../shared/crm'
+import { readDesk, shapeLead, withDesk } from '../../../shared/crm'
+import { json, NOT_READY, readBody, service, UNREACHABLE, type Env } from '../../../shared/db'
 import { authorizeDesk, deskFailureResponse } from '../../../shared/deskAccount'
-import { readEnv } from '../../../shared/deskGate'
-
-type Env = Record<string, string | undefined>
-
-const SELECT =
-  'id,first_name,last_name,email,phone,message,service_need,whatsapp_same,company,company_name,notes,status,additional_data,created_at,updated_at'
-
-function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
-}
+import { isUuid } from '../../../shared/journey'
+import { byline, findLead, isAdmin, refuseOthers, writeLead } from '../../../shared/journeyStore'
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const actor = await authorizeDesk(context.env, context.request)
   if ('ok' in actor) return deskFailureResponse(actor)
-
-  const url = readEnv(context.env, 'SUPABASE_URL')?.replace(/\/$/, '')
-  const key = readEnv(context.env, 'SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !key) return json({ error: 'Enquiries are not set up on the server yet.' }, 503)
-
-  let body: { id?: unknown }
-  try {
-    body = (await context.request.json()) as { id?: unknown }
-  } catch {
-    return json({ error: 'Invalid JSON body.' }, 400)
-  }
-  const id = typeof body.id === 'string' ? body.id.trim() : ''
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-    return json({ error: 'A lead id is required.' }, 400)
-  }
-
-  const owner = actor.name || actor.email
-
-  const endpoint = new URL(`${url}/rest/v1/leads`)
-  endpoint.searchParams.set('id', `eq.${id}`)
-  endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('select', SELECT)
-  const headers = { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' }
+  const db = service(context.env)
+  if (!db) return json({ error: NOT_READY }, 503)
+  const body = await readBody(context.request)
+  const id = typeof body?.id === 'string' ? body.id.trim() : ''
+  if (!isUuid(id)) return json({ error: 'A lead id is required.' }, 400)
+  const access = { finance: isAdmin(actor) }
 
   try {
-    const currentResponse = await fetch(endpoint, { headers })
-    if (!currentResponse.ok) return json({ error: 'The enquiry could not be opened.' }, 502)
-    const rows = (await currentResponse.json()) as LeadRow[]
-    const current = rows[0]
-    if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const current = await findLead(db, id)
+      if (!current) return json({ error: 'That enquiry no longer exists.' }, 404)
+      const refused = refuseOthers(current, actor)
+      if (refused) return refused
+      const desk = readDesk(current.additional_data)
+      if (desk.openedAt) return json({ lead: shapeLead(current, access) })
 
-    const desk = readDesk(current.additional_data)
-    if (desk.openedAt) return json({ lead: shapeLead(current) })
-
-    const now = new Date().toISOString()
-    desk.openedAt = now
-    desk.touches = desk.touches.slice(-29)
-    desk.touches.push({
-      at: now,
-      status: current.status ?? 'New',
-      followUpOn: desk.followUpOn,
-      priority: desk.priority,
-      owner: desk.owner,
-      note: `Read by ${owner}`,
-    })
-
-    const update = await fetch(endpoint, {
-      method: 'PATCH',
-      headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify({
-        additional_data: withDesk(current.additional_data, desk),
-        updated_at: now,
-      }),
-    })
-    if (!update.ok) return json({ error: 'The enquiry could not be opened.' }, 502)
-    const updated = (await update.json()) as LeadRow[]
-    const row = updated[0]
-    if (!row) return json({ error: 'The enquiry could not be opened.' }, 502)
-    return json({ lead: shapeLead(row) })
+      const now = new Date().toISOString()
+      desk.openedAt = now
+      desk.touches = [
+        ...desk.touches.slice(-29),
+        {
+          at: now,
+          status: current.status ?? 'New',
+          followUpOn: desk.followUpOn,
+          priority: desk.priority,
+          owner: desk.owner,
+          note: `Read by ${actor.name || actor.email}`,
+          ...byline(actor),
+        },
+      ]
+      const row = await writeLead(db, current, { additional_data: withDesk(current.additional_data, desk) })
+      if (row) return json({ lead: shapeLead(row, access) })
+    }
+    return json({ error: 'The enquiry could not be opened.' }, 502)
   } catch {
-    return json({ error: 'The database could not be reached. Try again.' }, 502)
+    return json({ error: UNREACHABLE }, 502)
   }
 }

@@ -1,5 +1,5 @@
 import { brand, type CrmHue } from '../config/brand'
-import { CLOSED_STAGES, isEnquiryStage, type CrmLead } from '../../shared/crm'
+import { CLOSED_STAGES, isEnquiryStage, leadCode, leadType, type CrmLead } from '../../shared/crm'
 
 const { locale, timeZone, currency, dialCode } = brand.region
 
@@ -63,6 +63,14 @@ export function ago(iso: string): string {
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone }).format(new Date(iso))
 }
 
+/** The gap between now and a moment, either way: "20 min", "3 h", "2 days". */
+export function lateness(iso: string): string {
+  const minutes = Math.max(1, Math.round(Math.abs(Date.now() - Date.parse(iso)) / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h`
+  return `${Math.round(minutes / 1440)} days`
+}
+
 /** A follow-up date the way people say it, with a colour for how pressing it is. */
 export function dueLabel(ymd: string, today: string): { text: string; tone: Tone } {
   const gap = daysBetween(today, ymd)
@@ -108,6 +116,18 @@ export function hueOf(value: string): CrmHue {
   return hueAt(sum)
 }
 
+/** Where the enquiry came from, in plain words. */
+export function sourceLabel(lead: CrmLead): string {
+  const origin = lead.origin
+  if (!lead.fromWebsite) return origin?.source ?? 'Added by the team, source not chosen'
+  if (!origin) return 'Website, source not recorded'
+  if (origin.source) {
+    const name = origin.source.charAt(0).toUpperCase() + origin.source.slice(1)
+    return origin.medium ? `${name} (${origin.medium})` : name
+  }
+  return origin.referrer ? origin.referrer : 'Came directly'
+}
+
 export function whatsappHref(phone: string, text?: string): string | null {
   let digits = phone.replace(/\D/g, '')
   if (digits.length === 10) digits = `${dialCode}${digits}`
@@ -127,7 +147,6 @@ export function isDue(lead: CrmLead, today: string): boolean {
   return Boolean(lead.desk.followUpOn && lead.desk.followUpOn <= today && !isClosed(lead.status))
 }
 
-/** Shared unread definition used by CrmShell, Dashboard, and Enquiries filters. */
 /** Trip threads whose newest message is from the traveler, so the desk owes a reply. */
 export function awaitsReply(lead: CrmLead): boolean {
   return lead.inbox?.lastSender === 'traveler'
@@ -138,6 +157,7 @@ export function unreadMessages(leads: CrmLead[]): number {
   return leads.reduce((sum, lead) => sum + (lead.inbox?.unread ?? 0), 0)
 }
 
+/** Shared unread definition used by CrmShell, Dashboard, and Enquiries filters. */
 export function isUnread(lead: CrmLead): boolean {
   return isEnquiryStage(lead.status) && !lead.desk.openedAt
 }
@@ -149,10 +169,18 @@ export function isDepartingSoon(lead: CrmLead, today: string): boolean {
   return Boolean(start && start >= today && start <= shiftYmd(today, 30))
 }
 
+/** When they travel and how many. */
+export function tripMeta(lead: CrmLead): string {
+  const when = lead.booking?.start ? formatDay(lead.booking.start, true) : lead.trip.month
+  const party = lead.trip.party ? (/^\d+$/.test(lead.trip.party) ? `${lead.trip.party} traveling` : /^\d+( to \d+|\+)$/.test(lead.trip.party) ? `${lead.trip.party} people` : lead.trip.party) : null
+  return [when, party].filter(Boolean).join(' · ') || 'No dates yet'
+}
+
 export function matchesSearch(lead: CrmLead, needle: string): boolean {
   if (!needle) return true
   return [
     fullName(lead),
+    leadCode(lead),
     lead.email,
     lead.phone,
     lead.company,
@@ -171,6 +199,10 @@ export function matchesSearch(lead: CrmLead, needle: string): boolean {
     .join(' ')
     .toLowerCase()
     .includes(needle)
+}
+
+export function matchesType(lead: CrmLead, type: string): boolean {
+  return !type || leadType(lead) === type
 }
 
 export function matchesOwner(lead: CrmLead, owner: string): boolean {

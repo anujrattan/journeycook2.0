@@ -225,7 +225,8 @@ export function DashboardPage({ token, initialTab }: { token: string; initialTab
     return <TravelerShellSkeleton />
   }
 
-  const displayName = auth.profile?.firstName || auth.profile?.name || auth.email.split('@')[0]!
+  const fromEmail = auth.email.split(/[@._+\d-]/).find(Boolean) ?? 'traveler'
+  const displayName = auth.profile?.firstName || auth.profile?.name || fromEmail.charAt(0).toUpperCase() + fromEmail.slice(1)
   const fullDisplayName = auth.profile?.name || displayName
 
   return (

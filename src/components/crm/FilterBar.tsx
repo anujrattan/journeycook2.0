@@ -1,10 +1,10 @@
 import { RefreshCw, Search, X } from 'lucide-react'
-import type { CrmLead } from '../../../shared/crm'
+import { LEAD_TYPES, type CrmLead } from '../../../shared/crm'
 import { cx, UNASSIGNED } from '../../lib/crmFormat'
 import type { CrmQuery } from '../../lib/crmQuery'
 import { IconButton, Input, Select } from './ui'
 
-/** Search, assignee and refresh. Every list and the pipeline share it. */
+/** Search, assignee, type and refresh. Every list and the pipeline share it. */
 export function FilterBar({
   query,
   leads,
@@ -46,6 +46,16 @@ export function FilterBar({
           <option value={UNASSIGNED}>Unassigned</option>
           {owners.map((owner) => (
             <option key={owner}>{owner}</option>
+          ))}
+        </Select>
+      ) : null}
+      {leads ? (
+        <Select aria-label="Enquiry type" value={query.type} onChange={(event) => onQuery({ type: event.target.value as CrmQuery['type'] })} className="w-auto! min-w-0 flex-1 border-transparent shadow-crm-card sm:w-36! sm:flex-none">
+          <option value="">All types</option>
+          {LEAD_TYPES.map((type) => (
+            <option key={type.id} value={type.id}>
+              {type.label}
+            </option>
           ))}
         </Select>
       ) : null}

@@ -157,11 +157,13 @@ export async function createTripPortalLink(id: string): Promise<{ url: string; e
   return { url: body.url, email: body.email, expiresInMinutes: body.expiresInMinutes ?? 30 }
 }
 
-export async function uploadVoucher(id: string, kind: string, file: File, shared = true): Promise<DeskTrip> {
+export async function uploadVoucher(id: string, kind: string, file: File, shared: boolean, email: { send: boolean; also: number }): Promise<DeskTrip> {
   const body = new FormData()
   body.set('lead', id)
   body.set('kind', kind)
   body.set('shared', String(shared))
+  body.set('quiet', String(!email.send))
+  body.set('also', String(email.also))
   body.set('file', file)
   const response = await fetch('/api/crm/journey/file', { method: 'POST', body })
   return readTrip(response, 'The file did not save.')
@@ -174,6 +176,16 @@ export async function toggleDocumentShare(leadId: string, docId: string, shared:
     body: JSON.stringify({ lead: leadId, doc: docId, shared }),
   })
   return readTrip(response, 'The sharing setting did not save.')
+}
+
+/** Why a document is kept back. Only the team sees it. */
+export async function saveDocumentNote(leadId: string, docId: string, note: string): Promise<DeskTrip> {
+  const response = await fetch('/api/crm/journey/file', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lead: leadId, doc: docId, note }),
+  })
+  return readTrip(response, 'The reason did not save.')
 }
 
 export async function deleteDocument(leadId: string, docId: string): Promise<DeskTrip> {

@@ -1,4 +1,5 @@
 import type { CrmLead, PriorityId, StageId, TripBriefPatch } from '../../shared/crm'
+import { DEFAULT_SETTINGS, type DeskRules } from '../../shared/settings'
 import type { AccountTraveler, CustomerDocument, PortalContact } from '../../shared/travelerAccount'
 
 export type { CustomerDocument, PortalContact }
@@ -7,6 +8,7 @@ export type DeskAssignee = {
   email: string
   name: string
   designation: string
+  role: DeskRole
 }
 
 export type DeskCreate = {
@@ -49,10 +51,15 @@ export type DeskRole = 'admin' | 'desk'
 
 export type DeskSession = {
   email: string
+  /** The role the CRM is shown as. */
   role: DeskRole
+  /** The role the person has. */
+  ownRole: DeskRole
   mustChangePassword: boolean
   name: string
   designation: string
+  /** Whose view an admin has open. Null in their own. */
+  viewing: { name: string; email: string } | null
 }
 
 async function readBody(response: Response): Promise<{ error?: string; missing?: string[]; code?: string }> {
@@ -109,13 +116,17 @@ function sessionFrom(body: { error?: string; missing?: string[]; code?: string }
   return {
     email: record.email,
     role: record.role,
+    ownRole: record.ownRole === 'admin' ? 'admin' : record.role,
     mustChangePassword: record.mustChangePassword === true,
     name: typeof record.name === 'string' ? record.name : '',
     designation: typeof record.designation === 'string' ? record.designation : '',
+    viewing: record.viewing ?? null,
   }
 }
 
 export async function signIn(email: string, password: string): Promise<DeskSession> {
+  // The next person at this browser starts with their own role.
+  setView(null)
   const response = await fetch('/api/crm/session', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -139,7 +150,18 @@ export async function fetchSession(): Promise<DeskSession> {
   return session
 }
 
+/** Shows the CRM as a team member sees it, or as yourself again. It starts afresh, so nothing loaded as an admin stays on screen. */
+export function viewAs(member: string | null): void {
+  setView(member)
+  window.location.assign('/crm')
+}
+
+function setView(member: string | null): void {
+  document.cookie = member ? `crm_view=${encodeURIComponent(member)}; path=/; SameSite=Lax` : 'crm_view=; path=/; Max-Age=0; SameSite=Lax'
+}
+
 export async function signOut(): Promise<void> {
+  setView(null)
   await fetch('/api/crm/session', { method: 'DELETE' })
 }
 
@@ -153,15 +175,16 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (!response.ok) throw refuse(response, body, 'The password did not change.')
 }
 
-export async function fetchLeadsPage(): Promise<{ leads: CrmLead[]; truncated: boolean; accounts: PortalContact[] }> {
+export async function fetchLeadsPage(): Promise<{ leads: CrmLead[]; truncated: boolean; accounts: PortalContact[]; rules: DeskRules }> {
   const response = await fetch('/api/crm')
   const body = await readBody(response)
   if (!response.ok) throw refuse(response, body, 'Your enquiries could not be loaded.')
-  const typed = body as { leads?: CrmLead[]; truncated?: boolean; accounts?: PortalContact[] }
+  const typed = body as { leads?: CrmLead[]; truncated?: boolean; accounts?: PortalContact[]; rules?: DeskRules }
   return {
     leads: Array.isArray(typed.leads) ? typed.leads : [],
     truncated: typed.truncated === true,
     accounts: Array.isArray(typed.accounts) ? typed.accounts : [],
+    rules: typed.rules ?? DEFAULT_SETTINGS.desk,
   }
 }
 

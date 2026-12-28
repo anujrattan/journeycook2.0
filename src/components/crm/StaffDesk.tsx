@@ -1,13 +1,19 @@
-import { Check, Copy, Plus } from 'lucide-react'
-import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
+import { Check, Copy, Inbox, Plus } from 'lucide-react'
+import { useEffect, useEffectEvent, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import type { CrmLead } from '../../../shared/crm'
+import type { DeskRules } from '../../../shared/settings'
 import { DeskMustChangePassword, DeskSignedOut, type DeskRole } from '../../lib/crmClient'
-import { createStaff, fetchStaff, updateStaff, type DeskPerson } from '../../lib/staffClient'
+import { ago, UNASSIGNED } from '../../lib/crmFormat'
+import { writeQuery, type CrmQuery } from '../../lib/crmQuery'
+import { createStaff, fetchStaff, updateStaff, type DeskPerson, type SavedPerson } from '../../lib/staffClient'
+import { unassignedWork, workOf, type Work } from '../../lib/teamWork'
 import { ConfirmDialog, Drawer } from './DeskModal'
+import { MemberWork } from './MemberWork'
 import { Avatar, Badge, Button, Field, Input, Notice, PageHead, Panel, Select, Skeleton } from './ui'
 
 type Ask = { title: string; body: string; action: string; danger?: boolean; run: () => Promise<string> }
 
-const ROLES: Record<DeskRole, string> = { admin: 'Admin', desk: 'Agent' }
+const ROLES: Record<DeskRole, string> = { admin: 'Admin', desk: 'Team member' }
 
 function StatusBadge({ person }: { person: DeskPerson }) {
   if (person.disabled) return <Badge tone="bad">Deactivated</Badge>
@@ -15,11 +21,32 @@ function StatusBadge({ person }: { person: DeskPerson }) {
   return <Badge tone="ok">Active</Badge>
 }
 
-export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind: 'signed-out' | 'password') => void }) {
+export function StaffDesk({
+  email,
+  member,
+  leads,
+  active,
+  rules,
+  today,
+  onMember,
+  onOpen,
+  onLocked,
+}: {
+  email: string
+  /** The email of the member whose work is open. */
+  member: string
+  /** Every record, for what people did. */
+  leads: CrmLead[]
+  /** Records that are not archived, for what is left to do. */
+  active: CrmLead[]
+  rules: DeskRules
+  today: string
+  onMember: (email: string) => void
+  onOpen: (next: Partial<CrmQuery>) => void
+  onLocked: (kind: 'signed-out' | 'password') => void
+}) {
   const [people, setPeople] = useState<DeskPerson[] | null>(null)
-  const [starterPassword, setStarterPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [managing, setManaging] = useState<string | null>(null)
   const me = email.trim().toLowerCase()
@@ -43,8 +70,7 @@ export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind:
     fetchStaff()
       .then((result) => {
         if (cancelled) return
-        setPeople(result.people)
-        setStarterPassword(result.starterPassword)
+        setPeople(result)
       })
       .catch((reason: unknown) => {
         if (!cancelled) failed(reason)
@@ -55,6 +81,37 @@ export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind:
   }, [])
 
   const managed = people?.find((person) => person.id === managing) ?? null
+  const opened = member ? people?.find((person) => person.email === member.toLowerCase()) : undefined
+  const work = useMemo(() => new Map((people ?? []).map((person) => [person.id, workOf(leads, person, rules, today)])), [leads, people, rules, today])
+  const loose = useMemo(() => unassignedWork(active, rules, today), [active, rules, today])
+  const fixed = (person: DeskPerson) => person.email === me || person.protected
+  const manage = managed ? (
+    <ManageMember
+      person={managed}
+      refuse={refuse}
+      onClose={() => setManaging(null)}
+      onSaved={(person) => setPeople((current) => (current ?? []).map((item) => (item.id === person.id ? person : item)))}
+    />
+  ) : null
+
+  if (opened) {
+    return (
+      <>
+        <MemberWork
+          key={opened.id}
+          person={opened}
+          leads={leads}
+          rules={rules}
+          today={today}
+          me={me}
+          onBack={() => onMember('')}
+          onManage={fixed(opened) ? null : () => setManaging(opened.id)}
+          onOpenLead={(lead) => onOpen({ section: lead.booking ? 'bookings' : 'enquiries', id: lead.id })}
+        />
+        {manage}
+      </>
+    )
+  }
 
   return (
     <>
@@ -67,7 +124,6 @@ export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind:
 
       <div className="mt-6 grid gap-4">
         {error ? <Notice tone="bad">{error}</Notice> : null}
-        {notice ? <Notice tone="ok">{notice}</Notice> : null}
         {people === null ? (
           error ? null : (
             <div role="status" aria-label="Loading team">
@@ -75,111 +131,154 @@ export function StaffDesk({ email, onLocked }: { email: string; onLocked: (kind:
             </div>
           )
         ) : (
-          <Panel className="crm-in overflow-hidden">
-            <table className="hidden w-full table-fixed text-left text-sm md:table">
-              <caption className="sr-only">Team</caption>
-              <thead className="h-11 border-b border-crm-line text-[13px] text-crm-faint">
-                <tr>
-                  <th scope="col" className="w-[40%] pl-5 font-medium">Member</th>
-                  <th scope="col" className="px-3 font-medium">Job title</th>
-                  <th scope="col" className="w-24 px-3 font-medium">Role</th>
-                  <th scope="col" className="w-40 px-3 font-medium">Status</th>
-                  <th scope="col" className="w-28 px-3">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+          <>
+            {loose.open.length > 0 ? (
+              <Panel className="crm-in flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+                <span data-hue="mango" className="crm-tint inline-flex size-10 shrink-0 items-center justify-center rounded-xl">
+                  <Inbox className="size-5" aria-hidden />
+                </span>
+                <p className="min-w-0 flex-1 text-sm">
+                  <span className="block font-semibold">{loose.open.length === 1 ? 'One open record has' : `${loose.open.length} open records have`} no assignee</span>
+                  <span className="text-crm-soft">Everyone on the team can see these until someone takes them.</span>
+                </p>
+                <Button onClick={() => onOpen({ section: loose.enquiries > 0 ? 'enquiries' : 'bookings', owner: UNASSIGNED })}>Assign them</Button>
+              </Panel>
+            ) : null}
+            <Panel className="crm-in overflow-hidden">
+              <table className="hidden w-full table-fixed text-left text-sm lg:table">
+                <caption className="sr-only">Team and what each person is working on</caption>
+                <thead className="h-11 border-b border-crm-line text-[13px] text-crm-faint">
+                  <tr>
+                    <th scope="col" className="pl-5 font-medium">Member</th>
+                    <th scope="col" className="w-24 px-3 text-right font-medium">Enquiries</th>
+                    <th scope="col" className="w-24 px-3 text-right font-medium">Bookings</th>
+                    <th scope="col" className="w-28 px-3 text-right font-medium">Replies due</th>
+                    <th scope="col" className="w-32 px-3 text-right font-medium">Follow-ups due</th>
+                    <th scope="col" className="w-32 px-3 font-medium">Last active</th>
+                    <th scope="col" className="w-36 px-3 font-medium">Login</th>
+                    <th scope="col" className="w-28 px-3">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {people.map((person) => {
+                    const held = work.get(person.id)!
+                    return (
+                      <tr key={person.id} onClick={() => onMember(person.email)} className="cursor-pointer border-b border-crm-line/70 transition-colors duration-200 last:border-b-0 hover:bg-crm-sunken">
+                        <td className="py-3 pr-3 pl-5">
+                          <Member person={person} me={me} onOpen={() => onMember(person.email)} />
+                        </td>
+                        <Figure value={held.enquiries} />
+                        <Figure value={held.bookings} />
+                        <Figure value={held.replies} alert />
+                        <Figure value={held.followUps} alert />
+                        <td className="px-3 py-3 text-crm-soft">{held.lastActive ? ago(held.lastActive) : '—'}</td>
+                        <td className="px-3 py-3">
+                          <StatusBadge person={person} />
+                        </td>
+                        <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+                          {fixed(person) ? null : (
+                            <Button onClick={() => setManaging(person.id)} aria-label={`Manage ${person.name || person.email}`}>
+                              Manage
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              <ul className="lg:hidden">
                 {people.map((person) => (
-                  <tr key={person.id} className="border-b border-crm-line/70 transition-colors duration-200 last:border-b-0 hover:bg-crm-sunken">
-                    <td className="py-3 pr-3 pl-5">
-                      <Member person={person} me={me} />
-                    </td>
-                    <td className="truncate px-3 py-3 text-crm-soft">{person.designation || '—'}</td>
-                    <td className="px-3 py-3">{ROLES[person.role]}</td>
-                    <td className="px-3 py-3">
+                  <li key={person.id} onClick={() => onMember(person.email)} className="grid cursor-pointer gap-3 border-b border-crm-line px-4 py-4 last:border-b-0 active:bg-crm-sunken">
+                    <div className="flex items-start justify-between gap-3">
+                      <Member person={person} me={me} onOpen={() => onMember(person.email)} />
                       <StatusBadge person={person} />
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      {person.email === me || person.protected ? null : (
+                    </div>
+                    <Load work={work.get(person.id)!} />
+                    {fixed(person) ? null : (
+                      <div onClick={(event) => event.stopPropagation()}>
                         <Button onClick={() => setManaging(person.id)} aria-label={`Manage ${person.name || person.email}`}>
                           Manage
                         </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <ul className="md:hidden">
-              {people.map((person) => (
-                <li key={person.id} className="grid gap-3 border-b border-crm-line px-4 py-4 last:border-b-0">
-                  <Member person={person} me={me} />
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-2 text-sm text-crm-soft">
-                      {ROLES[person.role]}
-                      <StatusBadge person={person} />
-                    </span>
-                    {person.email === me || person.protected ? null : (
-                      <Button onClick={() => setManaging(person.id)} aria-label={`Manage ${person.name || person.email}`}>
-                        Manage
-                      </Button>
+                      </div>
                     )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </>
         )}
       </div>
 
       {adding ? (
         <AddMember
-          starterPassword={starterPassword}
           onClose={() => setAdding(false)}
           refuse={refuse}
           onCreated={(person) => setPeople((current) => [person, ...(current ?? []).filter((item) => item.id !== person.id)])}
         />
       ) : null}
-      {managed ? (
-        <ManageMember
-          person={managed}
-          starterPassword={starterPassword}
-          refuse={refuse}
-          onClose={() => setManaging(null)}
-          onSaved={(person, message) => {
-            setPeople((current) => (current ?? []).map((item) => (item.id === person.id ? person : item)))
-            setNotice(message)
-          }}
-        />
-      ) : null}
+      {manage}
     </>
   )
 }
 
-function Member({ person, me }: { person: DeskPerson; me: string }) {
+function Member({ person, me, onOpen }: { person: DeskPerson; me: string; onOpen: () => void }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex min-w-0 items-center gap-3">
       <Avatar name={person.name || person.email} />
       <div className="min-w-0">
-        <p className="truncate font-semibold">
-          {person.name || person.email}
-          {person.email === me ? <span className="ml-2 text-[13px] font-medium text-crm-faint">You</span> : null}
+        <p className="flex min-w-0 items-baseline gap-2">
+          <a
+            href={writeQuery({ section: 'people', member: person.email })}
+            onClick={(event) => {
+              event.stopPropagation()
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return
+              event.preventDefault()
+              onOpen()
+            }}
+            className="truncate font-semibold hover:text-crm-accent-strong"
+          >
+            {person.name || person.email}
+          </a>
+          {person.email === me ? <span className="text-[13px] font-medium text-crm-faint">You</span> : null}
         </p>
-        <p className="truncate text-[13px] text-crm-faint">{person.email}</p>
+        <p className="truncate text-[13px] text-crm-faint">{[person.designation, ROLES[person.role]].filter(Boolean).join(' · ')}</p>
       </div>
     </div>
   )
 }
 
-function StarterPassword({ value }: { value: string }) {
+function Figure({ value, alert = false }: { value: number; alert?: boolean }) {
+  return <td className={`px-3 py-3 text-right tabular-nums ${value === 0 ? 'text-crm-faint' : alert ? 'font-semibold text-crm-bad' : 'font-semibold'}`}>{value}</td>
+}
+
+/** The same figures as the table, for a phone. */
+function Load({ work }: { work: Work }) {
+  const parts: ReactNode[] = [
+    `${work.enquiries} ${work.enquiries === 1 ? 'enquiry' : 'enquiries'}`,
+    `${work.bookings} ${work.bookings === 1 ? 'booking' : 'bookings'}`,
+    ...(work.replies > 0 ? [<span className="font-semibold text-crm-bad">{work.replies} to reply</span>] : []),
+    ...(work.followUps > 0 ? [<span className="font-semibold text-crm-bad">{work.followUps} to follow up</span>] : []),
+    ...(work.lastActive ? [`active ${ago(work.lastActive)}`] : []),
+  ]
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-crm-soft">
+      {parts.map((part, index) => (
+        <li key={index}>{part}</li>
+      ))}
+    </ul>
+  )
+}
+
+function TemporaryPassword({ value }: { value: string }) {
   const [copied, setCopied] = useState(false)
-  if (!value) return null
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-crm-sunken py-3 pr-3 pl-4">
       <div className="min-w-0">
         <p className="text-[13px] text-crm-faint">Temporary password</p>
-        <p className="truncate text-sm font-semibold">{value}</p>
+        <p className="font-mono text-sm font-semibold break-all">{value}</p>
       </div>
       <Button
         onClick={() => {
@@ -197,12 +296,10 @@ function StarterPassword({ value }: { value: string }) {
 }
 
 function AddMember({
-  starterPassword,
   onClose,
   onCreated,
   refuse,
 }: {
-  starterPassword: string
   onClose: () => void
   onCreated: (person: DeskPerson) => void
   refuse: (reason: unknown, fallback: string) => string | null
@@ -214,16 +311,16 @@ function AddMember({
   const [role, setRole] = useState<DeskRole>('desk')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<DeskPerson | null>(null)
+  const [created, setCreated] = useState<SavedPerson | null>(null)
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     setPending(true)
     setError(null)
     try {
-      const person = await createStaff({ firstName, lastName, email, designation, role })
-      onCreated(person)
-      setCreated(person)
+      const saved = await createStaff({ firstName, lastName, email, designation, role })
+      onCreated(saved.person)
+      setCreated(saved)
     } catch (reason: unknown) {
       setError(refuse(reason, 'The member could not be added.'))
     } finally {
@@ -234,7 +331,7 @@ function AddMember({
   if (created) {
     return (
       <Drawer
-        title={`${created.name} can now sign in`}
+        title={`${created.person.name} can now sign in`}
         onClose={onClose}
         footer={
           <div className="flex justify-end">
@@ -246,10 +343,10 @@ function AddMember({
       >
         <div className="grid gap-5 text-sm leading-relaxed text-crm-soft">
           <p>
-            Send them the temporary password below. They sign in with <span className="font-semibold text-crm-ink">{created.email}</span> and choose their own password the first time.
+            Send them the temporary password below. They sign in with <span className="font-semibold text-crm-ink">{created.person.email}</span> and choose their own password the first time.
           </p>
-          <StarterPassword value={starterPassword} />
-          <p>Every new member gets this same password, so ask them to sign in soon.</p>
+          {created.temporaryPassword ? <TemporaryPassword value={created.temporaryPassword} /> : null}
+          <p>Copy it now. It is only for them and is not shown again. If it gets lost, use Reset password to make a new one.</p>
         </div>
       </Drawer>
     )
@@ -269,9 +366,9 @@ function AddMember({
       }
     >
       <form id="member-form" onSubmit={onSubmit} autoComplete="off" className="grid gap-5">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="First name" htmlFor="member-first">
-            <Input id="member-first" value={firstName} maxLength={40} required onChange={(event) => setFirstName(event.target.value)} />
+            <Input id="member-first" data-first-field value={firstName} maxLength={40} required onChange={(event) => setFirstName(event.target.value)} />
           </Field>
           <Field label="Last name" htmlFor="member-last">
             <Input id="member-last" value={lastName} maxLength={40} required onChange={(event) => setLastName(event.target.value)} />
@@ -283,9 +380,9 @@ function AddMember({
         <Field label="Job title" htmlFor="member-title">
           <Input id="member-title" value={designation} maxLength={80} required onChange={(event) => setDesignation(event.target.value)} />
         </Field>
-        <Field label="Role" htmlFor="member-role" hint={role === 'admin' ? 'Can do everything, including managing the team.' : 'Can work on enquiries, bookings and contacts.'}>
+        <Field label="Role" htmlFor="member-role" hint={role === 'admin' ? 'Can do everything, including Finance, Reports, Team and Settings.' : 'Sees their own records and the ones nobody has taken.'}>
           <Select id="member-role" value={role} onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'desk')}>
-            <option value="desk">Agent</option>
+            <option value="desk">Team member</option>
             <option value="admin">Admin</option>
           </Select>
         </Field>
@@ -297,27 +394,28 @@ function AddMember({
 
 function ManageMember({
   person,
-  starterPassword,
   onClose,
   onSaved,
   refuse,
 }: {
   person: DeskPerson
-  starterPassword: string
   onClose: () => void
-  onSaved: (person: DeskPerson, message: string) => void
+  onSaved: (person: DeskPerson) => void
   refuse: (reason: unknown, fallback: string) => string | null
 }) {
   const [ask, setAsk] = useState<Ask | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [password, setPassword] = useState<string | null>(null)
   const name = person.name || person.email
   const promote = person.role !== 'admin'
 
   function change(patch: Parameters<typeof updateStaff>[1], message: string) {
     return async () => {
-      onSaved(await updateStaff(person.id, patch), message)
+      const saved = await updateStaff(person.id, patch)
+      setPassword(saved.temporaryPassword)
+      onSaved(saved.person)
       return message
     }
   }
@@ -339,20 +437,20 @@ function ManageMember({
 
   const actions: (Ask & { label: string; hint: string })[] = [
     {
-      label: promote ? 'Make admin' : 'Make agent',
-      hint: promote ? 'Lets them manage the team as well.' : 'Removes access to the team page.',
-      title: promote ? `Make ${name} an admin?` : `Make ${name} an agent?`,
-      body: promote ? 'They will be able to add, change and deactivate team members.' : 'They keep enquiries, bookings and contacts, but can no longer manage the team.',
-      action: promote ? 'Make admin' : 'Make agent',
-      run: change({ role: promote ? 'admin' : 'desk' }, `${name} is now ${promote ? 'an admin' : 'an agent'}.`),
+      label: promote ? 'Make admin' : 'Make team member',
+      hint: promote ? 'Opens Finance, Reports, Team and Settings to them.' : 'Closes Finance, Reports, Team and Settings to them.',
+      title: promote ? `Make ${name} an admin?` : `Make ${name} a team member?`,
+      body: promote ? 'They will see everyone’s records, all payments, invoices and reports, and can change settings and team members.' : 'They keep their own records and unassigned ones, but no longer see colleagues’ records, Finance, Reports, Team or Settings.',
+      action: promote ? 'Make admin' : 'Make team member',
+      run: change({ role: promote ? 'admin' : 'desk' }, `${name} is now ${promote ? 'an admin' : 'a team member'}.`),
     },
     {
       label: 'Reset password',
-      hint: 'Puts them back on the temporary password.',
+      hint: 'Gives them a new temporary password.',
       title: `Reset ${name}’s password?`,
-      body: 'Their current password stops working. They sign in with the temporary password and choose a new one.',
+      body: 'Their current password stops working. You get a temporary password to send them, and they choose their own when they sign in.',
       action: 'Reset password',
-      run: change({ resetPassword: true }, `${name}’s password was reset to the temporary one.`),
+      run: change({ resetPassword: true }, `${name}’s password was reset.`),
     },
     person.disabled
       ? {
@@ -384,7 +482,12 @@ function ManageMember({
       <div className="mt-5 grid gap-4">
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {done ? <Notice tone="ok">{done}</Notice> : null}
-        {person.mustChangePassword && !person.disabled ? <StarterPassword value={starterPassword} /> : null}
+        {password ? (
+          <div className="grid gap-2">
+            <TemporaryPassword value={password} />
+            <p className="text-[13px] text-crm-soft">Copy it now. It is not shown again.</p>
+          </div>
+        ) : null}
         <ul className="rounded-2xl shadow-crm-card">
           {actions.map((item) => (
             <li key={item.label} className="flex items-center justify-between gap-4 border-b border-crm-line px-4 py-3.5 last:border-b-0">

@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
-import { Loader2 } from 'lucide-react'
+import { Bus, Loader2, User, Users } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { LEAD_TYPES, leadType, type CrmLead } from '../../../shared/crm'
 import { cx, hueOf, initials, type Tone } from '../../lib/crmFormat'
 import { CRM_PAGES } from '../../lib/crmPages'
 import type { NavSection } from '../../lib/crmQuery'
@@ -130,6 +131,24 @@ export function StageBadge({ status }: { status: string }) {
   )
 }
 
+const TYPE_LOOK = {
+  individual: { icon: User, hue: undefined, look: 'bg-crm-sunken text-crm-soft' },
+  group: { icon: Users, hue: 'violet', look: 'crm-tint' },
+  tour: { icon: Bus, hue: 'mango', look: 'crm-tint' },
+} as const
+
+/** Individual, group or group tour. The two group kinds are coloured so they stand out in a list. */
+export function TypeTag({ lead }: { lead: CrmLead }) {
+  const type = leadType(lead)
+  const { icon: Icon, hue, look } = TYPE_LOOK[type]
+  return (
+    <span data-hue={hue} className={cx('inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold whitespace-nowrap', look)}>
+      <Icon className="size-3 shrink-0" aria-hidden />
+      {LEAD_TYPES.find((item) => item.id === type)!.label}
+    </span>
+  )
+}
+
 export function Avatar({ name, photo, size = 'md' }: { name: string; photo?: string | null; size?: 'sm' | 'md' | 'lg' }) {
   const box = { sm: 'size-6 text-[10px]', md: 'size-9 text-xs', lg: 'size-14 text-base' }[size]
   return (
@@ -143,6 +162,27 @@ export function Avatar({ name, photo, size = 'md' }: { name: string; photo?: str
     >
       {photo ? <img src={photo} alt="" className="size-full object-cover" /> : initials(name)}
     </span>
+  )
+}
+
+/** On or off, for settings. A plain tick box stays right for a one-time choice inside a form. */
+export function Switch({ label, hint, className, ...rest }: Omit<ComponentProps<'input'>, 'type'> & { label: string; hint?: string }) {
+  return (
+    <label className={cx('flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm font-medium text-crm-ink has-disabled:cursor-default has-disabled:opacity-60 sm:min-h-9', className)}>
+      <span>
+        {label}
+        {hint ? <span className="mt-0.5 block text-[13px] font-normal text-crm-faint">{hint}</span> : null}
+      </span>
+      <span className="relative inline-flex h-6 w-10 shrink-0">
+        <input
+          type="checkbox"
+          role="switch"
+          className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none rounded-full bg-crm-control/60 transition-colors duration-200 checked:bg-crm-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crm-accent-strong"
+          {...rest}
+        />
+        <span className="pointer-events-none absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.28)] transition-transform duration-200 ease-out peer-checked:translate-x-4" aria-hidden />
+      </span>
+    </label>
   )
 }
 
@@ -165,6 +205,22 @@ export function PanelHead({ title, hint, count, children }: { title: string; hin
   )
 }
 
+/** One group of settings: what it is for on the left, its fields on a card on the right. */
+export function SettingsGroup({ title, hint, badge, children }: { title: string; hint?: string; badge?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="grid grid-cols-1 gap-x-10 gap-y-3 border-b border-crm-line pb-8 last-of-type:border-b-0 last-of-type:pb-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
+      <div className="lg:pt-5">
+        <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold text-crm-ink">
+          {title}
+          {badge}
+        </h2>
+        {hint ? <p className="mt-1 max-w-md text-sm leading-relaxed text-crm-soft">{hint}</p> : null}
+      </div>
+      <Panel className="p-5 sm:p-6">{children}</Panel>
+    </section>
+  )
+}
+
 /** `page` puts the page's icon beside the title, in the page's colour. */
 export function PageHead({ page, title, hint, children }: { page?: NavSection; title: string; hint?: string; children?: ReactNode }) {
   const Icon = CRM_PAGES.find((item) => item.id === page)?.icon
@@ -181,7 +237,7 @@ export function PageHead({ page, title, hint, children }: { page?: NavSection; t
           <h1 className="text-[1.625rem] leading-tight font-semibold text-crm-ink sm:text-[2rem]">{title}</h1>
         </div>
       </div>
-      {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
+      {children ? <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{children}</div> : null}
     </div>
   )
 }

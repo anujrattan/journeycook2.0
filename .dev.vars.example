@@ -8,8 +8,6 @@ SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
 CRM_EMAIL=desk@example.com
 CRM_PASSWORD=choose-a-password
 CRM_SESSION_SECRET=replace-with-a-long-random-string
-# Optional. New desk logins share this until the first sign-in. Defaults to JourneyCook-team.
-# CRM_STARTER_PASSWORD=
 
 # Optional dummy/demo traveler login for /login (auto-created in Supabase Auth on first sign-in).
 # TRAVELER_DEMO_EMAIL=traveler@example.com
@@ -31,3 +29,9 @@ GOOGLE_PLACES_API_KEY=YOUR_GOOGLE_PLACES_API_KEY
 # GBP_REFRESH_TOKEN=
 # GBP_ACCOUNT_ID=
 # GBP_LOCATION_ID=
+
+# Razorpay. Every payment comes in on a Razorpay payment link, so none can be taken until these are set.
+# Use test keys (rzp_test_...) here. The live keys go only on Cloudflare.
+# RAZORPAY_KEY_ID=
+# RAZORPAY_KEY_SECRET=
+# RAZORPAY_WEBHOOK_SECRET=

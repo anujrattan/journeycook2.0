@@ -1,24 +1,23 @@
-import { ChartNoAxesColumn, ChevronDown, ExternalLink, KeyRound, LogOut, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ExternalLink, KeyRound, LogOut, UserRound, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { brand } from '../../config/brand'
 import { cx } from '../../lib/crmFormat'
+import { CRM_PAGES } from '../../lib/crmPages'
+import type { NavSection } from '../../lib/crmQuery'
 import { fetchProfile, profilePhotoSrc, saveProfile, uploadProfilePhoto, type DeskProfile } from '../../lib/deskProfile'
 import { Drawer } from './DeskModal'
 import { Avatar, Button, Field, Input, Notice } from './ui'
 
 export function DeskAccount({
   fallbackName,
-  onTeam,
-  onReports,
+  onManage,
   onSignOut,
   onPassword,
   onProfileSaved,
 }: {
   fallbackName: string
-  /** Present for admins. On a phone the team page is reached from here. */
-  onTeam: (() => void) | null
-  /** Present for admins. On a phone the reports page is reached from here. */
-  onReports: (() => void) | null
+  /** Present for admins. On a phone the admin pages are reached from here. */
+  onManage: ((section: NavSection) => void) | null
   onSignOut: () => void
   onPassword: () => void
   /** Called after the user saves their profile so greetings and "Assign to me" update immediately. */
@@ -92,8 +91,11 @@ export function DeskAccount({
           <div className="pt-1.5">
             {profile ? <MenuItem icon={UserRound} label="Profile" onClick={() => choose(() => setProfileOpen(true))} /> : null}
             <MenuItem icon={KeyRound} label="Change password" onClick={() => choose(onPassword)} />
-            {onReports ? <MenuItem icon={ChartNoAxesColumn} label="Reports" className="lg:hidden" onClick={() => choose(onReports)} /> : null}
-            {onTeam ? <MenuItem icon={UsersRound} label="Team" className="lg:hidden" onClick={() => choose(onTeam)} /> : null}
+            {onManage
+              ? CRM_PAGES.filter((page) => page.adminOnly).map((page) => (
+                  <MenuItem key={page.id} icon={page.icon} label={page.label} className="lg:hidden" onClick={() => choose(() => onManage(page.id))} />
+                ))
+              : null}
             {brand.websiteUrl ? (
               <a
                 href={brand.websiteUrl}
@@ -199,7 +201,7 @@ function ProfileForm({ profile, onClose, onSaved }: { profile: DeskProfile; onCl
         <Field label="Name" htmlFor="profile-name">
           <Input id="profile-name" autoComplete="name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
         </Field>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Job title" htmlFor="profile-designation">
             <Input id="profile-designation" value={designation} maxLength={80} onChange={(event) => setDesignation(event.target.value)} />
           </Field>

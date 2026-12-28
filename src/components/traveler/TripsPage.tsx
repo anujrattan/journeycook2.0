@@ -308,8 +308,8 @@ function Documents({ tripId, documents }: { tripId: string; documents: TravelerT
     <>
       {vouchers.length > 0 ? (
         <section className={`${panel} p-7`}>
-          <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Vouchers</p>
-          <h2 className="mt-3 font-display text-4xl text-primary">Bookings, ready to download.</h2>
+          <p className="text-xs font-semibold tracking-[0.18em] text-accent-dark uppercase">Documents</p>
+          <h2 className="mt-3 font-display text-4xl text-primary">Ready to download.</h2>
           <FileList tripId={tripId} documents={vouchers} />
         </section>
       ) : null}

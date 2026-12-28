@@ -2,11 +2,11 @@ import { Flag } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { CrmHue } from '../../config/brand'
 import { CLOSED_STAGES, STAGES, isStage, type CrmLead, type StageId } from '../../../shared/crm'
-import { cx, fullName, isClosed, isDue, matchesOwner, matchesSearch, tripName } from '../../lib/crmFormat'
+import { cx, fullName, isClosed, isDue, matchesOwner, matchesSearch, matchesType, tripName } from '../../lib/crmFormat'
 import type { CrmQuery } from '../../lib/crmQuery'
 import { FilterBar } from './FilterBar'
 import { Due } from './LeadsView'
-import { Avatar, Count, Panel, Segmented, StageBadge } from './ui'
+import { Avatar, Count, Panel, Segmented, StageBadge, TypeTag } from './ui'
 
 const UNASSIGNED = 'Unassigned'
 
@@ -38,7 +38,7 @@ export function PipelineBoard({
   const [showClosed, setShowClosed] = useState(false)
   const [group, setGroup] = useState<'stage' | 'person'>('person')
   const needle = query.q.trim().toLowerCase()
-  const visible = leads.filter((lead) => matchesOwner(lead, query.owner) && matchesSearch(lead, needle))
+  const visible = leads.filter((lead) => matchesOwner(lead, query.owner) && matchesType(lead, query.type) && matchesSearch(lead, needle))
   const open = visible.filter((lead) => showClosed || !isClosed(lead.status))
   const stages = STAGES.filter((stage) => showClosed || !CLOSED_STAGES.includes(stage.id))
   const people = useMemo(() => {
@@ -200,11 +200,10 @@ export function PipelineBoard({
                       ) : null}
                     </span>
                     <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-crm-faint">{tripName(lead)}</span>
-                    {group === 'person' ? (
-                      <span className="mt-2 block">
-                        <StageBadge status={lead.status} />
-                      </span>
-                    ) : null}
+                    <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {group === 'person' ? <StageBadge status={lead.status} /> : null}
+                      <TypeTag lead={lead} />
+                    </span>
                     {lead.desk.followUpOn ? (
                       <span className="mt-2 block text-[13px]">
                         <Due lead={lead} today={today} />

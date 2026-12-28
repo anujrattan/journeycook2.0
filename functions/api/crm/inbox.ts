@@ -6,64 +6,36 @@
  * trip page report a conflict.
  */
 
-import { CLIENT_ID, type LeadRow, shapeLead, withInboxRead } from '../../../shared/crm'
+import { CLIENT_ID, LEAD_SELECT, type LeadRow, shapeLead, withInboxRead } from '../../../shared/crm'
+import { json, NOT_READY, readBody, service, UNREACHABLE, update, type Env } from '../../../shared/db'
 import { authorizeDesk, deskFailureResponse } from '../../../shared/deskAccount'
-import { readEnv } from '../../../shared/deskGate'
-
-type Env = Record<string, string | undefined>
-
-const SELECT =
-  'id,first_name,last_name,email,phone,message,service_need,whatsapp_same,company,company_name,notes,status,additional_data,created_at,updated_at'
-
-function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
-}
+import { isUuid } from '../../../shared/journey'
+import { findLead, isAdmin, refuseOthers } from '../../../shared/journeyStore'
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const actor = await authorizeDesk(context.env, context.request)
   if ('ok' in actor) return deskFailureResponse(actor)
-
-  const url = readEnv(context.env, 'SUPABASE_URL')?.replace(/\/$/, '')
-  const key = readEnv(context.env, 'SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !key) return json({ error: 'Enquiries are not set up on the server yet.' }, 503)
-
-  let body: { id?: unknown }
-  try {
-    body = (await context.request.json()) as { id?: unknown }
-  } catch {
-    return json({ error: 'Invalid JSON body.' }, 400)
-  }
-  const id = typeof body.id === 'string' ? body.id.trim() : ''
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-    return json({ error: 'A lead id is required.' }, 400)
-  }
-
-  const endpoint = new URL(`${url}/rest/v1/leads`)
-  endpoint.searchParams.set('id', `eq.${id}`)
-  endpoint.searchParams.set('client_id', `eq.${CLIENT_ID}`)
-  endpoint.searchParams.set('select', SELECT)
-  const headers = { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' }
+  const db = service(context.env)
+  if (!db) return json({ error: NOT_READY }, 503)
+  const body = await readBody(context.request)
+  const id = typeof body?.id === 'string' ? body.id.trim() : ''
+  if (!isUuid(id)) return json({ error: 'A lead id is required.' }, 400)
 
   try {
-    const currentResponse = await fetch(endpoint, { headers })
-    if (!currentResponse.ok) return json({ error: 'The messages could not be marked read.' }, 502)
-    const rows = (await currentResponse.json()) as LeadRow[]
-    const current = rows[0]
+    const current = await findLead(db, id)
     if (!current) return json({ error: 'That trip no longer exists.' }, 404)
-
+    const refused = refuseOthers(current, actor)
+    if (refused) return refused
     // Only write if nobody saved the record in the meantime, so their change is never overwritten.
-    const guarded = new URL(endpoint)
-    guarded.searchParams.set('updated_at', `eq.${current.updated_at}`)
-    const update = await fetch(guarded, {
-      method: 'PATCH',
-      headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify({ additional_data: withInboxRead(current.additional_data, new Date().toISOString()) }),
-    })
-    if (!update.ok) return json({ error: 'The messages could not be marked read.' }, 502)
-    const updated = (await update.json()) as LeadRow[]
+    const updated = await update<LeadRow>(
+      db,
+      'leads',
+      { id: `eq.${id}`, client_id: `eq.${CLIENT_ID}`, updated_at: `eq.${current.updated_at}`, select: LEAD_SELECT },
+      { additional_data: withInboxRead(current.additional_data, new Date().toISOString()) },
+    )
     // A save landed first. The thread stays unread and the next open marks it.
-    return json({ lead: shapeLead(updated[0] ?? current) })
+    return json({ lead: shapeLead(updated[0] ?? current, { finance: isAdmin(actor) }) })
   } catch {
-    return json({ error: 'The database could not be reached. Try again.' }, 502)
+    return json({ error: UNREACHABLE }, 502)
   }
 }

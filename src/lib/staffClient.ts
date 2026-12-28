@@ -24,7 +24,7 @@ export type NewDeskLogin = {
 type StaffBody = {
   error?: string
   code?: string
-  starterPassword?: string
+  temporaryPassword?: string
   people?: DeskPerson[]
   person?: DeskPerson
 }
@@ -43,16 +43,19 @@ function fail(response: Response, body: StaffBody, fallback: string): Error {
   return new Error(body.error || fallback)
 }
 
-export async function fetchStaff(): Promise<{ starterPassword: string; people: DeskPerson[] }> {
+export async function fetchStaff(): Promise<DeskPerson[]> {
   const response = await fetch('/api/crm/staff')
   const body = await read(response)
-  if (!response.ok || !body.starterPassword || !Array.isArray(body.people)) {
+  if (!response.ok || !Array.isArray(body.people)) {
     throw fail(response, body, 'The team could not be loaded.')
   }
-  return { starterPassword: body.starterPassword, people: body.people }
+  return body.people
 }
 
-export async function createStaff(input: NewDeskLogin): Promise<DeskPerson> {
+/** The temporary password comes back once. It is not stored anywhere it can be read again. */
+export type SavedPerson = { person: DeskPerson; temporaryPassword: string | null }
+
+export async function createStaff(input: NewDeskLogin): Promise<SavedPerson> {
   const response = await fetch('/api/crm/staff', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -60,13 +63,13 @@ export async function createStaff(input: NewDeskLogin): Promise<DeskPerson> {
   })
   const body = await read(response)
   if (!response.ok || !body.person) throw fail(response, body, 'The login could not be created.')
-  return body.person
+  return { person: body.person, temporaryPassword: body.temporaryPassword ?? null }
 }
 
 export async function updateStaff(
   id: string,
   patch: { role?: DeskRole; disabled?: boolean; resetPassword?: boolean },
-): Promise<DeskPerson> {
+): Promise<SavedPerson> {
   const response = await fetch('/api/crm/staff', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -74,5 +77,5 @@ export async function updateStaff(
   })
   const body = await read(response)
   if (!response.ok || !body.person) throw fail(response, body, 'The login did not update.')
-  return body.person
+  return { person: body.person, temporaryPassword: body.temporaryPassword ?? null }
 }

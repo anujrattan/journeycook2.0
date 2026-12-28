@@ -2,15 +2,15 @@
  * Desk passwords live in Supabase Auth.
  * desk@journeycook.com, and the CRM_EMAIL secret when it is different, stay admins.
  * CRM_PASSWORD is only the first sign-in for that admin. Every other person is
- * created from the desk, with a shared starter password they must replace.
+ * created from the desk with their own random temporary password, which they must replace.
+ * It is shown once to the admin. Supabase keeps only a scrambled form of it.
  */
 
-import { passwordMatches, readDeskSession, readEnv } from './deskGate'
+import { passwordMatches, readDeskSession, readEnv, viewedAs } from './deskGate'
 
 type Env = Record<string, string | undefined>
 
 const OWNER_EMAIL = 'desk@journeycook.com'
-const FALLBACK_STARTER = 'JourneyCook-team'
 
 type AuthUser = {
   id: string
@@ -42,10 +42,15 @@ export type DeskLogin = {
 export type DeskActor = {
   email: string
   userId: string
+  /** What this request may do. An admin looking at the CRM as a team member is held to that role. */
   role: DeskRole
+  /** What the person really is. */
+  ownRole: DeskRole
   mustChangePassword: boolean
   name: string
   designation: string
+  /** Whose records to show. It is the person themself, unless an admin is looking at a member's view. */
+  person: { name: string; email: string }
 }
 
 export type DeskPerson = {
@@ -121,8 +126,17 @@ function isDisabled(user: AuthUser): boolean {
   return Number.isFinite(until) && until > Date.now()
 }
 
-function starterPassword(env: Env): string {
-  return readEnv(env, 'CRM_STARTER_PASSWORD') ?? FALLBACK_STARTER
+/** Four groups of four, from letters and numbers that are hard to misread. About 80 bits of chance. */
+function temporaryPassword(): string {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789'
+  const picked: string[] = []
+  while (picked.length < 16) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(24))) {
+      // Skipping the uneven tail keeps every letter equally likely.
+      if (byte < 248 && picked.length < 16) picked.push(letters[byte % 31]!)
+    }
+  }
+  return picked.join('').match(/.{4}/g)!.join('-')
 }
 
 function sessionInfo(env: Env, user: AuthUser, email: string): DeskLogin {
@@ -357,6 +371,9 @@ export async function saveDeskProfile(
   const user = await userById(resolved.url, resolved.serviceKey, current.userId)
   const metadata = { ...(user?.user_metadata ?? {}) }
   const nextName = clip(input.name, 80)
+  if (nextName && nextName.toLowerCase() !== current.profile.name.toLowerCase() && (await nameTaken(resolved.url, resolved.serviceKey, nextName, current.userId))) {
+    return { ok: false, status: 409, error: NAME_TAKEN }
+  }
   const parts = nextName ? nextName.split(/\s+/) : []
   const nextFirst = clip(parts[0] ?? '', 40)
   const nextLast = clip(parts.slice(1).join(' '), 40)
@@ -421,9 +438,6 @@ export async function changeDeskPassword(
     if (isDisabled(grant.user) && !isOwner(env, account)) {
       return { ok: false, status: 401, error: 'The current password does not match.' }
     }
-    if (newPassword === starterPassword(env)) {
-      return { ok: false, status: 400, error: 'Choose a password that is not the starter password.' }
-    }
     const saved = await patchUser(resolved.url, resolved.serviceKey, grant.user.id, {
       password: newPassword,
       app_metadata: {
@@ -447,9 +461,6 @@ export async function changeDeskPassword(
 
   const existing = await findByEmail(resolved.url, resolved.serviceKey, account)
   if (existing) return { ok: false, status: 401, error: 'The current password does not match.' }
-  if (newPassword === starterPassword(env)) {
-    return { ok: false, status: 400, error: 'Choose a password that is not the starter password.' }
-  }
 
   const created = await createDeskUser(resolved.url, resolved.serviceKey, account, newPassword, {
     role: 'admin',
@@ -479,7 +490,9 @@ export async function authorizeDesk(
     return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
 
-  const found = await findByEmail(resolved.url, resolved.serviceKey, email)
+  const users = await listUsers(resolved.url, resolved.serviceKey)
+  const withEmail = (address: string) => users?.find((item) => item.email && normalize(item.email) === normalize(address))
+  const found = withEmail(email)
   if (!found || !isDesk(found)) return { ok: false, status: 401, error: 'Sign in to continue.' }
 
   const user = await ensureOwner(env, resolved.url, resolved.serviceKey, found)
@@ -496,13 +509,20 @@ export async function authorizeDesk(
   }
 
   const names = namesFrom(user)
+  const ownRole = roleOf(env, user)
+  const self = { name: names.name, email: normalize(user.email ?? email) }
+  // The browser may only ask for less than the person has, never for more.
+  const viewed = ownRole === 'admin' ? viewedAs(request) : null
+  const member = viewed ? withEmail(viewed) : undefined
   return {
     email: normalize(user.email ?? email),
     userId: user.id,
-    role: roleOf(env, user),
+    role: viewed ? 'desk' : ownRole,
+    ownRole,
     mustChangePassword: mustChange(user),
     name: names.name,
     designation: names.designation,
+    person: member && isDesk(member) ? { name: namesFrom(member).name, email: normalize(member.email ?? '') } : self,
   }
 }
 
@@ -547,13 +567,21 @@ function personName(value: unknown): string {
   return name
 }
 
+/** Two people with one name could be taken for each other, so a name belongs to one login. */
+async function nameTaken(url: string, serviceKey: string, name: string, exceptId?: string): Promise<boolean> {
+  const users = await listUsers(url, serviceKey)
+  return Boolean(users?.some((user) => isDesk(user) && user.id !== exceptId && namesFrom(user).name.toLowerCase() === name.toLowerCase()))
+}
+const NAME_TAKEN = 'Someone on the team already has that name. Add a middle name or an initial.'
+
 export type DeskAssignee = {
   email: string
   name: string
   designation: string
+  role: DeskRole
 }
 
-/** Active desk members for assignment dropdowns (safe for non-admin agents). */
+/** Active desk members for assignment dropdowns (safe for everyone on the team). */
 export async function listDeskAssignees(env: Env): Promise<{ team: DeskAssignee[] } | DeskFailure> {
   const resolved = config(env)
   if ('missing' in resolved) {
@@ -566,31 +594,27 @@ export async function listDeskAssignees(env: Env): Promise<{ team: DeskAssignee[
     .map((user) => {
       const names = namesFrom(user)
       const email = normalize(user.email ?? '')
-      return { email, name: names.name || email, designation: names.designation }
+      return { email, name: names.name || email, designation: names.designation, role: roleOf(env, user) }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
   return { team }
 }
 
-export async function listDeskStaff(env: Env): Promise<{ starterPassword: string; people: DeskPerson[] } | DeskFailure> {
+export async function listDeskStaff(env: Env): Promise<{ people: DeskPerson[] } | DeskFailure> {
   const resolved = config(env)
   if ('missing' in resolved) {
     return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
-  const starter = starterPassword(env)
-  if (starter.length < 10 || starter.length > 200) {
-    return { ok: false, status: 503, error: 'The starter password is not configured.' }
-  }
   const users = await listUsers(resolved.url, resolved.serviceKey)
   if (!users) return { ok: false, status: 502, error: 'The team could not be loaded.' }
   const people = sortPeople(users.filter((user) => isDesk(user) && user.email).map((user) => personFrom(env, user)))
-  return { starterPassword: starter, people }
+  return { people }
 }
 
 export async function createDeskStaff(
   env: Env,
   input: { firstName?: unknown; lastName?: unknown; email?: unknown; designation?: unknown; role?: unknown },
-): Promise<{ person: DeskPerson } | DeskFailure> {
+): Promise<{ person: DeskPerson; temporaryPassword: string } | DeskFailure> {
   const firstName = personName(input.firstName)
   const lastName = personName(input.lastName)
   const email = normalize(typeof input.email === 'string' ? input.email : '')
@@ -600,40 +624,38 @@ export async function createDeskStaff(
   if (!EMAIL.test(email) || email.length > 200) return { ok: false, status: 400, error: 'Enter a work email.' }
   if (!designation) return { ok: false, status: 400, error: 'Enter a designation.' }
   const role = input.role === 'admin' || input.role === 'desk' ? input.role : null
-  if (!role) return { ok: false, status: 400, error: 'Choose Admin or Agent.' }
+  if (!role) return { ok: false, status: 400, error: 'Choose Admin or Team member.' }
 
   const resolved = config(env)
   if ('missing' in resolved) {
     return { ok: false, status: 503, error: 'Sign-in is not set up on the server yet.', missing: resolved.missing }
   }
-  const starter = starterPassword(env)
-  if (starter.length < 10 || starter.length > 200) {
-    return { ok: false, status: 503, error: 'The starter password is not configured.' }
-  }
 
   const existing = await findByEmail(resolved.url, resolved.serviceKey, email)
   if (existing) return { ok: false, status: 409, error: 'That email already has a login.' }
+  if (await nameTaken(resolved.url, resolved.serviceKey, `${firstName} ${lastName}`)) return { ok: false, status: 409, error: NAME_TAKEN }
 
-  const created = await createDeskUser(resolved.url, resolved.serviceKey, email, starter, {
+  const password = temporaryPassword()
+  const created = await createDeskUser(resolved.url, resolved.serviceKey, email, password, {
     role,
     mustChangePassword: true,
     profile: { firstName, lastName, name: `${firstName} ${lastName}`, designation },
   })
   if ('error' in created) return { ok: false, status: 502, error: created.error }
-  return { person: personFrom(env, created.user) }
+  return { person: personFrom(env, created.user), temporaryPassword: password }
 }
 
 export async function updateDeskStaff(
   env: Env,
   actor: DeskActor,
   input: { id?: unknown; role?: unknown; disabled?: unknown; resetPassword?: unknown },
-): Promise<{ person: DeskPerson } | DeskFailure> {
+): Promise<{ person: DeskPerson; temporaryPassword?: string } | DeskFailure> {
   const id = typeof input.id === 'string' ? input.id.trim() : ''
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
     return { ok: false, status: 400, error: 'A login id is required.' }
   }
   const nextRole = input.role === 'admin' || input.role === 'desk' ? input.role : undefined
-  if (input.role !== undefined && !nextRole) return { ok: false, status: 400, error: 'Choose Admin or Agent.' }
+  if (input.role !== undefined && !nextRole) return { ok: false, status: 400, error: 'Choose Admin or Team member.' }
   const wantsDisable = input.disabled === true
   const wantsEnable = input.disabled === false
   const reset = input.resetPassword === true
@@ -675,13 +697,8 @@ export async function updateDeskStaff(
   const body: Record<string, unknown> = { app_metadata: metadata }
   if (wantsDisable) body.ban_duration = '876000h'
   if (wantsEnable) body.ban_duration = 'none'
-  if (reset) {
-    const starter = starterPassword(env)
-    if (starter.length < 10 || starter.length > 200) {
-      return { ok: false, status: 503, error: 'The starter password is not configured.' }
-    }
-    body.password = starter
-  }
+  const password = reset ? temporaryPassword() : undefined
+  if (password) body.password = password
 
   const patched = await patchUser(resolved.url, resolved.serviceKey, user.id, body)
   if (!patched) return { ok: false, status: 502, error: 'The login did not update.' }
@@ -693,5 +710,5 @@ export async function updateDeskStaff(
     user_metadata: patched.user_metadata ?? user.user_metadata,
     banned_until: wantsEnable ? null : wantsDisable ? (patched.banned_until ?? user.banned_until ?? '9999-01-01T00:00:00Z') : patched.banned_until,
   }
-  return { person: personFrom(env, merged) }
+  return { person: personFrom(env, merged), temporaryPassword: password }
 }

@@ -1,7 +1,7 @@
 /**
  * Admin-only desk logins.
- * GET lists people. POST creates a login with the shared starter password.
- * PATCH changes role, disables a login, or resets it to the starter password.
+ * GET lists people. POST creates a login with its own temporary password, returned once.
+ * PATCH changes role, disables a login, or gives it a new temporary password.
  */
 
 import { authorizeDesk, createDeskStaff, deskFailureResponse, listDeskStaff, updateDeskStaff } from '../../../shared/deskAccount'

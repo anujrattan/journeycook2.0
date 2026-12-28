@@ -4,6 +4,8 @@
  * the day-by-day, the files, and the balance live here.
  */
 
+import { paidTotal } from './finance'
+
 export const TRIP_STATUSES = [
   { id: 'preparing', label: 'Preparing' },
   { id: 'ready', label: 'Ready' },
@@ -19,17 +21,65 @@ export const QUOTE_STATUSES = [
   { id: 'declined', label: 'Declined' },
 ] as const
 
+export const DOCUMENT_GROUPS = ['Tickets and bookings', 'Visa and papers', 'Trip information', 'Payments and terms'] as const
+
+/** `booking` marks proof that something is booked. Sharing one is what moves a trip to Booked. */
 export const DOCUMENT_KINDS = [
-  { id: 'flight', label: 'Flight ticket' },
-  { id: 'hotel', label: 'Hotel voucher' },
-  { id: 'activity', label: 'Activity voucher' },
-  { id: 'visa', label: 'Visa' },
-  { id: 'ticket', label: 'Ticket' },
-  { id: 'voucher', label: 'Voucher' },
-  { id: 'insurance', label: 'Insurance' },
-  { id: 'invoice', label: 'Invoice' },
-  { id: 'other', label: 'Other' },
+  { id: 'flight', label: 'Flight ticket', group: 'Tickets and bookings', booking: true },
+  { id: 'rail', label: 'Train or bus ticket', group: 'Tickets and bookings', booking: true },
+  { id: 'cruise', label: 'Cruise or ferry ticket', group: 'Tickets and bookings', booking: true },
+  { id: 'hotel', label: 'Hotel voucher', group: 'Tickets and bookings', booking: true },
+  { id: 'transfer', label: 'Airport transfer voucher', group: 'Tickets and bookings', booking: true },
+  { id: 'car', label: 'Car rental voucher', group: 'Tickets and bookings', booking: true },
+  { id: 'activity', label: 'Activity voucher', group: 'Tickets and bookings', booking: true },
+  { id: 'ticket', label: 'Other ticket', group: 'Tickets and bookings', booking: true },
+  { id: 'voucher', label: 'Other voucher', group: 'Tickets and bookings', booking: true },
+  { id: 'visa', label: 'Visa', group: 'Visa and papers', booking: true },
+  { id: 'visa_form', label: 'Visa form or checklist', group: 'Visa and papers', booking: false },
+  { id: 'letter', label: 'Invitation or cover letter', group: 'Visa and papers', booking: false },
+  { id: 'insurance', label: 'Travel insurance', group: 'Visa and papers', booking: true },
+  { id: 'forex', label: 'Forex or travel card', group: 'Visa and papers', booking: false },
+  { id: 'consent', label: 'Consent letter', group: 'Visa and papers', booking: false },
+  { id: 'itinerary', label: 'Itinerary', group: 'Trip information', booking: false },
+  { id: 'guide', label: 'Destination guide', group: 'Trip information', booking: false },
+  { id: 'contacts', label: 'Emergency contacts', group: 'Trip information', booking: false },
+  { id: 'packing', label: 'Packing or tips list', group: 'Trip information', booking: false },
+  { id: 'quote', label: 'Quotation', group: 'Payments and terms', booking: false },
+  { id: 'invoice', label: 'Invoice', group: 'Payments and terms', booking: true },
+  { id: 'receipt', label: 'Payment receipt', group: 'Payments and terms', booking: false },
+  { id: 'terms', label: 'Booking terms', group: 'Payments and terms', booking: false },
+  { id: 'other', label: 'Other', group: 'Trip information', booking: true },
 ] as const
+
+const FILE_HINTS: [RegExp, DocumentKind][] = [
+  [/insur|policy/, 'insurance'],
+  [/visa.*(form|check|list)|(form|check|list).*visa/, 'visa_form'],
+  [/visa/, 'visa'],
+  [/invoice|bill/, 'invoice'],
+  [/receipt|payment/, 'receipt'],
+  [/quot|estimate/, 'quote'],
+  [/transfer|pick.?up/, 'transfer'],
+  [/hotel|resort|stay/, 'hotel'],
+  [/train|rail|bus/, 'rail'],
+  [/cruise|ferry/, 'cruise'],
+  [/car.?(rent|hire)/, 'car'],
+  [/flight|air|boarding|pnr/, 'flight'],
+  [/itinerary/, 'itinerary'],
+  [/terms|condition/, 'terms'],
+  [/letter|invit/, 'letter'],
+  [/tour|activity|entry/, 'activity'],
+  [/voucher/, 'voucher'],
+  [/ticket/, 'ticket'],
+]
+
+/** A first guess from the file's name, so most files need no choosing. */
+export function guessDocumentKind(name: string): DocumentKind {
+  const words = name.toLowerCase()
+  return FILE_HINTS.find(([pattern]) => pattern.test(words))?.[1] ?? 'other'
+}
+
+/** More than any trip needs. Past this an upload is refused, never dropped without a word. */
+export const MAX_DOCUMENTS = 100
 
 export const PLAN_STATUSES = [
   { id: 'draft', label: 'Draft' },
@@ -60,6 +110,25 @@ export type JourneyPayment = {
   amount: number
   mode: PaymentMode
   note: string | null
+  /** Money given back to the customer. The amount stays positive. */
+  refund: boolean
+  /** The invoice this was paid against, when there is one. */
+  invoiceId: string | null
+  /** The payment link it came in on. Older payments and refunds have none. */
+  linkId: string | null
+}
+
+export type TripBilling = {
+  invoices: { id: string; number: string; total: number; paid: number; issueDate: string | null; dueDate: string | null; state: 'paid' | 'part' | 'overdue' | 'due' | 'cancelled' }[]
+  /** Payments the customer reported that the team has not confirmed yet. */
+  waiting: { id: string; amount: number; reference: string | null; at: string }[]
+  /** Reported payments the team could not find, with the reason. */
+  declined: { id: string; amount: number; reference: string | null; note: string | null }[]
+  /** Payment links that are open now. */
+  links: { url: string; code: string; purpose: string; amount: number; dueDate: string | null; invoiceId: string | null }[]
+  online: boolean
+  upi: { id: string; name: string } | null
+  bank: { bankName: string; accountName: string; accountNumber: string; ifsc: string } | null
 }
 
 export type JourneyQuote = {
@@ -129,6 +198,10 @@ export type JourneyDocument = {
   shared: boolean
   path: string
   uploadedAt: string
+  /** When the customer could first see it. Null while it is kept back. */
+  sharedAt: string | null
+  /** Why it is kept back. Never sent to the customer. */
+  note: string | null
 }
 
 export type JourneyMessage = {
@@ -200,7 +273,9 @@ export type TravelerTrip = {
   total: number | null
   paid: number | null
   balance: number | null
-  payments: { id: string; date: string; amount: number; mode: PaymentMode; note: string | null }[]
+  payments: { id: string; date: string; amount: number; mode: PaymentMode; note: string | null; refund: boolean }[]
+  /** Bills and ways to pay. Only for the person the trip is booked under. */
+  billing: TripBilling | null
   messages: JourneyMessage[]
   myProfile: { phone: string | null; meal: string | null } | null
 }
@@ -220,6 +295,12 @@ export function emptyJourney(): Journey {
   return { quote: null, trip: null, plan: emptyPlan(), party: [], days: [], documents: [], payments: [], messages: [] }
 }
 
+/** The customer has at least one ticket, voucher or visa for a trip that is agreed and dated. */
+export function bookingsShared(journey: Journey): boolean {
+  const agreed = journey.quote?.status === 'accepted' && journey.plan.status === 'dated'
+  return agreed && journey.documents.some((document) => document.shared && DOCUMENT_KINDS.some((kind) => kind.id === document.kind && kind.booking))
+}
+
 export function sharedByDefault(kind: DocumentKind): boolean {
   return kind === 'flight' || kind === 'hotel' || kind === 'activity' || kind === 'visa' || kind === 'ticket' || kind === 'voucher' || kind === 'invoice'
 }
@@ -233,8 +314,8 @@ export function readJourney(additional: unknown): Journey {
     plan: readPlan(raw.plan),
     party: list(raw.party, readMember).slice(0, 30),
     days: list(raw.days, readDay).slice(0, 40),
-    documents: list(raw.documents, readDocument).slice(0, 40),
-    payments: list(raw.payments, readPayment).slice(0, 40),
+    documents: list(raw.documents, readDocument).slice(0, MAX_DOCUMENTS),
+    payments: list(raw.payments, readPayment).slice(0, 200),
     messages: list(raw.messages, readMessage).slice(-80),
   }
 }
@@ -324,7 +405,7 @@ export function leadStatusForJourney(current: string, journey: Journey): string 
   if (journey.trip?.status === 'cancelled') return current === 'Completed' ? current : 'Cancelled'
   if (journey.trip?.status === 'completed') return 'Completed'
   if (journey.trip?.status === 'traveling') return advance(current, 'Traveling')
-  if (journey.documents.some((document) => document.shared)) return advance(current, 'Booked')
+  if (bookingsShared(journey)) return advance(current, 'Booked')
   if (journey.quote?.status === 'accepted') return advance(current, 'Holding')
   if (journey.quote?.status === 'sent') return advance(current, 'Quoted')
   if (journey.plan.status === 'approved' || journey.plan.status === 'dated') return advance(current, 'Qualifying')
@@ -371,7 +452,7 @@ export function toTravelerTrip(id: string, journey: Journey, viewerEmail?: strin
   const showDates = journey.plan.status === 'dated'
   const total = journey.trip?.total ?? (quote?.status === 'accepted' ? quote.amount : null)
   const paid = journey.payments.length > 0
-    ? journey.payments.reduce((sum, item) => sum + item.amount, 0)
+    ? paidTotal(journey.payments)
     : journey.trip?.paid ?? null
   const balance = total !== null ? Math.max(0, total - (paid ?? 0)) : null
   const needle = normalizeEmail(viewerEmail)
@@ -405,8 +486,11 @@ export function toTravelerTrip(id: string, journey: Journey, viewerEmail?: strin
       amount: item.amount,
       mode: item.mode,
       note: item.note,
+      refund: item.refund,
     })),
-    messages: journey.messages,
+    billing: null,
+    // Someone on the team with no name set shows as their login email. Customers never see that.
+    messages: journey.messages.map((item) => (item.sender === 'desk' && item.senderName.includes('@') ? { ...item, senderName: 'Your advisor' } : item)),
     myProfile: me ? { phone: me.phone, meal: me.meal } : null,
   }
 }
@@ -509,6 +593,9 @@ export function cleanPayment(value: JourneyPayment): JourneyPayment | null {
     amount,
     mode: isPaymentMode(value.mode) ? value.mode : 'other',
     note: clip(value.note, 200),
+    refund: value.refund === true,
+    invoiceId: value.invoiceId && isUuid(value.invoiceId) ? value.invoiceId : null,
+    linkId: value.linkId && isUuid(value.linkId) ? value.linkId : null,
   }
 }
 
@@ -666,6 +753,8 @@ function readDocument(value: unknown): JourneyDocument[] {
       shared: raw.shared === true,
       path,
       uploadedAt: text(raw.uploadedAt) ?? new Date(0).toISOString(),
+      sharedAt: raw.shared === true ? text(raw.sharedAt) : null,
+      note: clip(text(raw.note), 200),
     },
   ]
 }
@@ -715,6 +804,9 @@ function readPayment(value: unknown): JourneyPayment[] {
     amount: money(raw.amount) ?? 0,
     mode: isPaymentMode(text(raw.mode) ?? '') ? (text(raw.mode) as PaymentMode) : 'other',
     note: text(raw.note),
+    refund: raw.refund === true,
+    invoiceId: text(raw.invoiceId),
+    linkId: text(raw.linkId),
   })
   return cleaned ? [cleaned] : []
 }

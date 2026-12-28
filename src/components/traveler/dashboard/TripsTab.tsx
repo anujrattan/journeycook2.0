@@ -32,6 +32,7 @@ import { Link } from '../../portal/Link'
 import { TripChecklistPanel, TripMessagesPanel } from '../DashboardV2Panels'
 import { DayPlan } from '../DayPlan'
 import { PackingList } from './PackingList'
+import { TripPay } from './TripPay'
 import { TripTravelers } from './TripTravelers'
 import { MealOptions } from './ProfileTab'
 import {
@@ -62,6 +63,11 @@ const DOC_ICON: Partial<Record<DocumentKind, LucideIcon>> = {
   flight: Plane,
   hotel: Hotel,
   ticket: Ticket,
+  rail: Ticket,
+  cruise: Ticket,
+  transfer: Ticket,
+  car: Ticket,
+  receipt: ReceiptText,
   voucher: Ticket,
   activity: Ticket,
   insurance: Shield,
@@ -303,6 +309,7 @@ function TripDetail({
   const payHref = whatsappHref(
     `Hi JourneyCook, I would like to pay the balance of ${rupees(trip.balance) ?? ''} for ${trip.title}. Please share the payment details.`,
   )
+  const canPayHere = Boolean(trip.billing && (trip.billing.online || trip.billing.upi || trip.billing.bank))
   const showDocsSection = trip.documents.length > 0
 
   async function act(action: string, detail?: string) {
@@ -678,21 +685,28 @@ function TripDetail({
                     {trip.payments.map((payment) => (
                       <li key={payment.id} className="flex items-start justify-between gap-3 py-3">
                         <span className="min-w-0">
-                          <span className="block text-primary">{longDate(payment.date)}</span>
+                          <span className="block text-primary">
+                            {longDate(payment.date)}
+                            {payment.refund ? ' · Refund' : ''}
+                          </span>
                           <span className="block text-xs text-secondary">
                             {PAYMENT_MODES.find((mode) => mode.id === payment.mode)?.label ?? payment.mode}
                             {payment.note ? ` · ${payment.note}` : ''}
                           </span>
                         </span>
-                        <span className="shrink-0 font-semibold text-primary tabular-nums">{rupees(payment.amount)}</span>
+                        <span className="shrink-0 font-semibold text-primary tabular-nums">
+                          {payment.refund ? '− ' : ''}
+                          {rupees(payment.amount)}
+                        </span>
                       </li>
                     ))}
                   </ul>
                 ) : null}
+                {trip.billing ? <TripPay trip={trip} billing={trip.billing} onUpdated={onUpdated} /> : null}
                 {trip.balance !== null && trip.balance > 0 ? (
-                  <a href={payHref} target="_blank" rel="noreferrer" className={`${cta} mt-5 w-full`}>
+                  <a href={payHref} target="_blank" rel="noreferrer" className={`${canPayHere ? quiet : cta} mt-5 w-full`}>
                     <Wallet className="size-4" aria-hidden />
-                    Request a payment link
+                    {canPayHere ? 'Ask about payment' : 'Request a payment link'}
                   </a>
                 ) : null}
               </>
@@ -739,7 +753,7 @@ function TripDetail({
             <section id="documents" aria-labelledby="docs-title" className={`${panel} scroll-mt-36 p-5 sm:p-6`}>
               <p className={eyebrow}>From your advisor</p>
               <h2 id="docs-title" className="mt-1 font-display text-2xl text-primary">
-                Tickets & vouchers
+                Your trip documents
               </h2>
               <ul className="mt-4 grid gap-2">
                 {trip.documents.map((doc) => {

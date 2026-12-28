@@ -1,3 +1,4 @@
+import { paidTotal } from './finance'
 import {
   cleanDay,
   cleanMember,
@@ -11,6 +12,8 @@ import {
   type JourneyQuote,
   type PartyMember,
   sharedByDefault,
+  bookingsShared,
+  MAX_DOCUMENTS,
 } from './journey'
 
 export type DayDraft = {
@@ -49,7 +52,7 @@ export function deskNext(journey: Journey): string {
   if (journey.quote.status === 'sent') return 'Waiting for the traveler to approve the quote.'
   if (journey.quote.status === 'declined') return 'Revise the quote, then publish it again.'
   if (journey.plan.status !== 'dated') return 'Ask for the start date, then date the itinerary.'
-  if (!journey.documents.some((document) => document.shared)) return 'Upload vouchers as the bookings come in.'
+  if (!bookingsShared(journey)) return 'Upload vouchers as the bookings come in.'
   return 'The traveler can read the itinerary and the vouchers.'
 }
 
@@ -218,22 +221,23 @@ export function addVoucher(
   journey: Journey,
   document: { leadId: string; name: string; kind: DocumentKind; now: string; shared?: boolean },
 ): { journey: Journey; document: JourneyDocument } | { error: string } {
-  if (!journey.trip) return { error: 'Open a trip before adding a voucher.' }
-  if (journey.quote?.status !== 'accepted' || journey.plan.status !== 'dated') {
-    return { error: 'Vouchers are added after the itinerary is dated.' }
-  }
+  if (!journey.trip) return { error: 'Open a trip before adding a document.' }
+  if (journey.documents.length >= MAX_DOCUMENTS) return { error: `This trip already has ${MAX_DOCUMENTS} documents. Remove one first.` }
   const name = document.name.trim().slice(0, 180)
   if (!name) return { error: 'Name the file.' }
   const id = crypto.randomUUID()
+  const shared = document.shared ?? sharedByDefault(document.kind)
   const created: JourneyDocument = {
     id,
     name,
     kind: document.kind,
-    shared: document.shared ?? sharedByDefault(document.kind),
+    shared,
     path: `trips/${document.leadId}/${id}`,
     uploadedAt: document.now,
+    sharedAt: shared ? document.now : null,
+    note: null,
   }
-  return { journey: { ...journey, documents: [...journey.documents, created].slice(0, 40) }, document: created }
+  return { journey: { ...journey, documents: [...journey.documents, created] }, document: created }
 }
 
 /** Reopen a sent or approved itinerary for revision while preserving all existing days. */
@@ -300,13 +304,22 @@ export function setDocumentShared(
   journey: Journey,
   docId: string,
   shared: boolean,
+  now: string,
 ): { journey: Journey; document: JourneyDocument } | { error: string } {
   const index = journey.documents.findIndex((item) => item.id === docId)
   if (index === -1) return { error: 'That file is not on this trip.' }
-  const updated = { ...journey.documents[index]!, shared }
+  const updated = { ...journey.documents[index]!, shared, sharedAt: shared ? now : null, ...(shared ? { note: null } : {}) }
   const documents = [...journey.documents]
   documents[index] = updated
   return { journey: { ...journey, documents }, document: updated }
+}
+
+/** Why a document is kept back, for the team only. */
+export function setDocumentNote(journey: Journey, docId: string, note: string): { journey: Journey; document: JourneyDocument } | { error: string } {
+  const found = journey.documents.find((item) => item.id === docId)
+  if (!found) return { error: 'That file is not on this trip.' }
+  const updated = { ...found, note: note.trim().slice(0, 200) || null }
+  return { journey: { ...journey, documents: journey.documents.map((item) => (item.id === docId ? updated : item)) }, document: updated }
 }
 
 /** Remove a document record from a journey. */
@@ -346,11 +359,11 @@ export function savePayments(
   const payments = input.payments
     .map(cleanPayment)
     .filter((item): item is JourneyPayment => item !== null)
-    .slice(0, 40)
+    .slice(0, 200)
     .sort((a, b) => a.date.localeCompare(b.date))
   const total = input.total !== null && Number.isFinite(input.total) && input.total >= 0 ? Math.round(input.total) : null
   const manualPaid = input.paid !== null && Number.isFinite(input.paid) && input.paid >= 0 ? Math.round(input.paid) : null
-  const paid = payments.length > 0 ? payments.reduce((sum, item) => sum + item.amount, 0) : manualPaid
+  const paid = payments.length > 0 ? Math.max(0, paidTotal(payments)) : manualPaid
   return {
     journey: {
       ...journey,

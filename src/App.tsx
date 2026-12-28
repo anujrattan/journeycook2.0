@@ -5,6 +5,7 @@ import { CrmDesk } from './components/crm/CrmDesk'
 import { brand } from './config/brand'
 import { DashboardPage } from './components/traveler/DashboardPage'
 import { LoginPage } from './components/traveler/LoginPage'
+import { ResetPasswordPage } from './components/traveler/ResetPasswordPage'
 import { DestinationPage } from './components/portal/DestinationPage'
 import { DestinationsPage } from './components/portal/DestinationsPage'
 import { CruisesPage } from './components/portal/CruisesPage'
@@ -15,10 +16,12 @@ import { Link, wrap } from './components/portal/Link'
 import { OffersPage } from './components/portal/OffersPage'
 import { PackagePage } from './components/portal/PackagePage'
 import { PackagesPage } from './components/portal/PackagesPage'
+import { PolicyPage } from './components/portal/PolicyPage'
 import { WhatsAppButton } from './components/portal/WhatsAppButton'
 import { findPackage } from './data/catalog'
 import { findDestination } from './data/destinations'
 import { navigate, useLocation } from './lib/navigate'
+import { pageMeta, SITE } from './lib/pageMeta'
 import { parseLocation } from './lib/route'
 
 function App() {
@@ -34,39 +37,10 @@ function App() {
 
   useEffect(() => {
     const current = parseLocation(url.pathname, url.search)
-    const description = document.querySelector<HTMLMetaElement>('meta[name="description"]')
-    if (description && !description.dataset.site) description.dataset.site = description.content
-    const describe = (text?: string) => {
-      if (description) description.content = text ?? description.dataset.site ?? ''
-    }
-    if (current.page === 'package') {
-      const item = findPackage(current.slug)
-      document.title = item ? `${item.title} — JourneyCook` : 'Trip not listed — JourneyCook'
-      describe(item?.summary)
-      return
-    }
-    if (current.page === 'destination') {
-      const place = findDestination(current.slug)
-      document.title = place ? `${place.name} trips, best time and visa — JourneyCook` : 'Destination not listed — JourneyCook'
-      describe(place ? `${place.tagline} Best months, where to land, the visa for an Indian passport, and trips to start from.` : undefined)
-      return
-    }
-    describe()
-    const titles = {
-      home: 'JourneyCook — Holidays planned by people, priced in the open',
-      packages: 'Trips — JourneyCook',
-      offers: 'Offers — JourneyCook',
-      cruises: 'Cruises — JourneyCook',
-      groups: 'Group, incentive and corporate travel — JourneyCook',
-      destinations: 'Destinations — JourneyCook',
-      enquire: 'Ask the desk — JourneyCook',
-      crm: `${brand.productName} — ${brand.name}`,
-      login: 'Sign in — JourneyCook',
-      dashboard: 'Your dashboard — JourneyCook',
-      trips: 'Your dashboard — JourneyCook',
-      'not-found': 'Not found — JourneyCook',
-    } as const
-    document.title = titles[current.page]
+    const meta = pageMeta(current)
+    document.title = current.page === 'crm' ? `${brand.productName} — ${brand.name}` : meta.title
+    document.querySelector('meta[name="description"]')?.setAttribute('content', meta.description)
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', `${SITE}${meta.path}`)
   }, [loc, url.pathname, url.search])
 
   const legacyToken = view.page === 'trips' ? view.token : ''
@@ -80,8 +54,10 @@ function App() {
   if (view.page === 'crm') return <CrmDesk />
 
   if (view.page === 'login') {
-    return <LoginPage verified={view.verified} next={view.next} />
+    return <LoginPage verified={view.verified} forgot={view.forgot} next={view.next} />
   }
+
+  if (view.page === 'reset-password') return <ResetPasswordPage token={view.token} />
 
   if (view.page === 'dashboard' || view.page === 'trips') {
     return <DashboardPage token={view.token} initialTab={view.page === 'dashboard' ? view.tab : 'trips'} />
@@ -118,6 +94,7 @@ function App() {
               place={view.where}
             />
           )}
+          {view.page === 'policy' && <PolicyPage key={view.id} id={view.id} />}
           {view.page === 'not-found' && (
             <div className={`${wrap} py-20`}>
               <h1 className="font-display text-4xl text-primary">That page is not on the desk</h1>

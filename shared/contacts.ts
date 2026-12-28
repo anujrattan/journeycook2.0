@@ -49,9 +49,12 @@ export function buildContacts(leads: CrmLead[], portalAccounts: PortalContact[] 
     const leadName = latest ? `${latest.firstName} ${latest.lastName}`.trim() : ''
     const leadPhone = sorted.find((row) => row.phone?.trim())?.phone?.trim() ?? ''
 
+    // An account without a name comes with the first part of its email. The enquiry knows better.
+    const accountName = account && account.name !== email.split('@')[0] ? account.name : ''
+
     contacts.push({
       email,
-      name: account?.name || leadName || email,
+      name: accountName || leadName || account?.name || email,
       phone: account?.phone || leadPhone,
       meal: account?.meal || null,
       company: sorted.find((row) => row.company)?.company ?? null,

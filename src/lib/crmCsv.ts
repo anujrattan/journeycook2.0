@@ -1,7 +1,7 @@
 import type { DeskContact } from '../../shared/contacts'
 import { tripsFor } from '../../shared/contacts'
-import type { CrmLead } from '../../shared/crm'
-import { fullName, tripName } from './crmFormat'
+import { LEAD_TYPES, leadCode, leadType, type CrmLead } from '../../shared/crm'
+import { fullName, sourceLabel, tripName } from './crmFormat'
 
 /** Neutralize spreadsheet formula injection and RFC-4180 quote a single CSV cell. */
 function cell(value: string | number | boolean | null | undefined): string {
@@ -26,10 +26,12 @@ function triggerDownload(csv: string, filename: string) {
 
 export function downloadLeadsCsv(leads: CrmLead[], filename: string) {
   const header = [
+    'Number',
     'Name',
     'Email',
     'Phone',
     'Company',
+    'Type',
     'Stage',
     'Priority',
     'Assignee',
@@ -47,17 +49,25 @@ export function downloadLeadsCsv(leads: CrmLead[], filename: string) {
     'Departure',
     'Outcome reason',
     'Created',
+    'Source',
+    'Campaign',
   ]
+  // Agents do not get totals or payments, so those columns are left out of their file.
+  const finance = leads.some((lead) => lead.booking?.finance)
+  const money = new Set(['Total', 'Paid', 'Balance'])
+  const keep = header.map((name) => finance || !money.has(name))
   const rows = leads.map((lead) => {
     const b = lead.booking
     const total = b?.total ?? b?.quoteAmount ?? null
     const paid = b?.paid ?? null
     const balance = total !== null ? total - (paid ?? 0) : null
     return [
+      leadCode(lead),
       fullName(lead),
       lead.email,
       lead.phone,
       lead.company,
+      LEAD_TYPES.find((type) => type.id === leadType(lead))!.label,
       lead.status,
       lead.desk.priority,
       lead.desk.owner,
@@ -75,10 +85,17 @@ export function downloadLeadsCsv(leads: CrmLead[], filename: string) {
       b?.start,
       lead.desk.outcomeReason,
       lead.createdAt.slice(0, 10),
+      sourceLabel(lead),
+      lead.origin?.campaign,
     ]
   })
-  const csv = [header, ...rows].map((row) => row.map(cell).join(',')).join('\r\n')
+  const csv = [header, ...rows].map((row) => row.filter((_, index) => keep[index]).map(cell).join(',')).join('\r\n')
   triggerDownload(csv, filename)
+}
+
+/** Any table, such as invoices or payments. */
+export function downloadTable(rows: (string | number | null | undefined)[][], filename: string) {
+  triggerDownload(rows.map((row) => row.map(cell).join(',')).join('\r\n'), filename)
 }
 
 export function downloadContactsCsv(contacts: DeskContact[], leads: CrmLead[], filename: string) {
