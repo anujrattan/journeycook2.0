@@ -4,6 +4,7 @@ import { Link } from '../portal/Link'
 import { navigate } from '../../lib/navigate'
 import { longDate, rupees } from '../../lib/tripFormat'
 import { actOnTrip, loadTrips, openTripLink, requestTripLink, travelerSession, travelerSignOut, TravelerSignedOut } from '../../lib/travelerClient'
+import { dayPhotos } from '../../lib/tripLook'
 import { DayPlan } from './DayPlan'
 
 const panel = 'rounded-[1.75rem] bg-white shadow-[0_16px_40px_rgba(11,20,38,0.07)] ring-1 ring-primary/[0.05]'
@@ -209,7 +210,7 @@ export function TripsPage({ token }: { token: string }) {
               <section className={`${panel} p-7`}>
                 <h2 className="font-display text-4xl text-primary">{trip.phase === 'final' ? 'The itinerary' : 'The proposed itinerary'}</h2>
                 <div className="mt-8">
-                  <DayPlan days={trip.days} />
+                  <DayPlan days={trip.days} photos={dayPhotos(trip)} />
                 </div>
                 {trip.phase === 'awaiting_approval' ? (
                   <div className="mt-8">

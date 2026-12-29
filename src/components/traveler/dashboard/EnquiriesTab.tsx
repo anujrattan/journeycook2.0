@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarDays, IndianRupee, MessageCircle, Sparkles, Users } from 'lucide-react'
 import { useState } from 'react'
+import { enquiryPhoto } from '../../../lib/tripLook'
 import type { TravelerEnquiry } from '../../../lib/travelerClient'
 import { whatsappHref } from '../../../lib/whatsapp'
 import { Link } from '../../portal/Link'
@@ -21,7 +22,9 @@ export function EnquiriesTab({
 }) {
   const open = enquiries.filter((item) => !CLOSED_ENQUIRY.includes(item.status))
   const closed = enquiries.filter((item) => CLOSED_ENQUIRY.includes(item.status))
-  const [filter, setFilter] = useState<Filter>(open.length > 0 ? 'open' : 'all')
+  // Until someone picks, open requests come first. They arrive after the page does.
+  const [picked, setFilter] = useState<Filter | null>(null)
+  const filter = picked ?? (open.length > 0 ? 'open' : 'all')
   const visible = filter === 'open' ? open : filter === 'closed' ? closed : enquiries
 
   const head = (
@@ -85,7 +88,7 @@ export function EnquiriesTab({
             type="button"
             aria-pressed={filter === item.id}
             onClick={() => setFilter(item.id)}
-            className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors ${
+            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors ${
               filter === item.id ? 'bg-ink text-white' : 'bg-white text-primary ring-1 ring-primary/12 hover:ring-primary/30'
             }`}
           >
@@ -101,13 +104,16 @@ export function EnquiriesTab({
         <ul className="grid gap-4">
           {visible.map((item) => {
             const isClosed = CLOSED_ENQUIRY.includes(item.status)
+            const photo = enquiryPhoto(item, 900)
             const facts = [
               item.month ? { icon: CalendarDays, text: item.month } : null,
               item.party ? { icon: Users, text: item.party } : null,
               item.budget ? { icon: IndianRupee, text: item.budget } : null,
             ].filter((fact): fact is NonNullable<typeof fact> => Boolean(fact))
             return (
-              <li key={item.id} className={`${panel} p-5 sm:p-6`}>
+              <li key={item.id} className={`${panel} overflow-hidden sm:flex`}>
+                {photo ? <img src={photo} alt="" loading="lazy" className="aspect-[16/8] w-full bg-sand object-cover sm:aspect-auto sm:w-48 sm:shrink-0 lg:w-56" /> : null}
+                <div className="min-w-0 flex-1 p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="font-display text-2xl leading-tight text-primary sm:text-3xl">{item.title}</h2>
@@ -143,7 +149,7 @@ export function EnquiriesTab({
                   </div>
                 ) : null}
 
-                <div className="mt-5 flex flex-wrap gap-2">
+                <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
                   {item.hasTrip ? (
                     <button type="button" onClick={() => onOpenTrip(item.id)} className={cta}>
                       Open trip
@@ -159,6 +165,7 @@ export function EnquiriesTab({
                     <MessageCircle className="size-4 text-[#1DA851]" aria-hidden />
                     Follow up on WhatsApp
                   </a>
+                </div>
                 </div>
               </li>
             )

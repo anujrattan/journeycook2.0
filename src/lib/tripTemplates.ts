@@ -3,6 +3,11 @@ import { allTrips, type TravelPackage } from '../data/catalog'
 export type TemplateDay = {
   id: string
   title: string
+  photo: string | null
+  intro: string
+  stay: string
+  meals: string
+  tip: string
   activities: { id: string; time: string; title: string; note: string }[]
 }
 
@@ -47,6 +52,11 @@ export function daysFromTemplate(pkg: TravelPackage): TemplateDay[] {
       days.push({
         id: crypto.randomUUID(),
         title: heading,
+        photo: null,
+        intro: '',
+        stay: stop.nights > 0 ? stop.title : '',
+        meals: '',
+        tip: '',
         activities: firstAtStop
           ? [
               {
@@ -61,12 +71,17 @@ export function daysFromTemplate(pkg: TravelPackage): TemplateDay[] {
     }
   }
   if (days.length > 0 && days.length <= pkg.nights && days.length < 21) {
-    days.push({ id: crypto.randomUUID(), title: 'Departure', activities: [] })
+    days.push({ id: crypto.randomUUID(), title: 'Departure', photo: null, intro: '', stay: '', meals: '', tip: '', activities: [] })
   }
   if (days.length === 0) {
     days.push({
       id: crypto.randomUUID(),
       title: pkg.place || pkg.region || 'Day 1',
+      photo: null,
+      intro: '',
+      stay: '',
+      meals: '',
+      tip: '',
       activities: [{ id: crypto.randomUUID(), time: '', title: pkg.title, note: pkg.summary }],
     })
   }

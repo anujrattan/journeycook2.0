@@ -155,6 +155,42 @@ export type JourneyTrip = {
   contactEmail: string
   total: number | null
   paid: number | null
+  /** How the itinerary document looks and what it says around the days. */
+  brochure: TripBrochure
+}
+
+export type TripHotel = {
+  place: string
+  name: string
+  stars: number | null
+  nights: number | null
+  room: string
+  meals: string
+  photo: string | null
+}
+
+export type TripBrochure = {
+  /** The photo on the front page. Null picks one from the destination. */
+  cover: string | null
+  style: 'light' | 'dark'
+  /** The dates being offered, until the trip is booked and dated. */
+  startsOn: string | null
+  /** The customer's own logo. Corporate bookings only. */
+  clientLogo: string | null
+  /** Show the joint logo with the sister company in place of the agency's own. */
+  joint: boolean
+  /** The small line above the title. */
+  kicker: string
+  subtitle: string
+  highlights: string
+  /** The opening words on the page after the cover. */
+  welcome: string
+  contactName: string
+  contactPhone: string
+  hotels: TripHotel[]
+  /** One per line. */
+  included: string
+  excluded: string
 }
 
 export type PartyMember = {
@@ -189,6 +225,15 @@ export type JourneyDay = {
   date: string | null
   detail: string
   activities: JourneyActivity[]
+  /** A photo id, 'none', or null to pick one from the places named that day. */
+  photo: string | null
+  /** A few lines on the day, above its programme. */
+  intro: string
+  /** Where the night is spent. */
+  stay: string
+  meals: string
+  /** Something the customer should know before the day. */
+  tip: string
 }
 
 export type JourneyDocument = {
@@ -233,6 +278,7 @@ export type JourneyWrite = {
     end: string | null
     total: number | null
     paid: number | null
+    brochure?: TripBrochure
   } | null
   party: PartyMember[]
   days: JourneyDay[]
@@ -268,7 +314,17 @@ export type TravelerTrip = {
     responseNote: string | null
   } | null
   party: { name: string; role: PartyRole; ref: string | null }[]
-  days: { title: string; date: string | null; activities: { time: string | null; title: string; note: string }[] }[]
+  days: {
+    title: string
+    date: string | null
+    photo: string | null
+    intro: string
+    stay: string
+    meals: string
+    tip: string
+    activities: { time: string | null; title: string; note: string }[]
+  }[]
+  brochure: TripBrochure
   documents: { id: string; name: string; kind: DocumentKind }[]
   total: number | null
   paid: number | null
@@ -362,7 +418,7 @@ export function openJourney(
   const days = current.days.length
     ? current.days
     : seed.days
-        .map((day) => cleanDay({ id: crypto.randomUUID(), title: day.title, date: null, detail: day.detail, activities: [] }))
+        .map((day) => cleanDay({ id: crypto.randomUUID(), title: day.title, date: null, detail: day.detail, activities: [], photo: null, intro: '', stay: '', meals: '', tip: '' }))
         .filter((day) => day.title || day.detail)
         .slice(0, 40)
   const party = current.party.length
@@ -392,6 +448,7 @@ export function openJourney(
       contactEmail,
       total: null,
       paid: null,
+      brochure: emptyBrochure(),
     },
     plan: current.plan?.status ? current.plan : emptyPlan(),
     party,
@@ -471,9 +528,16 @@ export function toTravelerTrip(id: string, journey: Journey, viewerEmail?: strin
       ? journey.days.map((day) => ({
           title: day.title,
           date: showDates ? day.date : null,
+          photo: day.photo,
+          intro: day.intro,
+          stay: day.stay,
+          meals: day.meals,
+          tip: day.tip,
           activities: day.activities.map((activity) => ({ time: activity.time, title: activity.title, note: activity.note })),
         }))
       : [],
+    // Hotels and the lists wait for the days, so nothing half written shows early.
+    brochure: showDays && journey.trip ? journey.trip.brochure : { ...emptyBrochure(), cover: journey.trip?.brochure.cover ?? null },
     documents: journey.documents
       .filter((document) => document.shared)
       .map((document) => ({ id: document.id, name: document.name, kind: document.kind })),
@@ -567,6 +631,7 @@ function cleanTrip(value: JourneyWrite['trip'], current: JourneyTrip | null, now
     contactEmail: current.contactEmail,
     total: money(value.total),
     paid: money(value.paid),
+    brochure: value.brochure === undefined ? current.brochure : cleanBrochure(value.brochure),
   }
 }
 
@@ -602,7 +667,7 @@ export function cleanPayment(value: JourneyPayment): JourneyPayment | null {
 function cleanActivity(value: JourneyActivity): JourneyActivity {
   return {
     id: isUuid(value.id) ? value.id : crypto.randomUUID(),
-    time: timeOrNull(value.time),
+    time: cleanTime(value.time),
     title: clip(value.title, 160) ?? '',
     note: clip(value.note, 800) ?? '',
   }
@@ -618,6 +683,84 @@ function cleanPlan(value: JourneyPlan | null | undefined): JourneyPlan {
   }
 }
 
+/** Photos are kept by id, never as a web address, so a trip can only show pictures from the library's host. */
+export function photoId(value: unknown): string | null {
+  return typeof value === 'string' && (/^photo-[\w-]{6,60}$/.test(value) || OWN_PHOTO.test(value)) ? value : null
+}
+
+/** A picture the desk uploaded itself. */
+export const OWN_PHOTO = /^own-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+export function emptyBrochure(): TripBrochure {
+  return { cover: null, style: 'light', startsOn: null, clientLogo: null, joint: false, kicker: '', subtitle: '', highlights: '', welcome: '', contactName: '', contactPhone: '', hotels: [], included: '', excluded: '' }
+}
+
+export function cleanBrochure(value: unknown): TripBrochure {
+  const raw = record(value)
+  if (!raw) return emptyBrochure()
+  const words = (item: unknown, limit: number) => clip(text(item), limit) ?? ''
+  const whole = (item: unknown, most: number) => (typeof item === 'number' && Number.isInteger(item) && item >= 1 && item <= most ? item : null)
+  const logo = photoId(raw.clientLogo)
+  return {
+    cover: photoId(raw.cover),
+    style: raw.style === 'dark' ? 'dark' : 'light',
+    startsOn: typeof raw.startsOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.startsOn) && !Number.isNaN(Date.parse(`${raw.startsOn}T00:00:00Z`)) ? raw.startsOn : null,
+    clientLogo: logo && OWN_PHOTO.test(logo) ? logo : null,
+    joint: raw.joint === true,
+    kicker: words(raw.kicker, 80),
+    subtitle: words(raw.subtitle, 80),
+    highlights: words(raw.highlights, 200),
+    welcome: words(raw.welcome, 900),
+    contactName: words(raw.contactName, 80),
+    contactPhone: words(raw.contactPhone, 40),
+    hotels: (Array.isArray(raw.hotels) ? raw.hotels : [])
+      .slice(0, 12)
+      .map((item) => {
+        const hotel = record(item)
+        return {
+          place: words(hotel?.place, 80),
+          name: words(hotel?.name, 120),
+          stars: whole(hotel?.stars, 7),
+          nights: whole(hotel?.nights, 60),
+          room: words(hotel?.room, 120),
+          meals: words(hotel?.meals, 120),
+          photo: photoId(hotel?.photo),
+        }
+      })
+      .filter((hotel) => hotel.name || hotel.place),
+    included: words(raw.included, 4000),
+    excluded: words(raw.excluded, 4000),
+  }
+}
+
+/**
+ * The time beside an activity, tidied. "7", "7am" and "0700" become 07:00, "2-4 pm" becomes 14:00–16:00,
+ * and words such as "After lunch" stay as they are.
+ */
+export function cleanTime(value: string | null | undefined): string | null {
+  const typed = (value ?? '').replace(/\s+/g, ' ').trim().slice(0, 28)
+  if (!typed) return null
+  const parts = typed.split(/\s*(?:-|–|—|\bto\b)\s*/i)
+  if (parts.length > 2) return typed
+  const half = /([ap])\.?m\.?$/i.exec(parts.at(-1)!)?.[1]
+  const times = parts.map((part) => clock(part, half))
+  if (times.some((time) => time === null)) return typed
+  // "11-1 pm" starts in the morning.
+  if (times.length === 2 && half && !/[ap]\.?m/i.test(parts[0]!) && times[0]! > times[1]!) times[0] = clock(parts[0]!, 'a')
+  return times.join('–')
+}
+
+function clock(part: string, half: string | undefined): string | null {
+  const match = /^(\d{1,2})(?:[:.]?(\d{2}))?\s*(?:([ap])\.?m\.?)?$/i.exec(part.trim())
+  if (!match) return null
+  const suffix = (match[3] ?? half)?.toLowerCase()
+  let hour = Number(match[1])
+  const minute = Number(match[2] ?? 0)
+  if (suffix && hour >= 1 && hour <= 12) hour = (hour % 12) + (suffix === 'p' ? 12 : 0)
+  if (hour > 23 || minute > 59) return null
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
 export function cleanDay(value: JourneyDay): JourneyDay {
   const activities = (value.activities ?? []).map(cleanActivity).filter((activity) => activity.title || activity.note).slice(0, 16)
   const detail = clip(value.detail, 2000) ?? activities.map((activity) => activity.title).filter(Boolean).join('. ')
@@ -627,6 +770,11 @@ export function cleanDay(value: JourneyDay): JourneyDay {
     date: dateOrNull(value.date),
     detail: detail ?? '',
     activities,
+    photo: value.photo === 'none' ? 'none' : photoId(value.photo),
+    intro: clip(value.intro, 800) ?? '',
+    stay: clip(value.stay, 120) ?? '',
+    meals: clip(value.meals, 120) ?? '',
+    tip: clip(value.tip, 600) ?? '',
   }
 }
 
@@ -662,6 +810,7 @@ function readTrip(value: unknown): JourneyTrip | null {
       end: text(raw.end),
       total: money(raw.total),
       paid: money(raw.paid),
+      brochure: cleanBrochure(raw.brochure),
     },
     {
       status: 'preparing',
@@ -673,6 +822,7 @@ function readTrip(value: unknown): JourneyTrip | null {
       contactEmail,
       total: null,
       paid: null,
+      brochure: emptyBrochure(),
     },
     opened,
   )
@@ -729,6 +879,11 @@ function readDay(value: unknown): JourneyDay[] {
     title: text(raw?.title) ?? '',
     date: text(raw?.date),
     detail,
+    photo: text(raw?.photo),
+    intro: text(raw?.intro) ?? '',
+    stay: text(raw?.stay) ?? '',
+    meals: text(raw?.meals) ?? '',
+    tip: text(raw?.tip) ?? '',
     activities:
       activities.length || !detail
         ? activities
@@ -825,11 +980,6 @@ function isQuoteStatus(value: string): value is QuoteStatus {
 
 function isPlanStatus(value: string): value is PlanStatus {
   return PLAN_STATUSES.some((item) => item.id === value)
-}
-
-function timeOrNull(value: string | null | undefined): string | null {
-  if (!value || !/^\d{2}:\d{2}$/.test(value)) return null
-  return value
 }
 
 function isDocumentKind(value: string): value is DocumentKind {

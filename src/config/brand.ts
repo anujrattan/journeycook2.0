@@ -21,6 +21,10 @@ export type CrmBrand = {
   photo: string
   /** Wide logo with a clear background. It sits on white or a pale tint, at 40 to 56 pixels tall. */
   logo: { src: string; width: number; height: number }
+  /** The square mark at the foot of each itinerary page. */
+  mark: string
+  /** A shared logo with a sister company, offered per itinerary. Null hides the choice. */
+  jointLogo: { src: string; label: string } | null
   colors: {
     /** Main buttons, counts and selected items. Links use a darker mix of it. */
     accent: string
@@ -62,6 +66,8 @@ export const brand: CrmBrand = {
   tagline: 'Every enquiry, itinerary and booking in one place.',
   photo: 'https://images.unsplash.com/photo-1514282401047-d79a71a590e8?auto=format&fit=crop&w=1600&q=80',
   logo: { src: '/assets/logos/JC - No bg.png', width: 801, height: 311 },
+  mark: '/assets/logos/journeycook-mark-256.jpg',
+  jointLogo: { src: '/assets/logos/realtycook-journeycook.png', label: 'RealtyCook and JourneyCook' },
   colors: {
     accent: '#F07A55',
     onAccent: '#251B31',

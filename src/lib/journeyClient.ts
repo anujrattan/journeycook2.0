@@ -1,6 +1,6 @@
 import type { CrmLead } from '../../shared/crm'
 import type { DayDraft, QuoteDraft } from '../../shared/itinerary'
-import type { Journey, JourneyPayment, PartyMember, TravelerPhase, TripStatus } from '../../shared/journey'
+import type { Journey, JourneyPayment, PartyMember, TravelerPhase, TripBrochure, TripStatus } from '../../shared/journey'
 import { DeskConflict, DeskMustChangePassword, DeskSignedOut } from './crmClient'
 
 export type DeskTrip = {
@@ -115,7 +115,7 @@ export async function reviseTripQuote(id: string, expectedUpdatedAt?: string): P
 
 export async function updateTripMeta(
   id: string,
-  patch: { status?: TripStatus; title?: string; destination?: string | null },
+  patch: { status?: TripStatus; title?: string; destination?: string | null; brochure?: TripBrochure },
   expectedUpdatedAt?: string,
 ): Promise<DeskTrip> {
   return updateTrip(id, 'update_trip', patch, expectedUpdatedAt)
@@ -167,6 +167,44 @@ export async function uploadVoucher(id: string, kind: string, file: File, shared
   body.set('file', file)
   const response = await fetch('/api/crm/journey/file', { method: 'POST', body })
   return readTrip(response, 'The file did not save.')
+}
+
+/** Saves a picture or logo for an itinerary and gives back its id. Big photos are made smaller here first. */
+export async function uploadTripImage(leadId: string, file: File, kind: 'photo' | 'logo'): Promise<string> {
+  const body = new FormData()
+  body.set('lead', leadId)
+  body.set('file', await smaller(file, kind))
+  const response = await fetch('/api/crm/journey/image', { method: 'POST', body })
+  const data = (await response.json().catch(() => null)) as { id?: string; error?: string; code?: string } | null
+  if (response.status === 401) throw new DeskSignedOut()
+  if (!response.ok || !data?.id) throw new Error(data?.error ?? 'The picture did not save.')
+  return data.id
+}
+
+async function smaller(file: File, kind: 'photo' | 'logo'): Promise<File> {
+  const image = new Image()
+  image.src = URL.createObjectURL(file)
+  try {
+    await image.decode()
+  } catch {
+    throw new Error('That file did not open as a picture. Use a JPEG, PNG or WebP.')
+  } finally {
+    URL.revokeObjectURL(image.src)
+  }
+  const most = kind === 'logo' ? 900 : 2000
+  // A logo drawn as SVG can report no size of its own.
+  const width = image.naturalWidth || most
+  const height = image.naturalHeight || most
+  const scale = Math.min(1, most / Math.max(width, height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+  // A logo keeps its clear background.
+  const type = kind === 'logo' ? 'image/png' : 'image/jpeg'
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.86))
+  if (!blob) throw new Error('That picture could not be read.')
+  return new File([blob], kind === 'logo' ? 'logo.png' : 'photo.jpg', { type })
 }
 
 export async function toggleDocumentShare(leadId: string, docId: string, shared: boolean): Promise<DeskTrip> {

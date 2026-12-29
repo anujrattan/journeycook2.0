@@ -56,6 +56,9 @@ const asha = client(); r = await asha('POST', '/api/traveler/session', { action:
 r = await asha('GET', '/api/traveler/trips'); is('traveler trip', r.d.trips?.length === 1, r)
 is('traveler greeted by the name on the trip', r.d.trips[0].myProfile?.name === 'Asha Rao', r.d.trips[0].myProfile)
 const act = async (action, more = {}) => { r = await asha('POST', '/api/traveler/trips', { id: lead, action, ...more }); is('traveler ' + action, r.s === 200, r) }
+r = await agent('PATCH', '/api/crm/journey', { id: lead, action: 'save_days', days: [{ title: 'Arrive', photo: 'photo-1553902000-e036b7d05af5', activities: [{ time: '10:00', title: 'Airport pick-up', note: '' }] }] }); is('day photo saved', r.s === 200, r)
+r = await agent('PATCH', '/api/crm/journey', { id: lead, action: 'update_trip', brochure: { cover: 'photo-1537996194471-e657df975ab4', hotels: [{ name: 'Test Inn' }] } }); is('cover saved, title kept', r.s === 200 && r.d.journey?.trip?.title === 'Bali week', r)
+r = await asha('GET', '/api/traveler/trips'); is('traveler gets the chosen photos', r.d.trips[0].brochure.cover === 'photo-1537996194471-e657df975ab4' && r.d.trips[0].days[0].photo === 'photo-1553902000-e036b7d05af5' && r.d.trips[0].days[0].activities[0].time === '10:00', r)
 await act('approve')
 r = await agent('PATCH', '/api/crm/journey', { id: lead, action: 'publish_quote', quote: { title: 'Bali', summary: 'Seven nights', includes: 'Hotels', amount: 210000, validUntil: null, dmcName: 'D', dmcAmount: 150000 } }); is('quote out', r.s === 200, r)
 r = await asha('GET', '/api/traveler/trips'); is('supplier cost hidden from traveler', !JSON.stringify(r.d).includes('150000') && JSON.stringify(r.d).includes('210000'))

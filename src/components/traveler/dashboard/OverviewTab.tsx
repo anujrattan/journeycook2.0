@@ -21,15 +21,15 @@ import type { TravelerTrip } from '../../../../shared/journey'
 import { formatInr, packages, type TravelPackage } from '../../../data/catalog'
 import type { TravelerEnquiry } from '../../../lib/travelerClient'
 import { rupees } from '../../../lib/tripFormat'
+import { tripPhoto } from '../../../lib/tripLook'
 import { interestMessage, whatsappHref } from '../../../lib/whatsapp'
 import { Link } from '../../portal/Link'
 import type { DashboardTab } from '../TravelerShell'
 import type { AttentionItem, AttentionKind } from './attention'
 import {
-  dateRange,
+  tripDates,
   daysUntil,
   downloadTripCalendar,
-  findTripDestination,
   journeySteps,
   nightsBetween,
   relativeTime,
@@ -455,20 +455,19 @@ function Stat({
 }
 
 function NextTripHero({ trip, onOpen, onNotice }: { trip: TravelerTrip; onOpen: () => void; onNotice: (text: string) => void }) {
-  const place = findTripDestination(trip)
+  const photo = tripPhoto(trip, 1400)
   const bucket = tripBucket(trip)
   const days = trip.start ? daysUntil(trip.start) : null
   const nights = nightsBetween(trip.start, trip.end)
-  const range = dateRange(trip.start, trip.end)
   const steps = journeySteps(trip)
   const countdownLabel =
     bucket === 'travelling' ? 'Happening now' : days !== null && days >= 0 ? (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days to go`) : null
 
   return (
     <section aria-labelledby="next-trip-title" className="relative isolate overflow-hidden rounded-[1.75rem] bg-ink text-white">
-      {place ? (
+      {photo ? (
         <img
-          src={sizedImage(place.image, 1400)}
+          src={photo}
           alt=""
           className="absolute inset-0 -z-20 size-full object-cover"
           loading="eager"
@@ -492,7 +491,7 @@ function NextTripHero({ trip, onOpen, onNotice }: { trip: TravelerTrip; onOpen: 
         </h2>
         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/85">
           {trip.destination ? <span>{trip.destination}</span> : null}
-          {range ? <span>{range}</span> : <span>Dates to be confirmed</span>}
+          <span>{tripDates(trip)}</span>
           {nights ? <span>{nights} nights</span> : null}
           {trip.party.length > 0 ? <span>{trip.party.length} {trip.party.length === 1 ? 'traveler' : 'travelers'}</span> : null}
         </p>
@@ -530,12 +529,12 @@ function NextTripHero({ trip, onOpen, onNotice }: { trip: TravelerTrip; onOpen: 
 }
 
 function MiniTripCard({ trip, onOpen }: { trip: TravelerTrip; onOpen: () => void }) {
-  const place = findTripDestination(trip)
+  const photo = tripPhoto(trip, 240)
   const attention = trip.phase === 'awaiting_approval' || trip.phase === 'quote_ready'
   return (
     <button type="button" onClick={onOpen} className={`${panel} ${panelHover} flex w-full cursor-pointer items-center gap-4 p-3 text-left`}>
-      {place ? (
-        <img src={sizedImage(place.image, 240)} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" />
+      {photo ? (
+        <img src={photo} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" />
       ) : (
         <span className="inline-flex size-16 shrink-0 items-center justify-center rounded-xl bg-sand text-accent-dark">
           <PlaneTakeoff className="size-5" aria-hidden />
@@ -543,7 +542,7 @@ function MiniTripCard({ trip, onOpen }: { trip: TravelerTrip; onOpen: () => void
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-display text-xl text-primary">{trip.title}</span>
-        <span className="block truncate text-xs text-secondary">{dateRange(trip.start, trip.end) ?? 'Dates to be confirmed'}</span>
+        <span className="block truncate text-xs text-secondary">{tripDates(trip)}</span>
         <span className="mt-1.5 block">
           {attention ? <StatusPill tone="attention">Needs your approval</StatusPill> : <StatusPill>{journeySteps(trip).find((s) => s.state !== 'done')?.detail ?? 'Confirmed'}</StatusPill>}
         </span>

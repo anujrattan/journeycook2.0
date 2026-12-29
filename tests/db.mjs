@@ -99,13 +99,13 @@ function auth(url, init) {
   for (const k of ['app_metadata', 'user_metadata']) if (b[k]) for (const [n, v] of Object.entries(b[k])) if (v === null) delete u[k][n]; else u[k][n] = v
   return J(pub(u))
 }
-const real = globalThis.fetch
+const real = globalThis.fetch, types = new Map()
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
   if (url.host === 'mock.supabase') {
     if (url.pathname.startsWith('/rest/')) return rest(url, init)
     if (url.pathname.startsWith('/auth/')) return auth(url, init)
-    if (url.pathname.startsWith('/storage/')) { const m = init.method ?? 'GET'; if (url.pathname.endsWith('/bucket')) return J({}); if (m === 'POST' || m === 'PUT') { files.set(url.pathname, await new Response(init.body).arrayBuffer()); return J({}) } if (m === 'DELETE') { files.delete(url.pathname); return J({}) } const f = files.get(url.pathname); return f ? new Response(f) : J({}, 404) }
+    if (url.pathname.startsWith('/storage/')) { const m = init.method ?? 'GET'; if (url.pathname.endsWith('/bucket')) return J({}); if (m === 'POST' || m === 'PUT') { files.set(url.pathname, await new Response(init.body).arrayBuffer()); types.set(url.pathname, new Headers(init.headers).get('content-type')); return J({}) } if (m === 'DELETE') { files.delete(url.pathname); return J({}) } const f = files.get(url.pathname); return f ? new Response(f, { headers: { 'Content-Type': types.get(url.pathname) ?? 'application/octet-stream' } }) : J({}, 404) }
   }
   if (url.host === 'api.resend.com') { mails.push(JSON.parse(init.body)); return J({ id: 'mail' }) }
   if (url.host === 'api.razorpay.com') {

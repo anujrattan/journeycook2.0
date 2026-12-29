@@ -325,7 +325,7 @@ export function DocumentsVaultTab({
                     disabled={busyId === doc.id}
                     aria-label={`Delete ${doc.name}`}
                     onClick={() => void removeDoc(doc)}
-                    className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-primary/12 text-secondary hover:border-accent hover:text-accent-dark disabled:opacity-45"
+                    className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-primary/12 text-secondary hover:border-accent hover:text-accent-dark disabled:opacity-45"
                   >
                     <Trash2 className="size-3.5" aria-hidden />
                   </button>
@@ -383,9 +383,9 @@ function DocumentSlotCard({
 
   if (!doc) {
     return (
-      <div className="flex flex-col justify-between rounded-2xl border border-dashed border-primary/20 bg-background/50 p-5 transition-colors hover:border-navy/40">
-        <div>
-          <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-primary/20 bg-background/50 p-4 transition-colors hover:border-navy/40 sm:flex-col sm:items-stretch sm:p-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:justify-between">
             <h4 className="text-sm font-semibold text-primary">{label}</h4>
             {required ? (
               <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-semibold tracking-wide text-accent-dark uppercase">
@@ -398,10 +398,11 @@ function DocumentSlotCard({
         <button
           type="button"
           onClick={onUpload}
-          className="mt-5 inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-primary/15 bg-white px-4 text-xs font-semibold text-primary transition-colors hover:border-navy hover:text-navy"
+          aria-label={`Upload ${label}, image or PDF`}
+          className="inline-flex min-h-11 shrink-0 cursor-pointer sm:mt-5 sm:w-full items-center justify-center gap-2 rounded-full border border-primary/15 bg-white px-4 text-xs font-semibold text-primary transition-colors hover:border-navy hover:text-navy"
         >
           <Upload className="size-3.5" aria-hidden />
-          Upload image or PDF
+          Upload<span className="hidden sm:inline"> image or PDF</span>
         </button>
       </div>
     )
@@ -476,7 +477,7 @@ function DocumentSlotCard({
             disabled={busy}
             aria-label={`Delete ${label}`}
             onClick={onDelete}
-            className="ml-auto inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-primary/12 text-secondary hover:border-accent hover:text-accent-dark disabled:opacity-45"
+            className="ml-auto inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-primary/12 text-secondary hover:border-accent hover:text-accent-dark disabled:opacity-45"
           >
             <Trash2 className="size-3.5" aria-hidden />
           </button>
@@ -594,14 +595,14 @@ function DocumentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-4 backdrop-blur-xs sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-xs sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={state.mode === 'edit' ? 'Edit document details' : state.replace ? 'Replace document' : 'Upload document'}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-[1.75rem] bg-white p-6 shadow-[0_24px_70px_rgba(11,20,38,0.22)] sm:p-7"
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[1.75rem] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_24px_70px_rgba(11,20,38,0.22)] sm:rounded-[1.75rem] sm:p-7"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -621,7 +622,7 @@ function DocumentModal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-background hover:text-primary"
+            className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-background hover:text-primary"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -785,7 +786,7 @@ function DocumentPreviewModal({ doc, onClose }: { doc: CustomerDocument; onClose
               type="button"
               onClick={onClose}
               aria-label="Close preview"
-              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-background hover:text-primary"
+              className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-secondary hover:bg-background hover:text-primary"
             >
               <X className="size-4" aria-hidden />
             </button>

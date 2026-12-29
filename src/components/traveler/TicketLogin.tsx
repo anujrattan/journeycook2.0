@@ -9,7 +9,7 @@ import { FlightGlobe } from './FlightGlobe'
 import { HomeMap, TravelTicket } from './TravelTicket'
 
 /** A ticket with the form on it, beside a globe of routes. On phones the globe sits above the ticket. */
-export function TicketLayout({ children }: { children: ReactNode }) {
+export function TicketLayout({ children, back = { href: '/', label: 'Back to website' } }: { children: ReactNode; back?: { href: string; label: string } }) {
   return (
     <div className="desk min-h-dvh" style={BRAND_THEME}>
       <link rel="stylesheet" href={brand.fonts.href} />
@@ -17,9 +17,9 @@ export function TicketLayout({ children }: { children: ReactNode }) {
         <div className="relative -mt-7 flex flex-1 flex-col items-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mt-0 lg:justify-center lg:px-8 lg:py-2">
           <HomeMap />
           <TravelTicket>{children}</TravelTicket>
-          <Link href="/" className="crm-in relative mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-crm-soft underline-offset-4 hover:text-crm-ink hover:underline lg:mt-3">
+          <Link href={back.href} className="crm-in relative mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-crm-soft underline-offset-4 hover:text-crm-ink hover:underline lg:mt-3">
             <ArrowLeft className="size-4" aria-hidden />
-            Back to website
+            {back.label}
           </Link>
         </div>
         <div className="relative order-first h-[clamp(9rem,28dvh,17rem)] shrink-0 overflow-hidden rounded-b-3xl bg-crm-deep text-white lg:order-none lg:h-auto lg:rounded-[1.75rem]">

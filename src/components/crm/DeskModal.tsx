@@ -14,7 +14,7 @@ type DialogProps = {
 }
 
 /** The browser's own dialog: it keeps focus inside, blocks the page behind, and gives focus back on close. */
-function Dialog({ title, subtitle, onClose, children, footer, className }: DialogProps & { className: string }) {
+function Dialog({ title, subtitle, onClose, children, footer, className, body = 'overflow-y-auto overscroll-contain px-6 pt-1 pb-6' }: DialogProps & { className: string; body?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -65,7 +65,7 @@ function Dialog({ title, subtitle, onClose, children, footer, className }: Dialo
           <X className="size-5" aria-hidden />
         </IconButton>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-6">{children}</div>
+      <div className={cx('min-h-0 flex-1', body)}>{children}</div>
       {footer ? <footer className="border-t border-crm-line bg-crm-panel px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</footer> : null}
     </dialog>
   )
@@ -77,6 +77,11 @@ export function Drawer(props: DialogProps) {
 
 export function Modal(props: DialogProps) {
   return <Dialog {...props} className="crm-modal m-auto max-h-[calc(100dvh-2rem)]! w-[calc(100%-2rem)] max-w-md! rounded-[1.25rem]" />
+}
+
+/** Nearly the whole screen, for reading a page inside it. The content scrolls itself. */
+export function Sheet(props: DialogProps) {
+  return <Dialog {...props} body="flex flex-col" className="crm-modal m-auto h-dvh max-h-none! w-full max-w-none! sm:h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] sm:max-w-[76rem]! sm:rounded-[1.25rem]" />
 }
 
 export function ConfirmDialog({

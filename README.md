@@ -76,6 +76,8 @@ Keep these on the server. Hiding a button is not enough.
 
 **Itinerary.** It can be edited until the customer approves it. To change it after that, reopen it, which asks for approval again.
 
+**How the itinerary looks.** `src/lib/itineraryHtml.ts` builds the one page used for the CRM preview, the customer's full itinerary and the PDF: fixed A4 pages on paper, one long scroll on a phone. Destination colours and photos are in `src/data/tripLooks.ts`, and `src/lib/tripLook.ts` picks a photo for each day. The desk's choices (cover, ivory or midnight pages, customer logo, joint logo, hotels, lists) are the trip's `brochure` in `shared/journey.ts`. Uploaded logos and photos go to `trip-images/` in the storage bucket and are served by `/api/trip-image`, without a sign-in, so never put documents there.
+
 **Enquiries.** Each has a number (`ENQ-…`), a type (Individual, Group, Group tour) and a source. The website fills in the source from the ad or referrer. Staff pick "How did they find us?" for leads they type in.
 
 **Deleting.** Deleting hides a record, and an admin can restore it from Settings. Finished records are archived by the rules set there.

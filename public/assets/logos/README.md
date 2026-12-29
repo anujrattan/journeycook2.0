@@ -31,6 +31,7 @@ so the navbar, footer, and accent colors can be updated to match.
 | File | Where |
 |------|-------|
 | `JC - No bg.png` | Full logo, top left of every page and in the footer. Always shown in its own colours. |
+| `realtycook-journeycook.png` | Joint logo, offered on itineraries. |
 | `journeycook-mark.jpg` | Round JC mark, original 640px. |
 | `journeycook-mark-256.jpg` | Round JC mark for UI accents (sticky CTA, enquiry page, comparison table, footer). |
 | `/favicon.svg`, `/favicon-48.png`, `/apple-touch-icon.png` | Generated from the round JC mark. |

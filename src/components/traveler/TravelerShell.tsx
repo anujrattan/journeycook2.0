@@ -82,8 +82,8 @@ export function TravelerShell({
   const items: NavItem[] = [
     { id: 'overview', label: 'Overview', shortLabel: 'Home', icon: Home, badge: counts.actions, highlight: counts.actions > 0 },
     { id: 'trips', label: 'My trips', shortLabel: 'Trips', icon: PlaneTakeoff, badge: counts.trips },
-    { id: 'enquiries', label: 'Enquiries', shortLabel: 'Enquiries', icon: FileText, badge: counts.enquiries, hideMobile: true },
-    { id: 'saved', label: 'Saved & compare', shortLabel: 'Saved', icon: Bookmark, badge: counts.saved },
+    { id: 'enquiries', label: 'Enquiries', shortLabel: 'Enquiries', icon: FileText, badge: counts.enquiries },
+    { id: 'saved', label: 'Saved & compare', shortLabel: 'Saved', icon: Bookmark, badge: counts.saved, hideMobile: true },
     { id: 'documents', label: 'Documents', shortLabel: 'Docs', icon: FolderLock, badge: counts.documents },
     { id: 'travelers', label: 'Travelers', shortLabel: 'Travelers', icon: Users, badge: counts.travelers, hideMobile: true },
     { id: 'profile', label: 'Profile', shortLabel: 'Profile', icon: UserRound },
@@ -201,7 +201,7 @@ export function TravelerShell({
               aria-expanded={menuOpen}
               aria-label={`Account menu, ${name}`}
               onClick={() => setMenuOpen((value) => !value)}
-              className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 transition-colors hover:bg-white/80"
+              className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 transition-colors hover:bg-white/80"
             >
               <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">
                 {avatarText}
@@ -221,12 +221,12 @@ export function TravelerShell({
                     type="button"
                     onClick={() => {
                       setMenuOpen(false)
-                      onTab('enquiries')
+                      onTab('saved')
                     }}
-                    className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background lg:hidden"
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background lg:hidden"
                   >
-                    <FileText className="size-4 text-secondary" aria-hidden />
-                    Enquiries
+                    <Bookmark className="size-4 text-secondary" aria-hidden />
+                    Saved & compare
                   </button>
                   <button
                     type="button"
@@ -234,7 +234,7 @@ export function TravelerShell({
                       setMenuOpen(false)
                       onTab('documents')
                     }}
-                    className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background"
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background"
                   >
                     <FolderLock className="size-4 text-secondary" aria-hidden />
                     Document vault
@@ -245,7 +245,7 @@ export function TravelerShell({
                       setMenuOpen(false)
                       onTab('travelers')
                     }}
-                    className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background"
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background"
                   >
                     <Users className="size-4 text-secondary" aria-hidden />
                     Saved travelers
@@ -256,7 +256,7 @@ export function TravelerShell({
                       setMenuOpen(false)
                       onTab('profile')
                     }}
-                    className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background"
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-primary hover:bg-background"
                   >
                     <UserRound className="size-4 text-secondary" aria-hidden />
                     Profile & preferences
@@ -264,7 +264,7 @@ export function TravelerShell({
                   <Link
                     href="/enquire"
                     onClick={() => setMenuOpen(false)}
-                    className="flex min-h-10 items-center gap-2.5 rounded-xl px-3.5 text-sm font-medium text-primary hover:bg-background lg:hidden"
+                    className="flex min-h-11 items-center gap-2.5 rounded-xl px-3.5 text-sm font-medium text-primary hover:bg-background lg:hidden"
                   >
                     <Plus className="size-4 text-secondary" aria-hidden />
                     Plan a new trip
@@ -272,7 +272,7 @@ export function TravelerShell({
                   <Link
                     href="/"
                     onClick={() => setMenuOpen(false)}
-                    className="flex min-h-10 items-center gap-2.5 rounded-xl px-3.5 text-sm font-medium text-primary hover:bg-background"
+                    className="flex min-h-11 items-center gap-2.5 rounded-xl px-3.5 text-sm font-medium text-primary hover:bg-background"
                   >
                     <ExternalLink className="size-4 text-secondary" aria-hidden />
                     Explore website
@@ -283,7 +283,7 @@ export function TravelerShell({
                       setMenuOpen(false)
                       onSignOut()
                     }}
-                    className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-accent-dark hover:bg-background"
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm font-medium text-accent-dark hover:bg-background"
                   >
                     <LogOut className="size-4" aria-hidden />
                     Sign out

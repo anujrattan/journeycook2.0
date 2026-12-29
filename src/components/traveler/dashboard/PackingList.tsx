@@ -100,7 +100,7 @@ export function PackingList({ tripId }: { tripId: string }) {
               type="button"
               aria-label={`Remove ${item.label}`}
               onClick={() => setItems((current) => current.filter((row) => row.id !== item.id))}
-              className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-secondary opacity-100 transition-opacity hover:bg-background hover:text-accent-dark sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+              className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-secondary opacity-100 transition-opacity hover:bg-background hover:text-accent-dark sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
             >
               <X className="size-4" aria-hidden />
             </button>
@@ -141,7 +141,7 @@ export function PackingList({ tripId }: { tripId: string }) {
             setConfirmReset(false)
           }}
           onBlur={() => setConfirmReset(false)}
-          className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full px-2 font-semibold hover:bg-background ${confirmReset ? 'text-accent-dark' : 'text-navy'}`}
+          className={`inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full px-2 font-semibold hover:bg-background ${confirmReset ? 'text-accent-dark' : 'text-navy'}`}
         >
           <RotateCcw className="size-3.5" aria-hidden />
           {confirmReset ? 'Click again to reset' : 'Reset list'}

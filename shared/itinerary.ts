@@ -1,5 +1,6 @@
 import { paidTotal } from './finance'
 import {
+  cleanBrochure,
   cleanDay,
   cleanMember,
   cleanPayment,
@@ -20,6 +21,11 @@ export type DayDraft = {
   id?: string
   title: string
   activities: ActivityDraft[]
+  photo?: string | null
+  intro?: string
+  stay?: string
+  meals?: string
+  tip?: string
 }
 
 export type ActivityDraft = {
@@ -276,7 +282,7 @@ export function reviseQuote(journey: Journey): { journey: Journey } | { error: s
 /** Update top-level trip metadata (status, title, destination) without resetting dates or payments. */
 export function updateTripDetails(
   journey: Journey,
-  patch: { status?: string; title?: string; destination?: string | null },
+  patch: { status?: string; title?: string; destination?: string | null; brochure?: unknown },
 ): { journey: Journey } | { error: string } {
   if (!journey.trip) return { error: 'Open a trip before updating it.' }
   const allowedStatuses = new Set(['preparing', 'ready', 'traveling', 'completed', 'cancelled'])
@@ -294,6 +300,7 @@ export function updateTripDetails(
         status: nextStatus as Journey['trip'] extends infer T ? (T extends { status: infer S } ? S : never) : never,
         title: nextTitle,
         destination: nextDestination,
+        brochure: patch.brochure === undefined ? journey.trip.brochure : cleanBrochure(patch.brochure),
       },
     },
   }
@@ -389,7 +396,7 @@ function quoteLocked(journey: Journey): string | null {
 }
 
 function blankDay(number: number): JourneyDay {
-  return cleanDay({ id: crypto.randomUUID(), title: `Day ${number}`, date: null, detail: '', activities: [] })
+  return cleanDay({ id: crypto.randomUUID(), title: `Day ${number}`, date: null, detail: '', activities: [], photo: null, intro: '', stay: '', meals: '', tip: '' })
 }
 
 function dayFromDraft(draft: DayDraft, previous: JourneyDay | undefined, index: number): JourneyDay {
@@ -405,10 +412,15 @@ function dayFromDraft(draft: DayDraft, previous: JourneyDay | undefined, index: 
     date: previous?.date ?? null,
     detail: '',
     activities,
+    photo: draft.photo ?? null,
+    intro: draft.intro ?? '',
+    stay: draft.stay ?? '',
+    meals: draft.meals ?? '',
+    tip: draft.tip ?? '',
   })
 }
 
-function shiftDate(start: string, days: number): string {
+export function shiftDate(start: string, days: number): string {
   const [year, month, day] = start.split('-').map(Number)
   const date = new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1))
   date.setUTCDate(date.getUTCDate() + days)

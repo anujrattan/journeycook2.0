@@ -315,9 +315,10 @@ function applyDeskAction(
       status: typeof body.status === 'string' ? body.status : undefined,
       title: typeof body.title === 'string' ? body.title : undefined,
       destination: body.destination === null ? null : typeof body.destination === 'string' ? body.destination : undefined,
+      brochure: body.brochure,
     })
     if ('error' in updated) return updated
-    return { journey: updated.journey, note: 'Trip details updated' }
+    return { journey: updated.journey, note: body.brochure === undefined ? 'Trip details updated' : 'Itinerary design updated' }
   }
   if (action === 'save_party') {
     const members = readParty(body.party)
@@ -362,6 +363,11 @@ function readDays(value: unknown): DayDraft[] | null {
       id: typeof raw.id === 'string' ? raw.id : undefined,
       title: typeof raw.title === 'string' ? raw.title : '',
       activities: Array.isArray(raw.activities) ? raw.activities.map(readActivityDraft) : [],
+      photo: typeof raw.photo === 'string' ? raw.photo : null,
+      intro: typeof raw.intro === 'string' ? raw.intro : '',
+      stay: typeof raw.stay === 'string' ? raw.stay : '',
+      meals: typeof raw.meals === 'string' ? raw.meals : '',
+      tip: typeof raw.tip === 'string' ? raw.tip : '',
     }
   })
 }

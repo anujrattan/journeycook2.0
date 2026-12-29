@@ -1,11 +1,13 @@
 import { motion } from 'framer-motion'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Copy, FileText, Lock, MessageCircle, Pencil, Plus, Printer, RotateCcw, Send, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, ChevronDown, Copy, Eye, FileText, ImageOff, Lock, MessageCircle, Palette, Pencil, Plus, Printer, RotateCcw, Send, Trash2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { DeskContact } from '../../../shared/contacts'
 import type { CrmLead } from '../../../shared/crm'
 import type { DayDraft, QuoteDraft } from '../../../shared/itinerary'
-import { bookingsShared, TRIP_STATUSES, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripStatus } from '../../../shared/journey'
+import { bookingsShared, cleanTime, TRIP_STATUSES, type Journey, type JourneyDay, type JourneyPayment, type PartyMember, type TripBrochure, type TripStatus } from '../../../shared/journey'
 import { brand } from '../../config/brand'
+import { HOUSE_LOOK } from '../../data/tripLooks'
+import { useBusiness } from '../../lib/business'
 import { DeskConflict, DeskMustChangePassword, DeskSignedOut, markMessagesRead } from '../../lib/crmClient'
 import { ago, currencySymbol, cx, formatDay, formatStamp, fullName, hueAt, money, whatsappHref, type Tone } from '../../lib/crmFormat'
 import {
@@ -23,15 +25,21 @@ import {
   sendDeskTripMessage,
   toggleDocumentShare,
   updateTripMeta,
+  uploadTripImage,
   uploadVoucher,
   type DeskTrip,
 } from '../../lib/journeyClient'
 import { say } from '../../lib/deskToast'
 import { fetchFinance, type Finance } from '../../lib/financeClient'
+import { previewTrip } from '../../lib/itineraryHtml'
+import { coverFor, dayPhotos, looksFor, photoUrl, type DayPhoto } from '../../lib/tripLook'
 import { openTripPrintView } from '../../lib/tripPrint'
 import { daysFromTemplate, listTripTemplates } from '../../lib/tripTemplates'
+import { BrochureDrawer } from './BrochureDrawer'
 import { ConfirmDialog, Modal } from './DeskModal'
+import { ItineraryPreview } from './ItineraryPreview'
 import { PayLinks } from './PayLinks'
+import { PhotoPicker } from './PhotoPicker'
 import { TripDocuments } from './TripDocuments'
 import { TripInvoices } from './TripInvoices'
 import { TripPartyPanel } from './TripPartyPanel'
@@ -39,11 +47,13 @@ import { TripPaymentsPanel } from './TripPaymentsPanel'
 import { Badge, Button, ButtonLink, EmptyState, Fact, Field, Highlight, IconButton, Input, Notice, Panel, PanelHead, Select, Skeleton, Textarea } from './ui'
 
 type EditorActivity = { id: string; time: string; title: string; note: string }
-type EditorDay = { id: string; title: string; activities: EditorActivity[] }
+type EditorDay = { id: string; title: string; photo: string | null; intro: string; stay: string; meals: string; tip: string; activities: EditorActivity[] }
 type Step = 'itinerary' | 'quote' | 'dates' | 'documents'
 
 const MAX_DAYS = 21
 const MAX_ACTIVITIES = 16
+/** Saves that do not touch the days, quote, travelers or payments. Whatever else is half written on the page stays. */
+const KEEPS_EDITS = ['file', 'trip', 'message']
 const STEPS: { id: Step; label: string }[] = [
   { id: 'itinerary', label: 'Itinerary' },
   { id: 'quote', label: 'Quote' },
@@ -90,6 +100,11 @@ export function TripDesk({
   const [sending, setSending] = useState<'itinerary' | 'quote' | null>(null)
   const [revising, setRevising] = useState<'itinerary' | 'quote' | null>(null)
   const [editingTrip, setEditingTrip] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const [designing, setDesigning] = useState(false)
+  /** Pictures added since the page opened. */
+  const [added, setAdded] = useState<string[]>([])
+  const business = useBusiness()
   const [linkCopied, setLinkCopied] = useState(false)
   const [replyText, setReplyText] = useState('')
   const [finance, setFinance] = useState<Finance | null>(null)
@@ -176,8 +191,7 @@ export function TripDesk({
       const result = await work()
       setJourney(result.journey)
       setLead(result.lead)
-      // Files are saved on their own, so whatever else is half written on the page stays.
-      if (key !== 'file') {
+      if (!KEEPS_EDITS.includes(key)) {
         setDays(result.journey.days.map(toEditor))
         setQuote(quoteFrom(result.journey))
         setParty(result.journey.party)
@@ -258,6 +272,19 @@ export function TripDesk({
   const customer = fullName(lead)
   const reached = STEPS.findIndex((item) => item.id === currentStep(journey))
   const margin = quote.amount !== null && quote.dmcAmount !== null ? quote.amount - quote.dmcAmount : null
+  const locked = daysLocked(journey)
+  const withTraveler = journey.plan.status === 'proposed'
+  // The customer's own copy, with the days as they stand in the editor.
+  const shown = previewTrip(leadId, journey, locked ? null : days.map(toDraft))
+  const looks = looksFor(shown)
+  const cover = coverFor(shown)
+  const own = [...new Set([...added, trip.brochure.cover, ...trip.brochure.hotels.map((hotel) => hotel.photo), ...(locked ? journey.days : days).map((day) => day.photo)])].filter((id): id is string => id?.startsWith('own-') ?? false)
+  const addPicture = async (file: File, kind: 'photo' | 'logo') => {
+    const id = await uploadTripImage(leadId, file, kind)
+    if (kind === 'photo') setAdded((current) => [...current, id])
+    return id
+  }
+  const canPreview = locked ? journey.days.length > 0 : days.length > 0
   const waMessage = `Hi ${lead.firstName || customer}, here is an update on your ${brand.name} trip: ${trip.title}.`
   const whatsapp = lead.phone ? whatsappHref(lead.phone, waMessage) : null
 
@@ -288,10 +315,16 @@ export function TripDesk({
               WhatsApp
             </ButtonLink>
           ) : null}
+          {canPreview ? (
+            <Button disabled={pending !== null} onClick={() => setPreviewing(true)}>
+              <Eye className="size-4" aria-hidden />
+              Preview
+            </Button>
+          ) : null}
           <Button
             disabled={pending !== null}
             onClick={() => {
-              if (!openTripPrintView(lead, journey)) {
+              if (!openTripPrintView(lead, journey, business)) {
                 setError('Allow pop-ups to open the printable PDF view.')
               }
             }}
@@ -365,8 +398,29 @@ export function TripDesk({
           </Notice>
         ) : null}
 
+        {step === 'itinerary' && canPreview ? (
+          <Panel aria-label="How the itinerary looks" className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:px-5">
+            <img src={photoUrl(cover.id, 360)} alt="" className="h-16 w-24 shrink-0 rounded-xl bg-crm-sunken object-cover" />
+            <div className="min-w-0 flex-1 basis-40">
+              <p className="flex items-center gap-2 text-[15px] font-semibold">
+                <span className="size-3 shrink-0 rounded-full" style={{ background: (looks[0] ?? HOUSE_LOOK).accent }} aria-hidden />
+                {looks[0] ? `${looks[0].name} theme` : 'House theme'}
+              </p>
+              <p className="mt-0.5 text-[13px] text-crm-soft">
+                {[trip.brochure.style === 'dark' ? 'Midnight pages' : 'Ivory pages', trip.brochure.clientLogo ? 'customer logo' : '', trip.brochure.joint ? 'joint logo' : '', trip.brochure.hotels.length ? `${trip.brochure.hotels.length} ${trip.brochure.hotels.length === 1 ? 'hotel' : 'hotels'}` : ''].filter(Boolean).join(', ')}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button busy={pending === 'trip'} disabled={pending !== null} onClick={() => setDesigning(true)}>
+                <Palette className="size-4" aria-hidden />
+                Edit design
+              </Button>
+            </div>
+          </Panel>
+        ) : null}
+
         {step === 'itinerary' ? (
-          daysLocked(journey) ? (
+          locked ? (
             <Panel>
               <PanelHead title="Itinerary" hint={`Approved by ${customer}. Reopen it to change the days.`}>
                 <div className="flex items-center gap-2">
@@ -387,7 +441,11 @@ export function TripDesk({
               days={days}
               dirty={daysDirty}
               pending={pending}
-              withTraveler={journey.plan.status === 'proposed' ? customer : null}
+              photos={dayPhotos({ ...shown, days })}
+              looks={looks.map((look) => look.name)}
+              own={own}
+              onPicture={(file) => addPicture(file, 'photo')}
+              withTraveler={withTraveler ? customer : null}
               onDays={setDays}
               onSave={() =>
                 void run(
@@ -397,6 +455,7 @@ export function TripDesk({
                 )
               }
               onSend={() => setSending('itinerary')}
+              onPreview={() => setPreviewing(true)}
             />
           )
         ) : null}
@@ -667,6 +726,53 @@ export function TripDesk({
         </Panel>
       </div>
 
+      {previewing ? (
+        <ItineraryPreview
+          trip={lead.booking?.finance ? shown : { ...shown, total: null, payments: [] }}
+          customer={customer}
+          state={
+            daysDirty
+              ? `Includes your unsaved changes. ${customer} has not seen them.`
+              : locked
+                ? `Approved. This is what ${customer} has.`
+                : withTraveler
+                  ? `With ${customer} for approval. This is what they see.`
+                  : `Saved. ${customer} has not seen this version.`
+          }
+          onSend={
+            locked || withTraveler
+              ? undefined
+              : () => {
+                  setPreviewing(false)
+                  setSending('itinerary')
+                }
+          }
+          onClose={() => setPreviewing(false)}
+        />
+      ) : null}
+
+      {designing ? (
+        <BrochureDrawer
+          value={trip.brochure}
+          looks={looks.map((look) => look.name)}
+          autoCover={coverFor({ ...shown, brochure: { ...shown.brochure, cover: null } })}
+          own={own}
+          defaultPhone={business.phone}
+          dated={trip.start !== null}
+          busy={pending === 'trip'}
+          onUpload={addPicture}
+          onSave={(next: TripBrochure, preview) => {
+            const after = () => {
+              setDesigning(false)
+              if (preview) setPreviewing(true)
+            }
+            if (JSON.stringify(next) === JSON.stringify(trip.brochure)) after()
+            else void run('trip', () => updateTripMeta(leadId, { brochure: next }, lead.updatedAt), 'Itinerary design saved.').then((ok) => (ok ? after() : setDesigning(false)))
+          }}
+          onClose={() => setDesigning(false)}
+        />
+      ) : null}
+
       {editingTrip ? (
         <EditTripModal
           trip={trip}
@@ -707,6 +813,21 @@ export function TripDesk({
             <>
               An email goes to <span className="font-semibold break-all text-crm-ink">{trip.contactEmail}</span> with a link to read and approve it.
               {sending === 'itinerary' ? ' You can keep editing the days until they approve it.' : quote.amount ? ` The price is ${money(quote.amount)}.` : ''}
+              {sending === 'itinerary' ? (
+                <span className="mt-2 block">
+                  <Button
+                    variant="ghost"
+                    className="-ml-3"
+                    onClick={() => {
+                      setSending(null)
+                      setPreviewing(true)
+                    }}
+                  >
+                    <Eye className="size-4" aria-hidden />
+                    Preview it first
+                  </Button>
+                </span>
+              ) : null}
             </>
           }
           action="Send"
@@ -727,14 +848,24 @@ export function TripDesk({
 
 function ItineraryEditor({
   days,
+  photos,
+  looks,
+  own,
+  onPicture,
   dirty,
   pending,
   withTraveler,
   onDays,
   onSave,
   onSend,
+  onPreview,
 }: {
   days: EditorDay[]
+  /** The photo each day shows now, chosen or automatic. */
+  photos: (DayPhoto | null)[]
+  looks: string[]
+  own: string[]
+  onPicture: (file: File) => Promise<string>
   dirty: boolean
   pending: string | null
   /** The traveler's name while the itinerary waits for their approval. */
@@ -742,7 +873,9 @@ function ItineraryEditor({
   onDays: (next: (current: EditorDay[]) => EditorDay[]) => void
   onSave: () => void
   onSend: () => void
+  onPreview: () => void
 }) {
+  const [picking, setPicking] = useState<string | null>(null)
   const [count, setCount] = useState('5')
   const [templateSlug, setTemplateSlug] = useState('')
   const [confirmTemplate, setConfirmTemplate] = useState(false)
@@ -795,6 +928,7 @@ function ItineraryEditor({
     )
   }
 
+  const picked = days.find((day) => day.id === picking)
   const patchDay = (id: string, change: (day: EditorDay) => EditorDay) => onDays((current) => current.map((day) => (day.id === id ? change(day) : day)))
   const patchActivity = (dayId: string, id: string, patch: Partial<EditorActivity>) =>
     patchDay(dayId, (day) => ({ ...day, activities: day.activities.map((activity) => (activity.id === id ? { ...activity, ...patch } : activity)) }))
@@ -823,6 +957,11 @@ function ItineraryEditor({
           <span className="font-semibold">With {withTraveler} for approval.</span> Saved changes reach their dashboard straight away.
         </Notice>
       ) : null}
+      <datalist id="activity-times">
+        {['07:00–09:00', 'After breakfast', 'Morning', 'After lunch', 'Afternoon', 'Evening', 'After dinner', 'Night', 'En route', 'Midnight'].map((time) => (
+          <option key={time} value={time} />
+        ))}
+      </datalist>
       {days.map((day, index) => (
         <motion.div key={day.id} layout="position" transition={{ type: 'spring', stiffness: 420, damping: 38 }}>
         <Panel aria-label={`Day ${index + 1}`}>
@@ -851,13 +990,16 @@ function ItineraryEditor({
           <div className="px-4 py-3 sm:px-5">
             <ul className="grid gap-3">
               {day.activities.map((activity, position) => (
-                <li key={activity.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-b border-crm-line pb-3 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_auto] sm:border-b-0 sm:pb-0">
+                <li key={activity.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-b border-crm-line pb-3 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_auto] sm:border-b-0 sm:pb-0">
                   <Input
                     quiet
-                    type="time"
+                    list="activity-times"
+                    maxLength={28}
+                    placeholder="Time"
                     aria-label={`Day ${index + 1}, activity ${position + 1} time`}
                     value={activity.time}
                     onChange={(event) => patchActivity(day.id, activity.id, { time: event.target.value })}
+                    onBlur={(event) => patchActivity(day.id, activity.id, { time: cleanTime(event.target.value) ?? '' })}
                   />
                   <Input
                     quiet
@@ -885,15 +1027,34 @@ function ItineraryEditor({
                 </li>
               ))}
             </ul>
+            <div className={cx('-mx-3 flex flex-wrap items-center justify-between gap-x-2', day.activities.length > 0 && 'mt-2')}>
             <Button
               variant="ghost"
-              className={cx('-ml-3', day.activities.length > 0 && 'mt-2')}
               disabled={day.activities.length >= MAX_ACTIVITIES}
               onClick={() => patchDay(day.id, (item) => ({ ...item, activities: [...item.activities, { id: crypto.randomUUID(), time: '', title: '', note: '' }] }))}
             >
               <Plus className="size-4" aria-hidden />
               Add activity
             </Button>
+            <Button variant="ghost" aria-label={`Photo for day ${index + 1}: ${photos[index] ? photos[index].photo.place || 'your own picture' : 'none'}. Change`} onClick={() => setPicking(day.id)}>
+              {photos[index] ? <img src={photoUrl(photos[index].photo.id, 120)} alt="" className="h-7 w-10 rounded-md object-cover" /> : <ImageOff className="size-4" aria-hidden />}
+              <span className="max-w-52 truncate">{photos[index] ? photos[index].photo.place || 'Your picture' : day.photo === 'none' ? 'No photo' : 'Add a photo'}</span>
+            </Button>
+            </div>
+            <div className="mt-2 grid gap-3 border-t border-crm-line pt-4 sm:grid-cols-2">
+              <Input quiet aria-label={`Day ${index + 1} overnight stay`} placeholder="Overnight in…" maxLength={120} value={day.stay} onChange={(event) => patchDay(day.id, (item) => ({ ...item, stay: event.target.value }))} />
+              <Input quiet aria-label={`Day ${index + 1} meals`} placeholder="Meals: breakfast, dinner…" maxLength={120} value={day.meals} onChange={(event) => patchDay(day.id, (item) => ({ ...item, meals: event.target.value }))} />
+            </div>
+            <details className="group mt-2" open={Boolean(day.intro || day.tip)}>
+              <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-crm-soft hover:text-crm-ink sm:min-h-9">
+                <ChevronDown className="size-4 -rotate-90 transition-transform duration-200 group-open:rotate-0" aria-hidden />
+                Introduction and note for the day
+              </summary>
+              <div className="mt-1 grid gap-3 sm:grid-cols-2">
+                <Textarea aria-label={`Day ${index + 1} introduction`} placeholder="A few lines about the day" rows={3} maxLength={800} value={day.intro} onChange={(event) => patchDay(day.id, (item) => ({ ...item, intro: event.target.value }))} />
+                <Textarea aria-label={`Day ${index + 1} note`} placeholder="Please note: tickets, dress code, what costs extra" rows={3} maxLength={600} value={day.tip} onChange={(event) => patchDay(day.id, (item) => ({ ...item, tip: event.target.value }))} />
+              </div>
+            </details>
           </div>
         </Panel>
         </motion.div>
@@ -932,7 +1093,27 @@ function ItineraryEditor({
           onConfirm={applySelectedTemplate}
         />
       ) : null}
+      {picked ? (
+        <PhotoPicker
+          title={`Photo for day ${days.indexOf(picked) + 1}`}
+          value={picked.photo}
+          looks={looks}
+          auto="Matched to the places you name"
+          own={own}
+          onUpload={onPicture}
+          allowNone
+          onPick={(photo) => {
+            patchDay(picked.id, (day) => ({ ...day, photo }))
+            setPicking(null)
+          }}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
       <SaveBar dirty={dirty}>
+        <Button onClick={onPreview} aria-label="Preview" title="Preview">
+          <Eye className="size-4" aria-hidden />
+          <span className="hidden sm:inline">Preview</span>
+        </Button>
         {withTraveler ? (
           <Button variant="primary" busy={pending === 'days'} disabled={pending !== null || !dirty} onClick={onSave}>
             Save changes
@@ -991,7 +1172,7 @@ function DayList({ days }: { days: JourneyDay[] }) {
             ) : (
               <ul className="mt-2 grid gap-2">
                 {day.activities.map((activity) => (
-                  <li key={activity.id} className="grid grid-cols-[3.5rem_minmax(0,1fr)] text-sm">
+                  <li key={activity.id} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 text-sm">
                     <span className="font-medium text-crm-accent-strong tabular-nums">{activity.time ?? ''}</span>
                     <span>
                       {activity.title}
@@ -1001,6 +1182,8 @@ function DayList({ days }: { days: JourneyDay[] }) {
                 ))}
               </ul>
             )}
+            {day.stay || day.meals ? <p className="mt-3 text-[13px] text-crm-soft">{[day.stay ? `Overnight: ${day.stay}` : '', day.meals ? `Meals: ${day.meals}` : ''].filter(Boolean).join('. ')}</p> : null}
+            {day.tip ? <p className="mt-1 text-[13px] text-crm-soft">Note: {day.tip}</p> : null}
           </div>
         </li>
       ))}
@@ -1010,7 +1193,7 @@ function DayList({ days }: { days: JourneyDay[] }) {
 
 function DatesForm({ journey, pending, onSave }: { journey: Journey; pending: boolean; onSave: (start: string) => void }) {
   const trip = journey.trip!
-  const [start, setStart] = useState(trip.start ?? '')
+  const [start, setStart] = useState(trip.start ?? trip.brochure.startsOn ?? '')
   return (
     <Panel>
       <PanelHead
@@ -1196,6 +1379,11 @@ function toEditor(day: JourneyDay): EditorDay {
   return {
     id: day.id,
     title: day.title,
+    photo: day.photo,
+    intro: day.intro,
+    stay: day.stay,
+    meals: day.meals,
+    tip: day.tip,
     activities: day.activities.map((activity) => ({ id: activity.id, time: activity.time ?? '', title: activity.title, note: activity.note })),
   }
 }
@@ -1205,5 +1393,5 @@ function toDraft(day: EditorDay): DayDraft {
 }
 
 function blankDay(index: number): EditorDay {
-  return { id: crypto.randomUUID(), title: `Day ${index + 1}`, activities: [] }
+  return { id: crypto.randomUUID(), title: `Day ${index + 1}`, photo: null, intro: '', stay: '', meals: '', tip: '', activities: [] }
 }

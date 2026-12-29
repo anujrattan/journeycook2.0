@@ -1,3 +1,4 @@
+import { shiftDate } from '../../../../shared/itinerary'
 import type { TravelerTrip } from '../../../../shared/journey'
 import { destinations, type Destination } from '../../../data/destinations'
 import type { TravelerEnquiry } from '../../../lib/travelerClient'
@@ -28,7 +29,7 @@ function parse(ymd: string): Date {
 }
 
 /** "12 – 18 Jan 2027", "28 Dec 2026 – 3 Jan 2027" or a single date. */
-export function dateRange(start: string | null, end: string | null): string | null {
+function dateRange(start: string | null, end: string | null): string | null {
   if (!start) return null
   const a = parse(start)
   if (Number.isNaN(a.getTime())) return null
@@ -38,6 +39,14 @@ export function dateRange(start: string | null, end: string | null): string | nu
   if (a.getUTCFullYear() !== b.getUTCFullYear()) return `${fullFmt.format(a)} – ${fullFmt.format(b)}`
   if (a.getUTCMonth() === b.getUTCMonth()) return `${a.getUTCDate()} – ${fullFmt.format(b)}`
   return `${shortFmt.format(a)} – ${fullFmt.format(b)}`
+}
+
+/** The booked dates, or the ones on offer while the trip is still being planned. */
+export function tripDates(trip: TravelerTrip): string {
+  const booked = dateRange(trip.start, trip.end)
+  const offered = trip.brochure.startsOn
+  if (booked) return booked
+  return offered && trip.days.length ? `${dateRange(offered, shiftDate(offered, trip.days.length - 1))} (planned)` : 'Dates to be confirmed'
 }
 
 export function shortDate(iso: string): string {
@@ -196,7 +205,7 @@ export function enquirySteps(item: TravelerEnquiry): { label: string; state: Ste
   const order = ['New', 'Contacted', 'Qualifying', 'Quoted', 'Holding', 'Booked', 'Traveling', 'Completed']
   const index = order.indexOf(item.status)
   const reached = (n: number) => index >= n
-  const labels = ['Received', 'Advisor in touch', 'Quote shared', 'Booked']
+  const labels = ['Received', 'In touch', 'Quoted', 'Booked']
   const thresholds = [0, 1, 3, 5]
   if (item.status === 'Lost' || item.status === 'Cancelled') {
     return labels.map((label, n) => ({ label, state: n === 0 ? 'done' : 'todo' }))

@@ -2,16 +2,17 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CalendarPlus,
   CheckCircle2,
   Download,
+  ExternalLink,
   FileText,
   Globe2,
   Hotel,
   MessageCircle,
   Plane,
   PlaneTakeoff,
-  Printer,
   ReceiptText,
   RefreshCw,
   Shield,
@@ -24,7 +25,9 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { DOCUMENT_KINDS, PAYMENT_MODES, type DocumentKind, type TravelerTrip } from '../../../../shared/journey'
 import { monthNames } from '../../../data/destinations'
 import { navigate } from '../../../lib/navigate'
-import { openTravelerPrintView } from '../../../lib/travelerPrint'
+import { useBusiness } from '../../../lib/business'
+import { openItinerary } from '../../../lib/itineraryHtml'
+import { dayPhotos, tripPhoto } from '../../../lib/tripLook'
 import { actOnTrip, TravelerSignedOut, updateTripSelfProfile, useTravelerAuth } from '../../../lib/travelerClient'
 import { longDate, rupees } from '../../../lib/tripFormat'
 import { interestMessage, whatsappHref } from '../../../lib/whatsapp'
@@ -36,14 +39,13 @@ import { TripPay } from './TripPay'
 import { TripTravelers } from './TripTravelers'
 import { MealOptions } from './ProfileTab'
 import {
+  findTripDestination,
   BUCKET_LABELS,
-  dateRange,
+  tripDates,
   daysUntil,
   downloadTripCalendar,
-  findTripDestination,
   journeySteps,
   nightsBetween,
-  sizedImage,
   tripBucket,
   tripProgress,
   type TripBucket,
@@ -189,7 +191,7 @@ export function TripsTab({
               type="button"
               aria-pressed={filter === item.id}
               onClick={() => setFilter(item.id)}
-              className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors ${
+              className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors ${
                 filter === item.id ? 'bg-ink text-white' : 'bg-white text-primary ring-1 ring-primary/12 hover:ring-primary/30'
               }`}
             >
@@ -211,7 +213,7 @@ export function TripsTab({
 }
 
 function TripCard({ trip, onOpen }: { trip: TravelerTrip; onOpen: () => void }) {
-  const place = findTripDestination(trip)
+  const photo = tripPhoto(trip, 800)
   const bucket = tripBucket(trip)
   const progress = tripProgress(trip)
   const needsYou = trip.phase === 'awaiting_approval' || trip.phase === 'quote_ready'
@@ -219,9 +221,9 @@ function TripCard({ trip, onOpen }: { trip: TravelerTrip; onOpen: () => void }) 
   return (
     <button type="button" onClick={onOpen} className={`${panel} ${panelHover} group flex h-full w-full cursor-pointer flex-col overflow-hidden text-left`}>
       <span className="relative block aspect-[16/9] w-full overflow-hidden bg-sand">
-        {place ? (
+        {photo ? (
           <img
-            src={sizedImage(place.image, 800)}
+            src={photo}
             alt=""
             loading="lazy"
             className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
@@ -241,7 +243,7 @@ function TripCard({ trip, onOpen }: { trip: TravelerTrip; onOpen: () => void }) 
       <span className="flex flex-1 flex-col p-5">
         <span className="block font-display text-2xl leading-tight text-primary">{trip.title}</span>
         <span className="mt-1 block text-sm text-secondary">
-          {[trip.destination, dateRange(trip.start, trip.end) ?? 'Dates to be confirmed'].filter(Boolean).join(' · ')}
+          {[trip.destination, tripDates(trip)].filter(Boolean).join(' · ')}
         </span>
         <span className="mt-3 block">
           {needsYou ? (
@@ -269,9 +271,9 @@ function TripCard({ trip, onOpen }: { trip: TravelerTrip; onOpen: () => void }) 
 
 const SECTIONS = [
   { id: 'itinerary', label: 'Itinerary' },
-  { id: 'travelers', label: 'Travelers' },
   { id: 'payments', label: 'Payments' },
   { id: 'documents', label: 'Documents' },
+  { id: 'travelers', label: 'Travelers' },
   { id: 'checklist', label: 'Checklist' },
   { id: 'messages', label: 'Messages' },
 ]
@@ -295,16 +297,22 @@ function TripDetail({
   const [note, setNote] = useState('')
   const [asking, setAsking] = useState<'itinerary' | 'quote' | null>(null)
   const [confirmQuote, setConfirmQuote] = useState(false)
+  const [confirmPlan, setConfirmPlan] = useState(false)
   const [pending, setPending] = useState(false)
   const [myPhone, setMyPhone] = useState(trip.myProfile?.phone ?? '')
   const [myMeal, setMyMeal] = useState(trip.myProfile?.meal ?? '')
 
   const place = findTripDestination(trip)
+  const photo = tripPhoto(trip, 1600)
+  const business = useBusiness()
   const bucket = tripBucket(trip)
   const days = trip.start ? daysUntil(trip.start) : null
   const nights = nightsBetween(trip.start, trip.end)
   const steps = useMemo(() => journeySteps(trip), [trip])
   const price = rupees(trip.quote?.amount ?? null)
+  const openPage = () => {
+    if (!openItinerary(trip, { business })) onError('Allow pop-ups to open your itinerary.')
+  }
   const waHref = whatsappHref(interestMessage({ place: trip.destination ?? '', trip: trip.title, kind: 'trip' }))
   const payHref = whatsappHref(
     `Hi JourneyCook, I would like to pay the balance of ${rupees(trip.balance) ?? ''} for ${trip.title}. Please share the payment details.`,
@@ -325,6 +333,7 @@ function TripDetail({
       onUpdated(updated, messages[action] ?? 'Saved.')
       setAsking(null)
       setConfirmQuote(false)
+      setConfirmPlan(false)
       setNote('')
     } catch (reason: unknown) {
       if (reason instanceof TravelerSignedOut) return navigate('/login?next=%2Fdashboard', { replace: true })
@@ -412,7 +421,7 @@ function TripDetail({
         <button
           type="button"
           onClick={onBack}
-          className="-ml-2 inline-flex min-h-10 w-fit cursor-pointer items-center gap-2 rounded-full px-3 text-sm font-semibold text-secondary transition-colors hover:bg-white hover:text-primary"
+          className="-ml-2 inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-full px-3 text-sm font-semibold text-secondary transition-colors hover:bg-white hover:text-primary"
         >
           <ArrowLeft className="size-4" aria-hidden />
           All trips
@@ -420,7 +429,7 @@ function TripDetail({
       ) : null}
 
       <section aria-labelledby="trip-title" className="relative isolate overflow-hidden rounded-[1.75rem] bg-ink text-white">
-        {place ? <img src={sizedImage(place.image, 1600)} alt="" className="absolute inset-0 -z-20 size-full object-cover" /> : null}
+        {photo ? <img src={photo} alt="" className="absolute inset-0 -z-20 size-full object-cover" /> : null}
         <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(14,23,38,0.55)_0%,rgba(14,23,38,0.9)_100%)] sm:bg-[linear-gradient(100deg,rgba(14,23,38,0.95)_0%,rgba(14,23,38,0.8)_50%,rgba(14,23,38,0.4)_100%)]" />
         <div className="p-6 sm:p-8 lg:p-10">
           <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +452,7 @@ function TripDetail({
             ) : null}
             <div>
               <dt className="sr-only">Dates</dt>
-              <dd>{dateRange(trip.start, trip.end) ?? 'Dates to be confirmed'}</dd>
+              <dd>{tripDates(trip)}</dd>
             </div>
             {nights ? (
               <div>
@@ -462,13 +471,23 @@ function TripDetail({
             ) : null}
           </dl>
           <div className="mt-6 flex flex-wrap gap-2">
+            {trip.days.length > 0 && trip.phase !== 'preparing' ? (
+              <button
+                type="button"
+                onClick={openPage}
+                className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-ink transition-colors hover:bg-sand sm:min-h-11 sm:w-auto"
+              >
+                <BookOpen className="size-4" aria-hidden />
+                View full itinerary
+              </button>
+            ) : null}
             <a
               href={waHref}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-ink transition-colors hover:bg-sand sm:px-5"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full border border-white/25 px-4 text-sm font-semibold whitespace-nowrap text-white transition-colors hover:bg-white/10 sm:flex-none sm:px-5"
             >
-              <MessageCircle className="size-4 text-[#1DA851]" aria-hidden />
+              <MessageCircle className="size-4 text-[#4ADE80]" aria-hidden />
               Ask my advisor
             </a>
             {trip.start ? (
@@ -477,24 +496,13 @@ function TripDetail({
                 onClick={() => {
                   if (downloadTripCalendar(trip)) onNotice('Calendar file downloaded. Open it to add the trip to your calendar.')
                 }}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-white/25 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10 sm:px-5"
+                className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/25 px-4 text-sm font-semibold whitespace-nowrap text-white transition-colors hover:bg-white/10 sm:flex-none sm:px-5"
               >
                 <CalendarPlus className="size-4" aria-hidden />
                 <span className="sm:hidden">Calendar</span>
                 <span className="hidden sm:inline">Add to calendar</span>
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => {
-                if (!openTravelerPrintView(trip)) onError('Allow pop-ups to open the printable PDF view.')
-              }}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-white/25 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10 sm:px-5"
-            >
-              <Printer className="size-4" aria-hidden />
-              <span className="sm:hidden">PDF</span>
-              <span className="hidden sm:inline">Print / PDF</span>
-            </button>
           </div>
         </div>
       </section>
@@ -516,7 +524,7 @@ function TripDetail({
                   event.preventDefault()
                   document.getElementById(item.id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
                 }}
-                className="inline-flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold text-secondary transition-colors hover:bg-white hover:text-primary lg:hover:bg-background"
+                className="inline-flex min-h-11 items-center rounded-full px-3.5 lg:min-h-9 text-sm font-semibold text-secondary transition-colors hover:bg-white hover:text-primary lg:hover:bg-background"
               >
                 {item.label}
               </a>
@@ -526,9 +534,9 @@ function TripDetail({
       </nav>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="grid min-w-0 gap-6">
+        <div className="contents min-w-0 gap-6 lg:grid">
           {trip.phase === 'quote_ready' && trip.quote ? (
-            <section aria-labelledby="quote-title" className={`${panel} border-l-4 border-accent p-6 sm:p-7`}>
+            <section aria-labelledby="quote-title" className={`${panel} min-w-0 border-l-4 border-accent p-5 sm:p-7`}>
               <p className={eyebrow}>Quote ready for your approval</p>
               <h2 id="quote-title" className="mt-2 font-display text-4xl text-primary tabular-nums">
                 {price ?? trip.quote.title}
@@ -546,7 +554,7 @@ function TripDetail({
             </section>
           ) : null}
 
-          <section id="itinerary" aria-labelledby="itinerary-title" className={`${panel} scroll-mt-36 p-6 sm:p-7`}>
+          <section id="itinerary" aria-labelledby="itinerary-title" className={`${panel} min-w-0 scroll-mt-20 p-5 sm:p-7`}>
             {trip.phase === 'preparing' ? (
               <div className="flex items-start gap-4">
                 <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-sand text-accent-dark">
@@ -571,9 +579,15 @@ function TripDetail({
                     </h2>
                   </div>
                   {trip.phase === 'awaiting_approval' ? (
-                    <a href="#approve-plan" className="text-sm font-semibold text-accent-dark underline-offset-4 hover:underline">
+                    <a href="#approve-plan" className="hidden text-sm lg:inline font-semibold text-accent-dark underline-offset-4 hover:underline">
                       Jump to approval
                     </a>
+                  ) : null}
+                  {trip.days.length > 0 ? (
+                    <button type="button" onClick={openPage} className="hidden min-h-11 cursor-pointer lg:inline-flex items-center gap-2 text-sm font-semibold text-accent-dark underline-offset-4 hover:underline">
+                      <ExternalLink className="size-4" aria-hidden />
+                      Open full itinerary
+                    </button>
                   ) : null}
                 </div>
                 {trip.phase === 'awaiting_approval' ? (
@@ -585,10 +599,15 @@ function TripDetail({
                   <p className="mt-4 rounded-2xl bg-sand/80 px-4 py-3 text-sm text-primary">Your advisor is revising this plan based on your note.</p>
                 ) : null}
                 <div className="mt-7">
-                  {trip.days.length > 0 ? <DayPlan days={trip.days} /> : <p className="text-sm text-secondary">The days are still being added.</p>}
+                  {trip.days.length > 0 ? <DayPlan days={trip.days} photos={dayPhotos(trip)} /> : <p className="text-sm text-secondary">The days are still being added.</p>}
                 </div>
                 {trip.phase === 'awaiting_approval' ? (
-                  <div id="approve-plan" className="mt-8 scroll-mt-36 border-t border-primary/[0.08] pt-6">
+                  <div
+                    id="approve-plan"
+                    className={`-mx-5 mt-8 -mb-5 scroll-mt-20 rounded-b-[1.5rem] border-t border-primary/[0.08] bg-white px-5 py-4 sm:mx-0 sm:mb-0 sm:rounded-none sm:px-0 sm:pt-6 sm:pb-0 ${
+                      asking === 'itinerary' ? '' : 'max-lg:sticky max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:z-10'
+                    }`}
+                  >
                     {asking === 'itinerary' ? (
                       <form
                         onSubmit={(event) => {
@@ -617,11 +636,24 @@ function TripDetail({
                           </button>
                         </div>
                       </form>
+                    ) : confirmPlan ? (
+                      <div>
+                        <p className="text-sm font-semibold text-primary">Approve these {trip.days.length === 1 ? 'plans' : `${trip.days.length} days`}?</p>
+                        <p className="mt-1 text-sm text-secondary">Your advisor will prepare the quote next.</p>
+                        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:gap-3">
+                          <button type="button" disabled={pending} className={cta} onClick={() => void act('approve')}>
+                            <CheckCircle2 className="size-4" aria-hidden />
+                            {pending ? 'Approving…' : 'Yes, approve'}
+                          </button>
+                          <button type="button" className={quiet} onClick={() => setConfirmPlan(false)}>
+                            Not yet
+                          </button>
+                        </div>
+                      </div>
                     ) : (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <button type="button" disabled={pending} className={cta} onClick={() => void act('approve')}>
-                          <CheckCircle2 className="size-4" aria-hidden />
-                          {pending ? 'Approving…' : 'Approve itinerary'}
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3">
+                        <button type="button" className={cta} onClick={() => setConfirmPlan(true)}>
+                          Approve
                         </button>
                         <button type="button" className={quiet} onClick={() => setAsking('itinerary')}>
                           Ask for a change
@@ -634,14 +666,19 @@ function TripDetail({
             )}
           </section>
 
-          <div id="messages" className="scroll-mt-36">
+          <div id="messages" className="order-4 min-w-0 scroll-mt-20 lg:order-none">
             <TripMessagesPanel tripId={trip.id} messages={trip.messages} onUpdated={(updated) => onUpdated(updated, 'Message sent to your advisor.')} onError={(msg) => msg && onError(msg)} />
           </div>
 
-          {bucket !== 'past' ? <PackingList tripId={trip.id} /> : null}
+          {bucket !== 'past' ? (
+            <div className="order-5 min-w-0 lg:order-none">
+              <PackingList tripId={trip.id} />
+            </div>
+          ) : null}
         </div>
 
-        <div className="grid min-w-0 gap-6">
+        <div className="contents min-w-0 gap-6 lg:grid">
+          <div className="order-2 min-w-0 lg:order-none">
           <TripTravelers
             trip={trip}
             email={auth.email ?? ''}
@@ -652,7 +689,8 @@ function TripDetail({
             onUpdated={onUpdated}
             onError={onError}
           />
-          <section id="payments" aria-label="Payments" className={`${panel} scroll-mt-36 p-5 sm:p-6`}>
+          </div>
+          <section id="payments" aria-label="Payments" className={`${panel} order-1 min-w-0 scroll-mt-20 p-5 sm:p-6 lg:order-none`}>
             <p className={eyebrow}>Payments</p>
             {trip.total !== null || trip.payments.length > 0 ? (
               <>
@@ -722,7 +760,7 @@ function TripDetail({
           </section>
 
           {trip.quote && trip.phase !== 'quote_ready' && trip.phase !== 'preparing' && trip.phase !== 'awaiting_approval' && trip.phase !== 'changes_requested' ? (
-            <section aria-labelledby="quote-side-title" className={`${panel} p-5 sm:p-6`}>
+            <section aria-labelledby="quote-side-title" className={`${panel} order-1 min-w-0 p-5 sm:p-6 lg:order-none`}>
               <div className="flex items-start justify-between gap-3">
                 <p className={eyebrow}>Quote</p>
                 {trip.quote.status === 'accepted' ? (
@@ -752,7 +790,7 @@ function TripDetail({
           ) : null}
 
           {showDocsSection ? (
-            <section id="documents" aria-labelledby="docs-title" className={`${panel} scroll-mt-36 p-5 sm:p-6`}>
+            <section id="documents" aria-labelledby="docs-title" className={`${panel} order-1 min-w-0 scroll-mt-20 p-5 sm:p-6 lg:order-none`}>
               <p className={eyebrow}>From your advisor</p>
               <h2 id="docs-title" className="mt-1 font-display text-2xl text-primary">
                 Your trip documents
@@ -780,12 +818,12 @@ function TripDetail({
             </section>
           ) : null}
 
-          <div id="checklist" className="scroll-mt-36">
+          <div id="checklist" className="order-3 min-w-0 scroll-mt-20 lg:order-none">
             <TripChecklistPanel trip={trip} profile={auth.profile} companions={auth.companions} vaultDocs={auth.documents} />
           </div>
 
           {place ? (
-            <section aria-labelledby="know-title" className={`${panel} p-5 sm:p-6`}>
+            <section aria-labelledby="know-title" className={`${panel} order-6 min-w-0 p-5 sm:p-6 lg:order-none`}>
               <p className={eyebrow}>Know before you go</p>
               <h2 id="know-title" className="mt-1 font-display text-2xl text-primary">
                 {place.name}
@@ -816,7 +854,7 @@ function TripDetail({
 
 
           {trip.myProfile ? (
-            <section aria-labelledby="self-title" className={`${panel} p-5 sm:p-6`}>
+            <section aria-labelledby="self-title" className={`${panel} order-2 min-w-0 p-5 sm:p-6 lg:order-none`}>
               <p className={eyebrow}>For this trip</p>
               <h2 id="self-title" className="mt-1 font-display text-2xl text-primary">
                 Your traveler details
