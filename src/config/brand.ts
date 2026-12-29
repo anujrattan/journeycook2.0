@@ -15,8 +15,10 @@ export type CrmBrand = {
   name: string
   /** What the product is called beside the agency name. */
   productName: string
-  /** One line on the sign-in page. */
+  /** One line on the photo beside the CRM sign-in form. */
   tagline: string
+  /** The photo beside the CRM sign-in form. The line above sits on its lower part in white. */
+  photo: string
   /** Wide logo with a clear background. It sits on white or a pale tint, at 40 to 56 pixels tall. */
   logo: { src: string; width: number; height: number }
   colors: {
@@ -37,7 +39,7 @@ export type CrmBrand = {
     /** Everything else. */
     body: string
   }
-  /** The flights on the sign-in page: where the agency's travelers leave from, and places it sells.
+  /** The flights on the customer sign-in page: where the agency's travelers leave from, and places it sells.
    *  Places far to the south-west of `from` end up behind the boarding pass.
    *  The first three also show their local time under the form. */
   routes: { from: Place; to: Place[] }
@@ -58,6 +60,7 @@ export const brand: CrmBrand = {
   name: 'JourneyCook',
   productName: 'Travel CRM',
   tagline: 'Every enquiry, itinerary and booking in one place.',
+  photo: 'https://images.unsplash.com/photo-1514282401047-d79a71a590e8?auto=format&fit=crop&w=1600&q=80',
   logo: { src: '/assets/logos/JC - No bg.png', width: 801, height: 311 },
   colors: {
     accent: '#F07A55',

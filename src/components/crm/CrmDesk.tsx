@@ -1,10 +1,11 @@
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import { CircleAlert, CircleCheck } from 'lucide-react'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { buildContacts } from '../../../shared/contacts'
 import { archiveReason, isEnquiryStage, ownedBy, replyClock, type CrmLead, type StageId } from '../../../shared/crm'
 import { DEFAULT_SETTINGS, type DeskRules } from '../../../shared/settings'
 import { brand } from '../../config/brand'
+import { BRAND_THEME } from '../../lib/brandTheme'
 import { DeskMustChangePassword, DeskSignedOut, fetchLeads, fetchLeadsPage, fetchSession, fetchTeamOptions, openLead, saveLead, signOut, type DeskAssignee, type DeskSession, type PortalContact } from '../../lib/crmClient'
 import { fullName, isUnread, nameOwners, todayYmd, unreadMessages } from '../../lib/crmFormat'
 import { readQuery, writeQuery, type CrmQuery, type NavSection } from '../../lib/crmQuery'
@@ -36,19 +37,11 @@ type Gate = 'checking' | 'signed-out' | 'password' | 'failed' | 'open'
 const ADMIN_PAGES: readonly string[] = ['people', 'reports', 'finance', 'settings']
 
 const BLANK: CrmQuery = { section: 'dashboard', view: '', stage: '', q: '', id: '', due: false, unread: false, soon: false, late: false, archived: false, type: '', owner: '', contact: '', member: '', trip: '' }
-const THEME = {
-  '--crm-accent': brand.colors.accent,
-  '--crm-on-accent': brand.colors.onAccent,
-  '--crm-deep': brand.colors.deep,
-  ...Object.fromEntries(Object.entries(brand.colors.bright).map(([hue, value]) => [`--crm-${hue}`, value])),
-  '--crm-font-display': brand.fonts.display,
-  '--crm-font-body': brand.fonts.body,
-} as CSSProperties
 
 /** Sets the brand colours and fonts for everything in the CRM. */
 export function CrmDesk() {
   return (
-    <div className="desk min-h-dvh" style={THEME}>
+    <div className="desk min-h-dvh" style={BRAND_THEME}>
       <link rel="stylesheet" href={brand.fonts.href} />
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-crm-panel focus:px-4 focus:py-3">
         Skip to content
@@ -346,8 +339,8 @@ function CrmApp() {
   if (gate === 'password') {
     return (
       <AuthLayout>
-        <h1 className="text-[1.6rem] font-semibold sm:text-3xl">Choose your password</h1>
-        <p className="mt-1.5 mb-8 text-sm text-crm-soft">Replace the temporary password to continue.</p>
+        <h1 className="text-3xl font-semibold sm:text-4xl">Choose your password</h1>
+        <p className="mt-3 mb-7 text-sm leading-relaxed text-crm-soft">Replace the temporary password to continue.</p>
         <PasswordForm
           forced
           onSignedOut={() => lock('signed-out')}

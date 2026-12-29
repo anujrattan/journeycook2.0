@@ -2,6 +2,7 @@ import { Moon, Sun } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { brand, type Place } from '../../config/brand'
 import { LAND_BITS, LAND_STEP } from '../../lib/landMask'
+import { Link } from '../portal/Link'
 
 const { from, to } = brand.routes
 const CLOCKS = [from, ...to.slice(0, 3)]
@@ -42,7 +43,9 @@ export function TravelTicket({ children }: { children: ReactNode }) {
   return (
     <div className="crm-pass crm-ticket crm-in w-full max-w-[27.5rem]">
       <div className="bg-crm-panel px-6 pt-5 pb-6 sm:px-10 sm:pt-8 sm:pb-9">
-        <img src={brand.logo.src} alt={brand.name} width={brand.logo.width} height={brand.logo.height} className="mx-auto mb-5 h-[4.5rem] w-auto object-contain sm:mb-7 sm:h-[5.5rem]" />
+        <Link href="/" aria-label={`${brand.name}, home`} className="mx-auto mb-5 block w-fit sm:mb-7">
+          <img src={brand.logo.src} alt="" width={brand.logo.width} height={brand.logo.height} className="h-[4.5rem] w-auto object-contain sm:h-[5.5rem]" />
+        </Link>
         {children}
       </div>
       <LocalTimes />
